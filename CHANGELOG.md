@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/metaneutrons/aidesk/compare/v0.8.0...v0.9.0) (2026-11-29)
+
+
+### Features
+
+* **desk:** resizable and collapsible ticket list and a calmer inbox layout ([#304](https://github.com/metaneutrons/aidesk/issues/304)) ([46aa73c](https://github.com/metaneutrons/aidesk/commit/46aa73c019d1b8565d4019e6e319ce6531526049))
+
+
+### Bug Fixes
+
+* resolve enterprise audit findings ([#313](https://github.com/metaneutrons/aidesk/issues/313)) ([184ac86](https://github.com/metaneutrons/aidesk/commit/184ac86d51140a578935b3ce3b5142a13da155e4))
+
 ## [0.8.0](https://github.com/metaneutrons/aidesk/compare/v0.7.0...v0.8.0) (2026-11-10)
 
 
