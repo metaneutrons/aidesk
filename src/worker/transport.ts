@@ -31,6 +31,9 @@ export interface Delivery {
   content: { html: string; text: string };
   ticketId: string;
   automatic: boolean;
+  // Commit the handoff boundary against project archive before a provider can
+  // receive the message. Archive wins if it acquired the project lock first.
+  beginHandoff: () => Promise<boolean>;
   report: (code: string) => void;
 }
 export async function deliver(input: Delivery): Promise<{
@@ -40,8 +43,12 @@ export async function deliver(input: Delivery): Promise<{
   sender: { from: string; replyTo: string };
 }> {
   const { project, connection, to, subject, thread, content, report } = input;
+  const beginHandoff = async () => {
+    if (!(await input.beginHandoff())) throw new Error("project_archived_before_handoff");
+  };
   if (connection.kind === "mailjet") {
     const { config, secret } = parseMailjetOutbound(connection.config, connection.secretCiphertext);
+    await beginHandoff();
     report("transport_acceptance_unknown");
     try {
       const sent = await sendViaMailjet(config, secret, {
@@ -70,6 +77,7 @@ export async function deliver(input: Delivery): Promise<{
       connection.config,
       connection.secretCiphertext,
     );
+    await beginHandoff();
     report("transport_acceptance_unknown");
     try {
       const sent = await sendViaCloudflare(config, secret, {
@@ -124,6 +132,7 @@ export async function deliver(input: Delivery): Promise<{
     greetingTimeout: 15_000,
     socketTimeout: 30_000,
   });
+  await beginHandoff();
   report("transport_acceptance_unknown");
   const senderDomain = config.from.slice(config.from.lastIndexOf("@") + 1);
   const outgoingId = `<${input.localId}@${senderDomain}>`;

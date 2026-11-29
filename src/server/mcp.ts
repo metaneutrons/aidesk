@@ -4,8 +4,6 @@ import { z } from "zod";
 import { identify } from "./principal";
 import { DomainError } from "./errors";
 import { env } from "./env";
-import { getTicket, listProjects, listTickets, reply, searchTickets } from "./operations";
-import { priorities } from "../domain/triage";
 import { allowedProjectIds, isAction, type Principal } from "../domain/permissions";
 import { errorOf } from "./api/router";
 import { Reply } from "./api/reply";
@@ -38,6 +36,92 @@ function registerRouteTools(server: McpServer, principal: Principal) {
       async (args: Record<string, unknown>) => {
         try {
           return await callRoute(route, principal, args, names, Object.keys(queryShape));
+        } catch (error) {
+          const { body } = errorOf(error);
+          return {
+            isError: true,
+            content: [{ type: "text" as const, text: JSON.stringify(body) }],
+          };
+        }
+      },
+    );
+  }
+}
+const legacyAdapters: Record<
+  string,
+  {
+    aliases?: Record<string, string>;
+    query?: string[];
+    description?: string;
+  }
+> = {
+  "projects.list": {
+    // `projects_list` has always taken no arguments. The route's archived
+    // query stays available to REST without changing this tool contract.
+    query: [],
+    description: "List projects explicitly granted to this agent.",
+  },
+  "tickets.list": {
+    aliases: { projectIds: "project" },
+    description: "List authorized tickets by oldest unanswered receipt.",
+  },
+  "tickets.search": {
+    aliases: { query: "q", projectIds: "project" },
+    description: "Search authorized tickets by subject, requester or message text.",
+  },
+  "tickets.get": {
+    description: "Read an authorized ticket and its staff conversation.",
+  },
+  "tickets.reply": {
+    description:
+      "Queue a Markdown reply or record an internal note with revision and idempotency protection. Transport acceptance is asynchronous.",
+  },
+};
+function registerLegacyRouteTools(server: McpServer, principal: Principal) {
+  const routeById = new Map(routes.map((route) => [route.id, route]));
+  for (const [routeId, adapter] of Object.entries(legacyAdapters)) {
+    const route = routeById.get(routeId);
+    if (!route || !("legacy" in route.mcp))
+      throw new Error(`Missing legacy MCP route for ${routeId}`);
+    const mayUseReply =
+      route.id === "tickets.reply" &&
+      (allowedProjectIds(principal, "ticket.reply").length > 0 ||
+        allowedProjectIds(principal, "ticket.note").length > 0);
+    if (
+      !mayUseReply &&
+      (!isAction(route.access) || allowedProjectIds(principal, route.access).length === 0)
+    )
+      continue;
+    const aliases = adapter.aliases ?? {};
+    const pathNames = [...route.path.matchAll(/\{(\w+)\}/g)].map((found) => found[1] ?? "");
+    const routeQuery = route.query?.shape ?? {};
+    const queryNames = Object.keys(routeQuery).filter((name) =>
+      adapter.query ? adapter.query.includes(name) : true,
+    );
+    const shape: z.ZodRawShape = {
+      ...Object.fromEntries(
+        pathNames.map((name) => [name, name.endsWith("Id") ? z.uuid() : z.string()]),
+      ),
+      ...Object.fromEntries(
+        queryNames.map((name) => [
+          Object.entries(aliases).find(([, target]) => target === name)?.[0] ?? name,
+          routeQuery[name] as z.ZodType,
+        ]),
+      ),
+      ...(route.body instanceof z.ZodObject ? route.body.shape : {}),
+    };
+    server.registerTool(
+      route.mcp.legacy,
+      {
+        description: adapter.description ?? route.summary,
+        inputSchema: shape,
+      },
+      async (args: Record<string, unknown>) => {
+        try {
+          const canonicalArgs = Object.fromEntries(
+            Object.entries(args).map(([name, value]) => [aliases[name] ?? name, value]),
+          );
+          return await callRoute(route, principal, canonicalArgs, pathNames, queryNames);
         } catch (error) {
           const { body } = errorOf(error);
           return {
@@ -93,71 +177,7 @@ export async function mcpRequest(request: Request): Promise<Response> {
       { name: "aidesk", version: "0.1.0" },
       { instructions: agentGuide },
     );
-    const result = (value: unknown) => ({
-      content: [{ type: "text" as const, text: JSON.stringify(value) }],
-    });
-    if (allowedProjectIds(principal).length)
-      server.registerTool(
-        "projects_list",
-        { description: "List projects explicitly granted to this agent.", inputSchema: {} },
-        async () => result(await listProjects(principal)),
-      );
-    if (allowedProjectIds(principal, "ticket.read").length) {
-      server.registerTool(
-        "tickets_list",
-        {
-          description: "List authorized tickets by oldest unanswered receipt.",
-          inputSchema: {
-            projectIds: z.array(z.uuid()).optional(),
-            priority: z.enum(priorities).optional(),
-            category: z.string().max(40).optional(),
-          },
-        },
-        async ({ projectIds, priority, category }) =>
-          result(await listTickets(principal, projectIds, undefined, { priority, category })),
-      );
-      server.registerTool(
-        "tickets_search",
-        {
-          description:
-            "Search authorized tickets by text in the subject, the requester or any message.",
-          inputSchema: {
-            query: z.string().min(2).max(100),
-            projectIds: z.array(z.uuid()).optional(),
-          },
-        },
-        async ({ query, projectIds }) => result(await searchTickets(principal, query, projectIds)),
-      );
-      server.registerTool(
-        "tickets_get",
-        {
-          description: "Read an authorized ticket and its staff conversation.",
-          inputSchema: { ticketId: z.uuid() },
-        },
-        async ({ ticketId }) => result(await getTicket(principal, ticketId)),
-      );
-    }
-    if (
-      allowedProjectIds(principal, "ticket.reply").length ||
-      allowedProjectIds(principal, "ticket.note").length
-    )
-      server.registerTool(
-        "tickets_reply",
-        {
-          description:
-            "Queue a Markdown reply or record an internal note with revision and idempotency protection. Transport acceptance is asynchronous.",
-          inputSchema: {
-            ticketId: z.uuid(),
-            markdown: z.string().min(1).max(100_000),
-            internal: z.boolean().default(false),
-            expectedRevision: z.number().int().positive(),
-            idempotencyKey: z.uuid(),
-            language: z.string(),
-            resolve: z.boolean().default(false),
-          },
-        },
-        async ({ ticketId, ...input }) => result(await reply(principal, ticketId, input)),
-      );
+    registerLegacyRouteTools(server, principal);
     registerRouteTools(server, principal);
     const transport = new WebStandardStreamableHTTPServerTransport({
       enableJsonResponse: true,

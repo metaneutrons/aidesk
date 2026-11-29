@@ -2,11 +2,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { identify } from "../server/principal";
-import { getOverview, listProjects, listTickets, operatorInfo } from "../server/operations";
+import { getOverview, listProjects, operatorInfo } from "../server/operations";
 import { listNotifications } from "../server/notifications";
 import { listViews } from "../server/views";
 import { TimeZone } from "../components/time-zone";
-import { listCeiling, listStep } from "../domain/paging";
 import { DomainError } from "../server/errors";
 import { effectiveLocale } from "../domain/locale";
 import { allowedProjectIds } from "../domain/permissions";
@@ -31,21 +30,15 @@ export default async function Home({
       );
     throw error;
   }
-  // How much of the list is loaded; more is asked for in steps from the desk.
-  const requested = Number(parameters.limit);
-  const limit = Number.isInteger(requested)
-    ? Math.min(Math.max(requested, listStep), listCeiling)
-    : listStep;
-  const [projectList, ticketList, overview, operator, notified, saved] = await Promise.all([
+  const [projectList, overview, operator, notified, saved] = await Promise.all([
     listProjects(principal),
-    listTickets(principal, [], limit),
     getOverview(principal),
     operatorInfo(principal),
     listNotifications(principal, { limit: "1" }),
     listViews(principal),
   ]);
   const locale = effectiveLocale(operator.locale, requestHeaders.get("accept-language"));
-  const serialize = (ticket: (typeof ticketList)[number]) => ({
+  const serialize = (ticket: (typeof overview.oldest)[number]) => ({
     ...ticket,
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString(),
@@ -54,7 +47,6 @@ export default async function Home({
     resolvedAt: ticket.resolvedAt?.toISOString() ?? null,
     junkAt: ticket.junkAt?.toISOString() ?? null,
   });
-  const initialTickets = ticketList.map(serialize);
   const overviewData = {
     projects: overview.projects,
     oldest: overview.oldest.map(serialize),
@@ -68,9 +60,7 @@ export default async function Home({
       <TimeZone zone={operator.timeZone}>
         <Desk
           projects={projectList}
-          initialTickets={initialTickets}
           overview={overviewData}
-          listLimit={limit}
           operator={{ ...operator, id: principal.id }}
           initialTicketId={parameters.ticket ?? null}
           initialLocale={locale}

@@ -176,6 +176,9 @@ export const projects = pgTable("project", {
   // jobs wait, and it is left out of lists unless a list asks for it. Restoring takes it back as it was.
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   archivedBy: text("archived_by"),
+  // Increased under the project lock on each archive. Exports record the generation they observed so a
+  // pre-archive or pre-restore export cannot authorize deletion in a later archived state.
+  archiveGeneration: integer("archive_generation").notNull().default(0),
   createdAt: created(),
   updatedAt: updated(),
 });
@@ -194,6 +197,9 @@ export const projectExports = pgTable(
     counts: jsonb("counts").$type<Record<string, number>>().notNull(),
     objectKey: text("object_key").notNull(),
     createdBy: text("created_by").notNull(),
+    // Null provenance and false completeness are conservative defaults for exports made before this gate existed.
+    archiveGeneration: integer("archive_generation"),
+    complete: boolean("complete").notNull().default(false),
     createdAt: created(),
   },
   (t) => [index("project_export_project_idx").on(t.projectId, t.createdAt)],

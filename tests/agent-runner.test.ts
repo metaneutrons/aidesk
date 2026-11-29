@@ -807,7 +807,9 @@ describe("the search in knowledge sources", () => {
   beforeEach(async () => {
     hits.length = 0;
     clearKnowledgeCache();
-    await db().delete(connections).where(eq(connections.direction, "knowledge"));
+    await db()
+      .delete(connections)
+      .where(and(eq(connections.projectId, projectId), eq(connections.direction, "knowledge")));
     await db()
       .insert(connections)
       .values({

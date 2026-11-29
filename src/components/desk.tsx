@@ -16,10 +16,6 @@ import {
   Monitor,
   Moon,
   Search,
-  Send,
-  Languages,
-  Sparkles,
-  Undo2,
   Ellipsis,
   Settings as SettingsIcon,
   ShieldAlert,
@@ -30,7 +26,8 @@ import { z } from "zod";
 import { OriginalPreview } from "./original-preview";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
-import { listCeiling, listStep } from "../domain/paging";
+import { ticketSchema, type InboxQuery } from "../domain/inbox";
+import { useInbox } from "./use-inbox";
 import { calendarOf } from "../domain/business-hours";
 import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
@@ -44,11 +41,11 @@ import { areaOf, fromLocation, Settings } from "./settings";
 import { Notifications } from "./notifications";
 import { SavedViews } from "./saved-views";
 import type { SavedView } from "../domain/views";
-import { MentionPicker, type Mention } from "./mention-picker";
+import { readPreference, useTicketDraft, writePreference } from "./ticket-draft";
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
 import { Tags } from "./tags";
-import { CannedPicker } from "./canned-picker";
+import { TicketComposer } from "./ticket-composer";
 import { EraseTicket } from "./erase-ticket";
 import { textOn } from "../domain/branding";
 import { tagStyle } from "../domain/tags";
@@ -56,25 +53,6 @@ import { priorityKey, Triage } from "./triage";
 import { priorities, priorityOf, type Priority } from "../domain/triage";
 import { useZone } from "./time-zone";
 import { ListToggle, moveRowFocus, PaneResizer, usePaneLayout } from "./pane-layout";
-const ticketSchema = z.object({
-  id: z.uuid(),
-  number: z.number().nullable(),
-  projectId: z.uuid(),
-  subject: z.string(),
-  status: z.enum(["open", "waiting", "resolved"]),
-  requesterName: z.string(),
-  requesterEmail: z.string(),
-  language: z.string(),
-  revision: z.number(),
-  pendingSince: z.string().nullable(),
-  remindAt: z.string().nullable(),
-  tags: z.array(z.string()),
-  priority: z.string(),
-  category: z.string().nullable(),
-  junkAt: z.string().nullable(),
-  assigneeUserId: z.string().nullable(),
-  assigneeAgentId: z.string().nullable(),
-});
 const messageSchema = z.object({
   id: z.uuid(),
   authorName: z.string(),
@@ -111,41 +89,6 @@ const messageSchema = z.object({
 });
 // Why a reply needs checking. Codes without their own text keep the general
 // one; each text says whether the mail was sent.
-const searchHitSchema = z.object({
-  id: z.string(),
-  number: z.number(),
-  projectId: z.string(),
-  subject: z.string(),
-  status: z.string(),
-  requesterName: z.string(),
-  snippet: z.string().nullable(),
-});
-type SearchHit = z.infer<typeof searchHitSchema>;
-// What a failed draft says, by the code of the answer.
-const assistErrors: Record<
-  string,
-  | "assistNotConfigured"
-  | "assistBudget"
-  | "assistTimeout"
-  | "assistQuota"
-  | "assistModel"
-  | "assistRateLimited"
-  | "assistFailed"
-  | "translateUnusable"
-  | "translateSame"
-> = {
-  ai_not_configured: "assistNotConfigured",
-  ai_disabled: "assistNotConfigured",
-  ai_budget_exceeded: "assistBudget",
-  ai_timeout: "assistTimeout",
-  ai_quota_exhausted: "assistQuota",
-  ai_model_unavailable: "assistModel",
-  ai_rate_limited: "assistRateLimited",
-  ai_provider_error: "assistFailed",
-  translation_unusable: "translateUnusable",
-  conflict: "translateSame",
-};
-// The messages that name how long to wait, for the failures that can come with a wait.
 const assistWaits: Record<string, "assistRateLimitedWait" | "assistQuotaWait"> = {
   assistRateLimited: "assistRateLimitedWait",
   assistQuota: "assistQuotaWait",
@@ -215,7 +158,6 @@ const conversationSchema = z.object({
   sender: addressSchema.nullable(),
   recipients: z.array(addressSchema),
 });
-const mailbox = (entry: z.infer<typeof addressSchema>) => `${entry.name} <${entry.address}>`;
 type Ticket = z.infer<typeof ticketSchema>;
 interface Project {
   id: string;
@@ -246,9 +188,7 @@ interface Overview {
 }
 interface Props {
   projects: Project[];
-  initialTickets: Ticket[];
   overview: Overview;
-  listLimit: number;
   operator: { id: string; name: string; owner: boolean };
   initialTicketId: string | null;
   initialLocale: Locale;
@@ -274,12 +214,8 @@ function applyTheme(theme: Theme): void {
   else document.documentElement.dataset.theme = theme;
 }
 type View =
+  | InboxQuery["view"]
   | "overview"
-  | "inbox"
-  | "overdue"
-  | "reminders"
-  | "waiting"
-  | "resolved"
   | "notifications"
   | "junk"
   | "settings"
@@ -287,9 +223,7 @@ type View =
   | "account";
 export function Desk({
   projects,
-  initialTickets,
   overview,
-  listLimit,
   operator,
   initialTicketId,
   initialLocale,
@@ -395,42 +329,24 @@ export function Desk({
   const [tagFilter, setTagFilter] = useState<string | null>(start?.tag ?? null);
   const [priorityFilter, setPriorityFilter] = useState<Priority | "">(start?.priority ?? "");
   const [categoryFilter, setCategoryFilter] = useState(start?.category ?? "");
-  // The server's answer for a text of two or more characters; it covers all
-  // tickets of the authorized projects, not only the loaded list.
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [selected, setSelected] = useState(initialTicketId);
   const [conversation, setConversation] = useState<z.infer<typeof conversationSchema> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // How long the provider asked to wait, for the message of the key that came with it.
   const [errorWait, setErrorWait] = useState<{ key: string; seconds: number } | null>(null);
-  const [draft, setDraft] = useState("");
-  const [internal, setInternal] = useState(false);
-  // The people that the note in the composer is for (see `MentionPicker`).
-  const [mentions, setMentions] = useState<Mention[]>([]);
-  const [sending, setSending] = useState(false);
-  // A draft that a model wrote: running, the instruction for the next one, what the
-  // field held before (to undo it) and what to tell the person about it.
-  const [assisting, setAssisting] = useState(false);
-  const [instruction, setInstruction] = useState("");
-  const [undo, setUndo] = useState<string | null>(null);
-  const [assistNote, setAssistNote] = useState<
-    "assistDone" | "assistTruncated" | "translateDone" | null
-  >(null);
-  const [translating, setTranslating] = useState(false);
-  const [useKnowledge, setUseKnowledge] = useState(false);
-  const [assistSources, setAssistSources] = useState(0);
+  const composer = useTicketDraft(operator.id, selected);
+  const [ticketRetry, retryTicket] = useState(0);
   const [theme, setTheme] = useState<Theme>("system");
   const [now, setNow] = useState(serverTime);
   const messageList = useRef<HTMLDivElement>(null);
-  // Where the person is now, so that a draft that arrives after they moved on is dropped.
-  const place = useRef({ selected: initialTicketId, internal: false });
-  place.current = { selected, internal };
+  const currentTicket = useRef(selected);
+  currentTicket.current = selected;
   useEffect(() => {
     document.documentElement.lang = initialLocale;
   }, [initialLocale]);
   useEffect(() => {
-    const stored = localStorage.getItem("aidesk:theme");
+    const stored = readPreference("aidesk:theme");
     const mode = stored === "light" || stored === "dark" ? stored : "system";
     setTheme(mode);
     applyTheme(mode);
@@ -444,34 +360,40 @@ export function Desk({
   useEffect(() => {
     if (!selected) {
       setConversation(null);
+      setLoading(false);
+      setError(null);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    setDraft(localStorage.getItem(`aidesk:${operator.id}:${selected}:draft`) ?? "");
-    setInternal(false);
-    setMentions([]);
-    setUndo(null);
-    setAssistNote(null);
+    setConversation(null);
     void fetch(`/api/v1/tickets/${selected}`, { signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error("no_access");
+        if (response.status === 403 || response.status === 404) {
+          if (!controller.signal.aborted) {
+            setError("noAccess");
+            setLoading(false);
+          }
+          return;
+        }
+        if (!response.ok) throw new Error("ticket_unavailable");
         const body: unknown = await response.json();
+        if (controller.signal.aborted) return;
         setConversation(conversationSchema.parse(body));
         setLoading(false);
       })
       .catch(() => {
         if (!controller.signal.aborted) {
           setConversation(null);
-          setError("noAccess");
+          setError("ticketLoadFailed");
           setLoading(false);
         }
       });
     return () => {
       controller.abort();
     };
-  }, [selected, operator.id]);
+  }, [selected, ticketRetry]);
   const messageCount = conversation?.messages.length ?? 0;
   useEffect(() => {
     const list = messageList.current;
@@ -493,6 +415,7 @@ export function Desk({
         .then(async (response) => {
           if (!response.ok) return;
           const next = conversationSchema.parse(await response.json());
+          if (currentTicket.current !== selected) return;
           if (next.aiWork?.state === "queued" || next.aiWork?.state === "running") return;
           window.clearInterval(timer);
           setConversation(next);
@@ -523,6 +446,7 @@ export function Desk({
         .then(async (response) => {
           if (!response.ok) return;
           const next = conversationSchema.parse(await response.json());
+          if (currentTicket.current !== selected) return;
           if (next.messages.some((message) => message.deliveryState === "queued")) return;
           window.clearInterval(timer);
           setConversation(next);
@@ -538,41 +462,16 @@ export function Desk({
   }, [selected, queued, router]);
   const projectById = new Map(projects.map((project) => [project.id, project]));
   const searching = search.trim().length >= 2;
-  useEffect(() => {
-    if (!searching) {
-      setHits(null);
-      return;
-    }
-    const request = { current: true };
-    const timer = window.setTimeout(() => {
-      const query = new URLSearchParams({ q: search.trim() });
-      for (const project of filters) query.append("project", project);
-      void (async () => {
-        const response = await fetch(`/api/v1/tickets/search?${query.toString()}`).catch(
-          () => null,
-        );
-        const parsed = response?.ok
-          ? z.array(searchHitSchema).safeParse(await response.json())
-          : null;
-        if (request.current && parsed?.success) setHits(parsed.data);
-      })();
-    }, 250);
-    return () => {
-      request.current = false;
-      window.clearTimeout(timer);
-    };
-  }, [search, searching, filters]);
-  const scoped = initialTickets.filter(
-    (ticket) =>
-      (!filters.length || filters.includes(ticket.projectId)) &&
-      (tagFilter === null || ticket.tags.includes(tagFilter)) &&
-      (priorityFilter === "" || priorityOf(ticket.priority) === priorityFilter) &&
-      (categoryFilter === "" || ticket.category === categoryFilter) &&
-      (searching ||
-        `${ticket.subject} ${ticket.requesterName} ${ticket.requesterEmail}`
-          .toLowerCase()
-          .includes(search.toLowerCase())),
+  const inbox = useInbox(
+    listView ? view : null,
+    filters,
+    tagFilter,
+    priorityFilter,
+    categoryFilter,
+    search,
+    serverTime,
   );
+  const visible = inbox.page?.rows ?? [];
   const overdue = (ticket: Ticket) =>
     ticket.pendingSince !== null &&
     responseState(
@@ -583,41 +482,14 @@ export function Desk({
         projectById.get(ticket.projectId)?.overdueHours,
       calendarOf(projectById.get(ticket.projectId)?.clock ?? {}),
     ) === "overdue";
-  // The list is refreshed after a change, so it is the newer source; a cleared
-  // reminder is null there and must not fall back to the older conversation.
-  const reminderOf = (ticket: { id: string; remindAt: string | null }) => {
-    const entry = initialTickets.find((candidate) => candidate.id === ticket.id);
-    return entry ? entry.remindAt : ticket.remindAt;
-  };
-  // The list is refreshed after a change, so it is the newer source for the priority and the category too.
-  const triageOf = (ticket: { id: string; priority: string; category: string | null }) => {
-    const fresh = initialTickets.find((candidate) => candidate.id === ticket.id);
-    return {
-      priority: fresh?.priority ?? ticket.priority,
-      category: fresh ? fresh.category : ticket.category,
-    };
-  };
-  const tagsOf = (ticket: { id: string; tags: string[] }) =>
-    initialTickets.find((candidate) => candidate.id === ticket.id)?.tags ?? ticket.tags;
-  // Tags of the tickets in the chosen projects, most used first, for the filter.
-  const tagCounts = [
-    ...initialTickets
-      .filter((ticket) => !filters.length || filters.includes(ticket.projectId))
-      .flatMap((ticket) => ticket.tags)
-      .reduce(
-        (counts, tag) => counts.set(tag, (counts.get(tag) ?? 0) + 1),
-        new Map<string, number>(),
-      ),
-  ].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  // The categories of the chosen projects and the ones that their loaded tickets have, for the filter.
+  // The list reloads with server mutations. A null in the refreshed row clears the old value.
+  const tagCounts = inbox.facets?.tags ?? [];
   const categoryChoices = [
     ...new Set([
       ...projects
         .filter((project) => !filters.length || filters.includes(project.id))
         .flatMap((project) => project.categories),
-      ...initialTickets
-        .filter((ticket) => !filters.length || filters.includes(ticket.projectId))
-        .flatMap((ticket) => (ticket.category === null ? [] : [ticket.category])),
+      ...(inbox.facets?.categories ?? []),
     ]),
   ].sort((a, b) => a.localeCompare(b));
   // Numbers over every ticket of the chosen projects, counted by the server,
@@ -633,34 +505,8 @@ export function Desk({
       (a, b) => new Date(a.pendingSince ?? 0).getTime() - new Date(b.pendingSince ?? 0).getTime(),
     )
     .slice(0, 8);
-  const loaded = initialTickets.filter(
-    (ticket) => !filters.length || filters.includes(ticket.projectId),
-  ).length;
-  function loadMore() {
-    transition(() => {
-      router.replace(`/?limit=${String(listLimit + listStep)}`, { scroll: false });
-    });
-  }
   const reminderDue = (ticket: Ticket) =>
     ticket.remindAt !== null && new Date(ticket.remindAt).getTime() <= now;
-  const visible = scoped
-    .filter((ticket) => view !== "reminders" || ticket.remindAt !== null)
-    .sort((a, b) =>
-      view === "reminders"
-        ? new Date(a.remindAt ?? 0).getTime() - new Date(b.remindAt ?? 0).getTime()
-        : 0,
-    )
-    .filter((ticket) =>
-      view === "overdue"
-        ? overdue(ticket)
-        : view === "reminders"
-          ? true
-          : view === "waiting"
-            ? ticket.status === "waiting"
-            : view === "resolved"
-              ? ticket.status === "resolved"
-              : ticket.status !== "resolved",
-    );
   function age(ticket: Ticket): string {
     if (!ticket.pendingSince) return t(ticket.status);
     const minutes = Math.max(
@@ -673,14 +519,32 @@ export function Desk({
         ? t("hours", { count: Math.floor(minutes / 60) })
         : t("days", { count: Math.floor(minutes / 1440) });
   }
+  function refreshTicket() {
+    const ticketId = currentTicket.current;
+    if (ticketId) {
+      void fetch(`/api/v1/tickets/${ticketId}`)
+        .then(async (response) => {
+          if (!response.ok) return;
+          const next = conversationSchema.parse(await response.json());
+          if (currentTicket.current === ticketId) setConversation(next);
+        })
+        .catch(() => undefined);
+    }
+    transition(() => {
+      router.refresh();
+    });
+  }
+  function openMetric(next: View) {
+    setTagFilter(null);
+    setPriorityFilter("");
+    setCategoryFilter("");
+    setSearch("");
+    setView(next);
+  }
   function select(ticketId: string) {
     setSelected(ticketId);
-    setView("inbox");
+    if (!listView) setView("inbox");
     window.history.replaceState(null, "", `/?ticket=${ticketId}`);
-  }
-  function editDraft(value: string) {
-    setDraft(value);
-    if (selected) localStorage.setItem(`aidesk:${operator.id}:${selected}:draft`, value);
   }
   async function moveToJunk(): Promise<void> {
     if (!selected) return;
@@ -718,137 +582,6 @@ export function Desk({
       router.refresh();
     });
   }
-  // A first version of the reply or the note, from the AI task of the project. It
-  // replaces the field as text to edit, keeps what was there for an undo, and is not
-  // sent.
-  async function assist(): Promise<void> {
-    if (!conversation || !selected) return;
-    const asked = { selected, internal };
-    const before = draft;
-    setAssisting(true);
-    setError(null);
-    setUndo(null);
-    setAssistNote(null);
-    try {
-      const response = await fetch(`/api/v1/tickets/${selected}/draft-assist`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          mode: internal ? "note" : "reply",
-          ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
-          ...(draft.trim() ? { current: draft.slice(0, 8000) } : {}),
-          ...(useKnowledge ? { knowledge: true } : {}),
-        }),
-      });
-      if (!response.ok) {
-        const code = z
-          .object({ error: z.string() })
-          .safeParse(await response.json().catch(() => null));
-        const key = (code.success ? assistErrors[code.data.error] : undefined) ?? "assistFailed";
-        const seconds = Number(response.headers.get("retry-after"));
-        setErrorWait(Number.isFinite(seconds) && seconds > 0 ? { key, seconds } : null);
-        setError(key);
-        return;
-      }
-      const result = z
-        .object({
-          text: z.string(),
-          truncated: z.boolean(),
-          knowledgePassages: z.number().default(0),
-        })
-        .parse(await response.json());
-      if (place.current.selected !== asked.selected || place.current.internal !== asked.internal)
-        return;
-      setUndo(before);
-      editDraft(result.text);
-      setAssistSources(result.knowledgePassages);
-      setAssistNote(result.truncated ? "assistTruncated" : "assistDone");
-    } catch {
-      setError("assistFailed");
-    } finally {
-      setAssisting(false);
-    }
-  }
-  // The text in the field in the language of the customer, to read and edit; nothing is sent.
-  async function translateDraft(): Promise<void> {
-    if (!conversation || !selected || !draft.trim()) return;
-    const asked = { selected, internal };
-    const before = draft;
-    setTranslating(true);
-    setError(null);
-    setUndo(null);
-    setAssistNote(null);
-    try {
-      const response = await fetch(`/api/v1/tickets/${selected}/translate-draft`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          markdown: draft.slice(0, 20_000),
-          language: conversation.ticket.language,
-        }),
-      });
-      if (!response.ok) {
-        const code = z
-          .object({ error: z.string() })
-          .safeParse(await response.json().catch(() => null));
-        const key = (code.success ? assistErrors[code.data.error] : undefined) ?? "assistFailed";
-        const seconds = Number(response.headers.get("retry-after"));
-        setErrorWait(Number.isFinite(seconds) && seconds > 0 ? { key, seconds } : null);
-        setError(key);
-        return;
-      }
-      const result = z.object({ text: z.string() }).parse(await response.json());
-      if (place.current.selected !== asked.selected || place.current.internal !== asked.internal)
-        return;
-      setUndo(before);
-      editDraft(result.text);
-      setAssistNote("translateDone");
-    } catch {
-      setError("assistFailed");
-    } finally {
-      setTranslating(false);
-    }
-  }
-  async function send(): Promise<void> {
-    if (!conversation || !selected || !draft.trim()) return;
-    setSending(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/v1/tickets/${selected}/reply`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          markdown: draft,
-          internal,
-          ...(internal && mentions.length > 0
-            ? { mentions: mentions.map((entry) => entry.id) }
-            : {}),
-          language: conversation.ticket.language,
-          expectedRevision: conversation.ticket.revision,
-          idempotencyKey: crypto.randomUUID(),
-        }),
-      });
-      if (!response.ok) {
-        setError(response.status === 409 ? "conflict" : "error");
-        return;
-      }
-      editDraft("");
-      setMentions([]);
-      setUndo(null);
-      setAssistNote(null);
-      const fresh = await fetch(`/api/v1/tickets/${selected}`);
-      if (!fresh.ok) throw new Error("refresh_failed");
-      const body: unknown = await fresh.json();
-      setConversation(conversationSchema.parse(body));
-      transition(() => {
-        router.refresh();
-      });
-    } catch {
-      setError("error");
-    } finally {
-      setSending(false);
-    }
-  }
   // On a narrow screen these views are in the panel of the last tab; the others have a tab.
   const secondary: View[] = ["reminders", "waiting", "resolved", "junk"];
   const navigation: { view: View; icon: typeof Inbox }[] = [
@@ -877,6 +610,7 @@ export function Desk({
             {navigation.map((item) => (
               <button
                 key={item.view}
+                aria-current={view === item.view ? "page" : undefined}
                 className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}`}
                 onClick={() => {
                   setMore(false);
@@ -921,6 +655,7 @@ export function Desk({
                   <button
                     key={item.view}
                     type="button"
+                    aria-current={view === item.view ? "page" : undefined}
                     className={`nav-item ${view === item.view ? "active" : ""}`}
                     onClick={() => {
                       setMore(false);
@@ -963,8 +698,10 @@ export function Desk({
                   onClick={() => {
                     setTheme(option.value);
                     applyTheme(option.value);
-                    if (option.value === "system") localStorage.removeItem("aidesk:theme");
-                    else localStorage.setItem("aidesk:theme", option.value);
+                    writePreference(
+                      "aidesk:theme",
+                      option.value === "system" ? null : option.value,
+                    );
                   }}
                 >
                   <option.icon size={15} />
@@ -1140,7 +877,7 @@ export function Desk({
                 <button
                   className="metric warning"
                   onClick={() => {
-                    setView("overdue");
+                    openMetric("overdue");
                   }}
                 >
                   <Clock3 size={20} />
@@ -1150,7 +887,7 @@ export function Desk({
                 <button
                   className="metric"
                   onClick={() => {
-                    setView("inbox");
+                    openMetric("unassigned");
                   }}
                 >
                   <Inbox size={20} />
@@ -1160,7 +897,7 @@ export function Desk({
                 <button
                   className="metric warning"
                   onClick={() => {
-                    setView("reminders");
+                    openMetric("remindersDue");
                   }}
                 >
                   <BellRing size={20} />
@@ -1170,7 +907,7 @@ export function Desk({
                 <button
                   className="metric"
                   onClick={() => {
-                    setView("waiting");
+                    openMetric("waiting");
                   }}
                 >
                   <ArrowUpRight size={20} />
@@ -1228,6 +965,7 @@ export function Desk({
                   <input
                     aria-label={t("search")}
                     placeholder={t("search")}
+                    maxLength={100}
                     value={search}
                     onChange={(event) => {
                       setSearch(event.target.value);
@@ -1246,7 +984,7 @@ export function Desk({
                     >
                       {t("tagFilterClear")}
                     </button>
-                    {tagCounts.slice(0, 20).map(([tag, count]) => (
+                    {tagCounts.map(({ tag, count }) => (
                       <button
                         key={tag}
                         type="button"
@@ -1305,44 +1043,23 @@ export function Desk({
                     </label>
                   )}
                 </div>
-                {searching && hits !== null ? (
-                  <>
-                    <div className="list-heading" role="status">
-                      {t("searchResults", { count: hits.length })}
-                    </div>
-                    {hits.map((hit) => (
-                      <button
-                        key={hit.id}
-                        className={`ticket-row ${selected === hit.id ? "selected" : ""}`}
-                        aria-current={selected === hit.id ? "true" : undefined}
-                        onClick={() => {
-                          select(hit.id);
-                        }}
-                      >
-                        <span className="ticket-row-top">
-                          <strong>{hit.requesterName}</strong>
-                          <span className="muted">{t(hit.status)}</span>
-                        </span>
-                        <span className="ticket-row-subject">{hit.subject}</span>
-                        {hit.snippet && <span className="ticket-row-snippet">{hit.snippet}</span>}
-                        <span className="ticket-row-meta">
-                          <i style={{ background: projectById.get(hit.projectId)?.color }} />
-                          {projectById.get(hit.projectId)?.name}
-                          <span>#{hit.number}</span>
-                        </span>
-                      </button>
-                    ))}
-                    {hits.length === 0 && (
-                      <div className="empty">
-                        <Search size={24} />
-                        <h3>{t("noSearchResults")}</h3>
-                      </div>
-                    )}
-                  </>
+                {inbox.state === "loading" ? (
+                  <p className="muted" role="status">
+                    {t("inboxLoading")}
+                  </p>
+                ) : inbox.state === "error" ? (
+                  <div className="empty">
+                    <p role="alert">{t("inboxLoadFailed")}</p>
+                    <button type="button" className="secondary" onClick={inbox.retry}>
+                      {t("retryLoad")}
+                    </button>
+                  </div>
                 ) : (
                   <>
-                    <div className="list-heading">
-                      {t("ticketCount", { count: visible.length })}
+                    <div className="list-heading" role={searching ? "status" : undefined}>
+                      {searching && !inbox.page?.cursor
+                        ? t("filteredSearchResults", { count: visible.length })
+                        : t("ticketCount", { count: visible.length })}
                     </div>
                     {visible.map((ticket) => (
                       <button
@@ -1360,6 +1077,9 @@ export function Desk({
                           </span>
                         </span>
                         <span className="ticket-row-subject">{ticket.subject}</span>
+                        {ticket.snippet && (
+                          <span className="ticket-row-snippet">{ticket.snippet}</span>
+                        )}
                         {ticket.remindAt && (
                           <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
                             {t(reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort", {
@@ -1409,19 +1129,20 @@ export function Desk({
                     {visible.length === 0 && (
                       <div className="empty">
                         <Inbox size={24} />
-                        <h3>{t("noTickets")}</h3>
+                        <h3>{t(searching ? "noSearchResults" : "noTickets")}</h3>
                       </div>
                     )}
-                    {loaded < sum("total") && (
+                    {inbox.page?.cursor && (
                       <div className="list-more">
-                        <span className="muted">
-                          {t("ticketsLoaded", { loaded, total: sum("total") })}
-                        </span>
-                        {listLimit < listCeiling && (
-                          <button type="button" className="secondary" onClick={loadMore}>
-                            {t("showMore")}
-                          </button>
-                        )}
+                        {inbox.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={inbox.loadingMore}
+                          onClick={inbox.loadMore}
+                        >
+                          {t(inbox.loadingMore ? "inboxLoading" : "showMore")}
+                        </button>
                       </div>
                     )}
                   </>
@@ -1437,7 +1158,7 @@ export function Desk({
                 />
               )}
               <section className="conversation" aria-label={t("ticket")}>
-                {loading ? (
+                {loading || (conversation !== null && conversation.ticket.id !== selected) ? (
                   <div className="empty">{t("loading")}</div>
                 ) : conversation ? (
                   <>
@@ -1505,18 +1226,14 @@ export function Desk({
                           {conversation.actions.includes("ticket.assign") &&
                             !conversation.ticket.junkAt && (
                               <Triage
-                                key={`${conversation.ticket.id}:triage:${triageOf(conversation.ticket).priority}:${triageOf(conversation.ticket).category ?? ""}`}
+                                key={`${conversation.ticket.id}:triage:${conversation.ticket.priority}:${conversation.ticket.category ?? ""}`}
                                 ticketId={conversation.ticket.id}
-                                priority={triageOf(conversation.ticket).priority}
-                                category={triageOf(conversation.ticket).category}
+                                priority={conversation.ticket.priority}
+                                category={conversation.ticket.category}
                                 categories={
                                   projectById.get(conversation.ticket.projectId)?.categories ?? []
                                 }
-                                onChanged={() => {
-                                  transition(() => {
-                                    router.refresh();
-                                  });
-                                }}
+                                onChanged={refreshTicket}
                               />
                             )}
                         </div>
@@ -1528,30 +1245,22 @@ export function Desk({
                                 key={`${conversation.ticket.id}:tags`}
                                 ticketId={conversation.ticket.id}
                                 projectId={conversation.ticket.projectId}
-                                tags={tagsOf(conversation.ticket)}
+                                tags={conversation.ticket.tags}
                                 colors={
                                   projectById.get(conversation.ticket.projectId)?.tagColors ?? {}
                                 }
-                                onChanged={() => {
-                                  transition(() => {
-                                    router.refresh();
-                                  });
-                                }}
+                                onChanged={refreshTicket}
                               />
                             )}
                           {conversation.actions.includes("ticket.note") &&
                             !conversation.ticket.junkAt && (
                               <Reminder
-                                key={`${conversation.ticket.id}:${reminderOf(conversation.ticket) ?? ""}`}
+                                key={`${conversation.ticket.id}:${conversation.ticket.remindAt ?? ""}`}
                                 ticketId={conversation.ticket.id}
-                                remindAt={reminderOf(conversation.ticket)}
+                                remindAt={conversation.ticket.remindAt}
                                 now={now}
                                 locale={initialLocale}
-                                onChanged={() => {
-                                  transition(() => {
-                                    router.refresh();
-                                  });
-                                }}
+                                onChanged={refreshTicket}
                               />
                             )}
                         </div>
@@ -1769,6 +1478,9 @@ export function Desk({
                           {message.deliveryState === "discarded" && (
                             <small className="delivery-state">{t("draftDiscarded")}</small>
                           )}
+                          {message.deliveryState === "skipped" && (
+                            <small className="delivery-state">{t("reminderSkipped")}</small>
+                          )}
                           {["queued", "sent", "review"].includes(message.deliveryState) && (
                             <small
                               className={
@@ -1790,203 +1502,18 @@ export function Desk({
                     </div>
                     {(conversation.actions.includes("ticket.reply") ||
                       conversation.actions.includes("ticket.note")) && (
-                      <form
-                        className={`composer ${internal ? "private-composer" : ""}`}
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          void send();
+                      <TicketComposer
+                        key={conversation.ticket.id}
+                        conversation={conversation}
+                        composer={composer}
+                        operatorId={operator.id}
+                        initialLocale={initialLocale}
+                        onError={(key, seconds) => {
+                          setError(key);
+                          setErrorWait(key && seconds ? { key, seconds } : null);
                         }}
-                      >
-                        <div className="compose-tabs">
-                          {conversation.actions.includes("ticket.reply") && (
-                            <button
-                              type="button"
-                              className={!internal ? "active" : ""}
-                              onClick={() => {
-                                setInternal(false);
-                                setUndo(null);
-                                setAssistNote(null);
-                              }}
-                            >
-                              {t("reply")}
-                            </button>
-                          )}
-                          {conversation.actions.includes("ticket.note") && (
-                            <button
-                              type="button"
-                              className={internal ? "active" : ""}
-                              onClick={() => {
-                                setInternal(true);
-                                setUndo(null);
-                                setAssistNote(null);
-                              }}
-                            >
-                              {t("note")}
-                            </button>
-                          )}
-                        </div>
-                        <textarea
-                          aria-label={t(internal ? "composeNote" : "compose")}
-                          placeholder={t(internal ? "composeNote" : "compose")}
-                          value={draft}
-                          onChange={(event) => {
-                            editDraft(event.target.value);
-                          }}
-                          rows={4}
-                          readOnly={assisting || translating}
-                        />
-                        {internal && (
-                          <MentionPicker
-                            key={conversation.ticket.id}
-                            ticketId={conversation.ticket.id}
-                            selfId={operator.id}
-                            chosen={mentions}
-                            disabled={sending || assisting || translating}
-                            onAdd={(person) => {
-                              setMentions((current) => [...current, person]);
-                              editDraft(
-                                `${draft}${draft && !/\s$/.test(draft) ? " " : ""}@${person.name} `,
-                              );
-                            }}
-                            onRemove={(personId) => {
-                              setMentions((current) =>
-                                current.filter((entry) => entry.id !== personId),
-                              );
-                            }}
-                          />
-                        )}
-                        <div className="assist-row">
-                          {!internal && conversation.actions.includes("ticket.reply") && (
-                            <CannedPicker
-                              key={conversation.ticket.id}
-                              ticketId={conversation.ticket.id}
-                              disabled={assisting || translating || sending}
-                              onPick={(text) => {
-                                setUndo(draft);
-                                editDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
-                                setAssistNote(null);
-                              }}
-                            />
-                          )}
-                          <input
-                            type="text"
-                            aria-label={t("assistInstruction")}
-                            placeholder={t("assistInstruction")}
-                            maxLength={1000}
-                            value={instruction}
-                            onChange={(event) => {
-                              setInstruction(event.target.value);
-                            }}
-                          />
-                          <button
-                            type="button"
-                            disabled={
-                              assisting ||
-                              sending ||
-                              !conversation.actions.includes(
-                                internal ? "ticket.note" : "ticket.reply",
-                              )
-                            }
-                            onClick={() => {
-                              void assist();
-                            }}
-                          >
-                            <Sparkles size={14} />
-                            {t(assisting ? "assistWorking" : "assistButton")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={
-                              translating ||
-                              assisting ||
-                              sending ||
-                              !draft.trim() ||
-                              !conversation.actions.includes(
-                                internal ? "ticket.note" : "ticket.reply",
-                              )
-                            }
-                            onClick={() => {
-                              void translateDraft();
-                            }}
-                          >
-                            <Languages size={14} />
-                            {translating
-                              ? t("translateDraftWorking")
-                              : t("translateDraftButton", {
-                                  language:
-                                    new Intl.DisplayNames(initialLocale, { type: "language" }).of(
-                                      conversation.ticket.language,
-                                    ) ?? conversation.ticket.language,
-                                })}
-                          </button>
-                          <label className="assist-knowledge">
-                            <input
-                              type="checkbox"
-                              checked={useKnowledge}
-                              onChange={(event) => {
-                                setUseKnowledge(event.target.checked);
-                              }}
-                            />
-                            {t("assistKnowledge")}
-                          </label>
-                          {undo !== null && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                editDraft(undo);
-                                setUndo(null);
-                                setAssistNote(null);
-                              }}
-                            >
-                              <Undo2 size={14} />
-                              {t("assistUndo")}
-                            </button>
-                          )}
-                        </div>
-                        {assistNote && (
-                          <p className="assist-note" role="status">
-                            {t(assistNote)}
-                            {assistNote !== "translateDone" && assistSources > 0
-                              ? ` ${t("assistSources", { count: assistSources })}`
-                              : ""}
-                          </p>
-                        )}
-                        <div className="compose-footer">
-                          <small className="compose-identity">
-                            {internal ? (
-                              t("privateNote")
-                            ) : conversation.sender ? (
-                              <>
-                                <span>
-                                  {t("fromSender", { sender: mailbox(conversation.sender) })}
-                                </span>
-                                <span>
-                                  {t("toRecipients", {
-                                    recipients: conversation.recipients.map(mailbox).join(", "),
-                                  })}
-                                </span>
-                              </>
-                            ) : (
-                              t("noOutbound")
-                            )}
-                            <span>{conversation.ticket.language.toUpperCase()}</span>
-                          </small>
-                          <button
-                            className="primary"
-                            disabled={
-                              sending ||
-                              !draft.trim() ||
-                              (!internal && !conversation.sender) ||
-                              !conversation.actions.includes(
-                                internal ? "ticket.note" : "ticket.reply",
-                              )
-                            }
-                          >
-                            <Send size={15} />
-                            {t(sending ? "sending" : internal ? "saveNote" : "send")}
-                          </button>
-                        </div>
-                      </form>
+                        onAccepted={refreshTicket}
+                      />
                     )}
                   </>
                 ) : (
@@ -1994,6 +1521,17 @@ export function Desk({
                     <Layers3 size={32} />
                     <h2>{t("chooseTicket")}</h2>
                   </div>
+                )}
+                {error === "ticketLoadFailed" && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      retryTicket((n) => n + 1);
+                    }}
+                  >
+                    {t("retryLoad")}
+                  </button>
                 )}
                 {error && (
                   <p className="error conversation-error" role="alert">

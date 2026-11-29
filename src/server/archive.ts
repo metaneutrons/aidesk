@@ -64,7 +64,7 @@ export async function archiveProject(principal: Principal, projectId: string) {
   if (!permits(principal, project, "project.manage")) throw new DomainError("not_found", 404);
   return db().transaction(async (tx) => {
     const [row] = await tx
-      .select({ archivedAt: projects.archivedAt })
+      .select({ archivedAt: projects.archivedAt, archiveGeneration: projects.archiveGeneration })
       .from(projects)
       .where(eq(projects.id, project))
       .for("update");
@@ -73,7 +73,11 @@ export async function archiveProject(principal: Principal, projectId: string) {
     const now = new Date();
     await tx
       .update(projects)
-      .set({ archivedAt: now, archivedBy: principal.id })
+      .set({
+        archivedAt: now,
+        archivedBy: principal.id,
+        archiveGeneration: row.archiveGeneration + 1,
+      })
       .where(eq(projects.id, project));
     await tx.insert(audit).values({
       projectId: project,

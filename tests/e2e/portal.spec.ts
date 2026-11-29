@@ -63,6 +63,29 @@ test("opens a ticket for its requester, takes a reply and ends with the link", a
     expect(scan.violations).toEqual([]);
     // A reply appears in the conversation as the customer's own message.
     await customer.getByLabel("Your reply").fill(answer);
+    const attach = customer.getByLabel("Attach files");
+    const send = customer.getByRole("button", { name: "Send reply" });
+    await expect(customer.getByText(/15 MiB per file and 30 MiB in total/)).toBeVisible();
+    await attach.setInputFiles({
+      name: "large.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.alloc(15 * 1024 * 1024 + 1),
+    });
+    await expect(customer.locator('p[role="alert"]')).toHaveText(
+      "large.txt exceeds the limit of 15 MiB per file.",
+    );
+    await expect(send).toBeDisabled();
+    await attach.setInputFiles(
+      ["one", "two", "three"].map((name) => ({
+        name: `${name}.txt`,
+        mimeType: "text/plain",
+        buffer: Buffer.alloc(11 * 1024 * 1024),
+      })),
+    );
+    await expect(customer.locator('p[role="alert"]')).toHaveText(
+      "The files exceed the combined limit of 30 MiB.",
+    );
+    await expect(send).toBeDisabled();
     // A file goes with the reply; a program is refused with a reason and the text is kept.
     await customer.getByLabel("Attach files").setInputFiles({
       name: "setup.exe",

@@ -43,7 +43,7 @@ The same operations are open to people, scripts and AI agents. The web interface
 
 ## Status
 
-`aidesk` is under development and is not a production deployment. The first milestones are largely implemented and tested; real single sign-on providers, the first AI tasks (draft assistance, reading images and scans), knowledge sources, production hosting and recovery are still open. No task asks a model yet, and nothing has been run against a real provider. The milestone issues track what is accepted and what is not:
+`aidesk` is under development and is not a production deployment. The desk includes single sign-on, AI tasks and knowledge sources. Recorded qualification runs exercised classification, extraction, translation, draft assistance and managed agents against real model providers. The milestone issues track acceptance for deployment, hosting and recovery. See the [AI qualification results](docs/qualification/m4-ai-fixtures.md).
 
 - [Epic: aidesk v1](https://github.com/metaneutrons/aidesk/issues/1) with its five milestones
 - [Epic: API definition and AI-editable configuration](https://github.com/metaneutrons/aidesk/issues/68)

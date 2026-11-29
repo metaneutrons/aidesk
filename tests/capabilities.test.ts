@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { capabilities } from "../src/domain/capabilities";
@@ -25,9 +25,12 @@ describe("capability source registry", () => {
     const registered = new Set(
       Object.values(capabilities).map((declaration) => declaration.operation),
     );
-    for (const file of ["src/server/api/routes.ts", "src/server/mcp.ts"]) {
+    const routeFiles = readdirSync("src/server/api/route-lists")
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => `src/server/api/route-lists/${name}`);
+    const imported: string[] = [];
+    for (const file of [...routeFiles, "src/server/mcp.ts"]) {
       const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
-      const imported: string[] = [];
       for (const statement of source.statements) {
         if (
           !ts.isImportDeclaration(statement) ||
@@ -43,11 +46,11 @@ describe("capability source registry", () => {
             ...bindings.elements.map((element) => (element.propertyName ?? element.name).text),
           );
       }
-      expect(imported.length).toBeGreaterThan(0);
-      const callable = imported.filter((name) => typeof modules[name] === "function");
-      expect(callable.length).toBeGreaterThan(0);
-      for (const name of callable) expect([...registered]).toContain(name);
     }
+    expect(imported.length).toBeGreaterThan(0);
+    const callable = imported.filter((name) => typeof modules[name] === "function");
+    expect(callable.length).toBeGreaterThan(0);
+    for (const name of callable) expect([...registered]).toContain(name);
   });
   it("agrees with the route table on which operations MCP offers", () => {
     const byId = new Map(routes.map((route) => [route.id, route]));
@@ -62,5 +65,28 @@ describe("capability source registry", () => {
     }
     // Every route of the table is declared as a capability, under its own id.
     for (const route of routes) expect(Object.keys(capabilities), route.id).toContain(route.id);
+  });
+  it("publishes each route path and offered MCP tool from the route registry", () => {
+    const rows = new Map(
+      readFileSync("docs/capabilities.md", "utf8")
+        .split("\n")
+        .filter((line) => line.startsWith("| "))
+        .map((line) =>
+          line
+            .split("|")
+            .slice(1, -1)
+            .map((cell) => cell.trim()),
+        )
+        .filter((cells) => cells.length === 5)
+        .map((cells) => [cells[0] ?? "", cells]),
+    );
+    for (const route of routes) {
+      const row = rows.get(route.id);
+      expect(row, route.id).toBeDefined();
+      expect(row?.[2], route.id).toBe(`${route.method} ${route.path.replace(/\{\w+\}/g, ":id")}`);
+      const tool =
+        "tool" in route.mcp ? route.mcp.tool : "legacy" in route.mcp ? route.mcp.legacy : null;
+      if (tool !== null) expect(row?.[3], route.id).toBe(tool);
+    }
   });
 });

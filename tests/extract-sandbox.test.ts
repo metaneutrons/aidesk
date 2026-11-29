@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { zipSync } from "fflate";
 import { checked, extractSandboxed, runIsolated } from "../src/server/extract/sandbox";
@@ -20,12 +22,12 @@ describe("the process that reads a file", () => {
       network: "ERR_ACCESS_DENIED",
       spawn: "ERR_ACCESS_DENIED",
     });
-    // The shell that starts the process may add a variable of its own; none of ours gets through.
+    // The shell and macOS process startup supply these keys. The worker environment stays separate.
     expect(env).toContain("NODE_ENV");
     expect(env).not.toContain("DATABASE_URL");
-    expect(env.every((name) => ["NODE_ENV", "PWD", "OLDPWD", "SHLVL", "_"].includes(name))).toBe(
-      true,
-    );
+    const startupKeys = ["NODE_ENV", "PWD", "OLDPWD", "SHLVL", "_"];
+    if (process.platform === "darwin") startupKeys.push("__CF_USER_TEXT_ENCODING");
+    expect(env.every((name) => startupKeys.includes(name))).toBe(true);
   });
   it("is a probe that can tell: the same program without the closed process reaches everything", async () => {
     // A plain process with the environment of this one shows what the closed one is spared.
@@ -68,6 +70,16 @@ describe("the process that reads a file", () => {
       ok: false,
       reason: "too_large",
     });
+  });
+  it("starts a reader reached through a symlink with the canonical file permission", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "aidesk-test-reader-"));
+    try {
+      const alias = path.join(dir, "reader.mjs");
+      await symlink(program("probe-garbage.mjs"), alias);
+      expect(await runIsolated(alias, nothing)).toEqual({ ok: "maybe" });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
   it("is not believed when it answers with something that is not a result", async () => {
     // Through the reader of results: a wrong shape is a failure and never a text.

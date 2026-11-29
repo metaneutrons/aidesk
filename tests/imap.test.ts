@@ -303,6 +303,39 @@ describe("IMAP junk folder", () => {
   });
 });
 describe("idempotent job edge cases", () => {
+  it("does not recover an expired idempotent job after the lease attempt ceiling", async () => {
+    const isolatedProject = randomUUID();
+    await db()
+      .insert(projects)
+      .values({ id: isolatedProject, name: "Expired lease", slug: `expired-${isolatedProject}` });
+    const [expired] = await db()
+      .insert(jobs)
+      .values({
+        projectId: isolatedProject,
+        type: "mail.ingest",
+        dedupKey: `expired:${randomUUID()}`,
+        payload: { ingressId: randomUUID() },
+        status: "running",
+        attempts: 6,
+        leaseUntil: new Date(Date.now() - 1000),
+      })
+      .returning();
+    try {
+      expect(await runIdempotentJob({ projectId: isolatedProject })).toBeNull();
+      const [current] = await db()
+        .select()
+        .from(jobs)
+        .where(eq(jobs.id, expired?.id ?? ""));
+      expect(current).toMatchObject({
+        status: "review",
+        attempts: 6,
+        lastErrorCode: "expired_lease_attempt_limit",
+      });
+    } finally {
+      await db().delete(jobs).where(eq(jobs.projectId, isolatedProject));
+      await db().delete(projects).where(eq(projects.id, isolatedProject));
+    }
+  });
   it("finds the junk folder by name, stays in place and stops on permanent errors", async () => {
     await mailbox(async (client) => {
       const existing = (await client.list()).some((entry) => entry.path === "Junk");

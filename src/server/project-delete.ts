@@ -1,13 +1,14 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { isCompleteArchiveExport } from "../domain/project-exports";
 import type { Principal } from "../domain/permissions";
 import { db } from "./db";
 import { audit, ingress, jobs, projectExports, projects, tickets } from "./db/schema";
 import { DomainError } from "./errors";
-import { deleteObjects, listObjects } from "./storage";
+import { deleteObjects, listObjects, objectExists } from "./storage";
 // Deleting a project cannot be undone, so it is hard to do by mistake: only the owner does it, only a project that is
-// archived (read-only, nothing arriving) can be deleted, the name of the project has to be typed, and an export of the
-// project that was made after it was archived has to exist and its file has to be there. The audit of the project is not
+// archived (read-only, nothing arriving) can be deleted, the name of the project has to be typed, and a complete export
+// of its current archived generation has to exist. The audit of the project is not
 // deleted with it: its entries stay as entries of the installation, and the deletion is written there with the name,
 // the digest of the export and what was removed.
 export const projectDeleteInput = z
@@ -31,29 +32,30 @@ export async function deleteProject(principal: Principal, projectId: string, inp
     throw new DomainError("forbidden", 403);
   const project = z.uuid().parse(projectId);
   const values = projectDeleteInput.parse(input);
-  const [row] = await db().select().from(projects).where(eq(projects.id, project));
-  if (!row) throw new DomainError("not_found", 404);
-  // Only an archived project: archiving stops what arrives and what is written, so what is exported is what is deleted.
-  if (!row.archivedAt) throw new DomainError("conflict", 409);
-  if (values.confirmName !== row.name) throw new DomainError("invalid_input", 400);
-  const [made] = await db()
-    .select()
-    .from(projectExports)
-    .where(and(eq(projectExports.id, values.exportId), eq(projectExports.projectId, project)));
-  if (!made || made.createdAt < row.archivedAt) throw new DomainError("export_required", 409);
-  // The file of the export has to be in the storage still.
-  let found = false;
-  for await (const entry of listObjects(made.objectKey)) {
-    if (entry.key === made.objectKey) found = true;
-  }
-  if (!found) throw new DomainError("export_required", 409);
-  const counts = await db().transaction(async (tx) => {
+  const { counts } = await db().transaction(async (tx) => {
     const locked = await tx
-      .select({ archivedAt: projects.archivedAt })
+      .select({
+        archivedAt: projects.archivedAt,
+        archiveGeneration: projects.archiveGeneration,
+        name: projects.name,
+        slug: projects.slug,
+      })
       .from(projects)
       .where(eq(projects.id, project))
       .for("update");
-    if (!locked[0]?.archivedAt) throw new DomainError("conflict", 409);
+    const current = locked[0];
+    if (!current) throw new DomainError("not_found", 404);
+    // Check the gate only after locking the project. Archiving and restoring take this same lock.
+    if (!current.archivedAt) throw new DomainError("conflict", 409);
+    if (values.confirmName !== current.name) throw new DomainError("invalid_input", 400);
+    const [made] = await tx
+      .select()
+      .from(projectExports)
+      .where(and(eq(projectExports.id, values.exportId), eq(projectExports.projectId, project)));
+    if (!made || !isCompleteArchiveExport(made, current.archiveGeneration))
+      throw new DomainError("export_required", 409);
+    // A complete export is not sufficient if its downloadable ZIP has since disappeared.
+    if (!(await objectExists(made.objectKey))) throw new DomainError("export_required", 409);
     const removedTickets = await tx
       .select({ id: tickets.id })
       .from(tickets)
@@ -75,9 +77,15 @@ export async function deleteProject(principal: Principal, projectId: string, inp
       actorId: principal.id,
       action: "project.delete",
       targetId: project,
-      detail: { name: row.name, slug: row.slug, exportId: made.id, digest: made.digest, counts },
+      detail: {
+        name: current.name,
+        slug: current.slug,
+        exportId: made.id,
+        digest: made.digest,
+        counts,
+      },
     });
-    return counts;
+    return { counts };
   });
   // The objects go after the rows: an object that is left over is found by the sweep of the storage.
   const objects = await removeObjects(project);

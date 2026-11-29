@@ -5,6 +5,7 @@ import { workspaceControls } from "../server/controls";
 import { db } from "../server/db";
 import { actionsOf } from "../server/grants";
 import { agents, connections, jobs, messages, projects, tickets, user } from "../server/db/schema";
+import { jobOfOpenProject } from "../server/archive";
 import { emailTemplateVersion, renderEmail } from "../server/email";
 import { activeEmailDesign, designForVersion, sampleMarkdown } from "../server/email-design";
 import { portalLinkForMail, portalUrl } from "../server/portal";
@@ -21,6 +22,7 @@ import { env } from "../server/env";
 import { claimSlot } from "../server/schedule";
 import { eachLimited } from "./limited";
 import { deliver } from "./transport";
+import { beginMailHandoff, deferMailBeforeHandoff, recoverExpiredClaims } from "./claim";
 import { invitationMarkdown, invitationSubject } from "../domain/invitations";
 const payloadSchema = z.object({
   ticketId: z.uuid(),
@@ -30,7 +32,20 @@ const payloadSchema = z.object({
   actorKind: z.enum(["human", "agent", "system"]),
   expectedRevision: z.number().int(),
   resolve: z.boolean(),
+  waitingSince: z.iso.datetime().optional(),
 });
+// Before the typed field was added, the generated deduplication key was the
+// only place that named the wait cycle. Accept legacy jobs only when its
+// ticket prefix and canonical ISO suffix match exactly.
+function waitingCycleFromDedupKey(dedupKey: string, ticketId: string): Date | null {
+  const prefix = `auto-resolve-reminder:${ticketId}:`;
+  if (!dedupKey.startsWith(prefix)) return null;
+  const value = dedupKey.slice(prefix.length);
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return null;
+  const date = new Date(time);
+  return date.toISOString() === value ? date : null;
+}
 // Records why a reply went to review on the message itself, so every surface
 // that shows the message can show the reason.
 function deliveryError(code: string) {
@@ -52,33 +67,18 @@ const refusalCodes = new Set([
 // A scope limits the run to one project, which lets tests share a database.
 export async function runNext(scope?: { projectId: string }): Promise<boolean> {
   const inScope = scope ? eq(jobs.projectId, scope.projectId) : undefined;
-  // An expired dispatch may have reached the transport. Never replay it blindly.
-  await db().transaction(async (tx) => {
-    const expired = await tx
-      .update(jobs)
-      .set({
-        status: "review",
-        lastErrorCode: "expired_dispatch_lease",
-        leaseUntil: null,
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(jobs.status, "running"),
-          eq(jobs.type, "mail.send"),
-          sql`${jobs.leaseUntil} < now()`,
-          inScope,
-        ),
-      )
-      .returning();
-    for (const entry of expired) {
-      const messageId = z.uuid().safeParse(entry.payload.messageId);
-      if (messageId.success)
-        await tx
-          .update(messages)
-          .set({ deliveryState: "review", source: deliveryError("expired_dispatch_lease") })
-          .where(eq(messages.id, messageId.data));
-    }
+  // A mail whose handoff began may have left the service; leave it for review.
+  // Safe pre-handoff leases can be retried, but not beyond the shared ceiling.
+  await recoverExpiredClaims("mail.send", scope, async (tx, entry) => {
+    const messageId = z.uuid().safeParse(entry.payload.messageId);
+    if (messageId.success)
+      await tx
+        .update(messages)
+        .set({
+          deliveryState: "review",
+          source: deliveryError(entry.lastErrorCode ?? "expired_dispatch_lease"),
+        })
+        .where(eq(messages.id, messageId.data));
   });
   const leaseToken = randomUUID();
   const job = await db().transaction(async (tx) => {
@@ -90,6 +90,7 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
           eq(jobs.status, "queued"),
           eq(jobs.type, "mail.send"),
           sql`${jobs.runAfter} <= now()`,
+          jobOfOpenProject,
           inScope,
         ),
       )
@@ -104,6 +105,7 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
         leaseToken,
         leaseUntil: new Date(Date.now() + 120_000),
         attempts: due.attempts + 1,
+        payload: { ...due.payload, handoffTracked: true, handoffStartedAt: null },
       })
       .where(eq(jobs.id, due.id))
       .returning();
@@ -161,8 +163,43 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
       // still sends it and the ticket still waits for the customer.
       const kind = message.source.kind;
       if (kind === "auto_resolve_reminder") {
-        if (autoResolveOf(project.settings).reminderDays === null || ticket.status !== "waiting")
+        const expectedWait =
+          payload.waitingSince ?? waitingCycleFromDedupKey(job.dedupKey, ticket.id)?.toISOString();
+        if (
+          autoResolveOf(project.settings).reminderDays === null ||
+          ticket.status !== "waiting" ||
+          !expectedWait
+        )
           throw new Error("auto_resolve_not_enabled");
+        if (ticket.waitingSince?.toISOString() !== expectedWait) {
+          await db().transaction(async (tx) => {
+            const [skipped] = await tx
+              .update(jobs)
+              .set({
+                status: "succeeded",
+                leaseUntil: null,
+                lastErrorCode: "stale_waiting_cycle",
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(jobs.id, job.id),
+                  eq(jobs.leaseToken, leaseToken),
+                  eq(jobs.status, "running"),
+                ),
+              )
+              .returning({ id: jobs.id });
+            if (skipped)
+              await tx
+                .update(messages)
+                .set({ deliveryState: "skipped" })
+                .where(eq(messages.id, message.id));
+          });
+          console.log(
+            JSON.stringify({ event: "mail.skipped", jobId: job.id, reason: "stale_waiting_cycle" }),
+          );
+          return true;
+        }
       } else if (kind !== "acknowledgement" || project.settings.acknowledgements !== true)
         throw new Error("acknowledgement_not_enabled");
     } else {
@@ -235,6 +272,7 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
       content,
       ticketId: ticket.id,
       automatic,
+      beginHandoff: () => beginMailHandoff(job, leaseToken),
       report: (reported) => {
         code = reported;
       },
@@ -305,6 +343,11 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
     });
     console.log(JSON.stringify({ event: "mail.accepted", jobId: job.id }));
   } catch (error) {
+    if (error instanceof Error && error.message === "project_archived_before_handoff") {
+      await deferMailBeforeHandoff(job.id, leaseToken);
+      console.log(JSON.stringify({ event: "mail.deferred", jobId: job.id, reason: "archived" }));
+      return true;
+    }
     if (
       code === "dispatch_needs_review" &&
       error instanceof Error &&
@@ -343,22 +386,7 @@ const testPayload = z.object({
 // reached the transport and is not replayed.
 export async function runTestSend(scope?: { projectId: string }): Promise<boolean> {
   const inScope = scope ? eq(jobs.projectId, scope.projectId) : undefined;
-  await db()
-    .update(jobs)
-    .set({
-      status: "review",
-      lastErrorCode: "expired_dispatch_lease",
-      leaseUntil: null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(jobs.status, "running"),
-        eq(jobs.type, "mail.test"),
-        sql`${jobs.leaseUntil} < now()`,
-        inScope,
-      ),
-    );
+  await recoverExpiredClaims("mail.test", scope);
   const leaseToken = randomUUID();
   const job = await db().transaction(async (tx) => {
     const [due] = await tx
@@ -369,6 +397,7 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
           eq(jobs.status, "queued"),
           eq(jobs.type, "mail.test"),
           sql`${jobs.runAfter} <= now()`,
+          jobOfOpenProject,
           inScope,
         ),
       )
@@ -383,6 +412,7 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
         leaseToken,
         leaseUntil: new Date(Date.now() + 120_000),
         attempts: due.attempts + 1,
+        payload: { ...due.payload, handoffTracked: true, handoffStartedAt: null },
       })
       .where(eq(jobs.id, due.id))
       .returning();
@@ -444,6 +474,7 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
       content,
       ticketId: job.id,
       automatic: false,
+      beginHandoff: () => beginMailHandoff(job, leaseToken),
       report: (reported) => {
         code = reported;
       },
@@ -456,6 +487,13 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
     if (!done.length) throw new Error("dispatch_lease_lost");
     console.log(JSON.stringify({ event: "mail.test_accepted", jobId: job.id }));
   } catch (error) {
+    if (error instanceof Error && error.message === "project_archived_before_handoff") {
+      await deferMailBeforeHandoff(job.id, leaseToken);
+      console.log(
+        JSON.stringify({ event: "mail.test_deferred", jobId: job.id, reason: "archived" }),
+      );
+      return true;
+    }
     if (
       code === "dispatch_needs_review" &&
       error instanceof Error &&

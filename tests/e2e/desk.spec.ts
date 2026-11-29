@@ -350,7 +350,7 @@ test("searches every authorized ticket by text and never shows another project",
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
   await list.getByRole("textbox", { name: "Search" }).fill(word);
-  await expect(list.getByRole("status")).toHaveText("1 match in all authorized projects");
+  await expect(list.getByRole("status")).toHaveText("1 match in this view");
   const row = list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) });
   await expect(row.getByText(`Check the ${word} setting`)).toBeVisible();
   await row.click();
@@ -361,8 +361,125 @@ test("searches every authorized ticket by text and never shows another project",
   await list.getByRole("textbox", { name: "Search" }).fill(hidden.name);
   await expect(list.getByText("No ticket matches this text")).toBeVisible();
   await list.getByRole("textbox", { name: "Search" }).fill(alpha.name);
-  await expect(list.getByRole("status")).toHaveText("2 matches in all authorized projects");
-  // One character still filters the loaded list.
+  await expect(list.getByRole("status")).toHaveText("2 matches in this view");
+  // One character uses the short search.
   await list.getByRole("textbox", { name: "Search" }).fill("q");
   await expect(list.getByRole("status")).toHaveCount(0);
+});
+
+test("keeps private notes and customer replies in separate buffers across reload", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
+  const reply = page.getByRole("textbox", { name: "Write your reply in Markdown…" });
+  await reply.fill("A public reply in progress");
+  const noteTab = page.getByRole("button", { name: "Internal note", exact: true });
+  await noteTab.click();
+  const note = page.locator(".composer textarea");
+  await expect(note).toHaveValue("");
+  await note.fill("Internal follow-up");
+  await page.reload();
+  await expect(noteTab).toHaveAttribute("aria-pressed", "true");
+  await expect(note).toHaveValue("Internal follow-up");
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(reply).toHaveValue("A public reply in progress");
+});
+
+test("an unavailable search announces an error and retries the same query", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
+  const list = page.getByRole("region", { name: "Inbox" });
+  await expect(list.locator(".ticket-row").first()).toBeVisible();
+  const query = desk.projects.alpha.name;
+  let unavailable = true;
+  await page.route("**/api/desk/inbox?*", async (route) => {
+    if (unavailable && new URL(route.request().url()).searchParams.get("q") === query)
+      await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+  await list.getByRole("textbox", { name: "Search" }).fill(query);
+  await expect(list.getByRole("alert")).toHaveText("Could not load the ticket list.");
+  await expect(list.locator(".ticket-row")).toHaveCount(0);
+  unavailable = false;
+  await list.getByRole("button", { name: "Try again" }).click();
+  await expect(list.getByRole("status")).toHaveText("2 matches in this view");
+});
+
+test("requires an audience for a legacy draft", async ({ page, desk, signIn }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn();
+  const ticket = desk.projects.alpha.tickets[0];
+  const response = await page.request.get("/api/auth/get-session");
+  const session = z.object({ user: z.object({ id: z.string() }) }).parse(await response.json());
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, "Unclassified legacy text");
+  }, `aidesk:${session.user.id}:${ticket}:draft`);
+  await page.goto(`/?ticket=${ticket}`);
+  const composer = page.locator(".composer");
+  await expect(composer.getByRole("status")).toContainText("Choose Reply or Internal note");
+  await expect(composer.getByRole("button", { name: "Send reply", exact: true })).toBeDisabled();
+  await composer.getByRole("button", { name: "Internal note", exact: true }).press("Enter");
+  await expect(composer.getByRole("textbox").first()).toHaveValue("Unclassified legacy text");
+  await expect(composer.getByRole("button", { name: "Save note", exact: true })).toBeEnabled();
+});
+
+test("opens a ticket and keeps a draft in memory when browser storage is blocked", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.addInitScript(() => {
+    for (const method of ["getItem", "setItem", "removeItem"]) {
+      Object.defineProperty(Storage.prototype, method, {
+        configurable: true,
+        value: () => {
+          throw new DOMException("Storage denied", "SecurityError");
+        },
+      });
+    }
+  });
+  await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
+  const reply = page.getByRole("textbox", { name: "Write your reply in Markdown…" });
+  await reply.fill("Draft kept in memory");
+  const list = page.getByRole("region", { name: "Inbox" });
+  await list
+    .getByRole("button", { name: /request 2/ })
+    .first()
+    .click();
+  await expect(reply).toHaveValue("");
+  await list
+    .getByRole("button", { name: /request 1/ })
+    .filter({ hasText: desk.projects.alpha.name })
+    .click();
+  await expect(reply).toHaveValue("Draft kept in memory");
+});
+
+test("distinguishes a failed ticket request from an access refusal", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  const ticket = desk.projects.alpha.tickets[0];
+  let unavailable = true;
+  await page.route(`**/api/v1/tickets/${ticket}`, async (route) => {
+    if (unavailable) await route.fulfill({ status: 503 });
+    else await route.continue();
+  });
+  await page.goto(`/?ticket=${ticket}`);
+  const panel = conversation(page);
+  await expect(panel.getByRole("alert")).toHaveText("Could not load this ticket.");
+  unavailable = false;
+  await panel.getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByRole("heading", { level: 2 })).toHaveText(
+    `${desk.projects.alpha.name} request 1`,
+  );
 });

@@ -44,12 +44,34 @@ export async function runIdempotentJob(
   const inScope = scope.projectId ? eq(jobs.projectId, scope.projectId) : undefined;
   await db()
     .update(jobs)
-    .set({ status: "retry", leaseUntil: null, updatedAt: new Date() })
+    .set({
+      status: "review",
+      leaseToken: null,
+      leaseUntil: null,
+      lastErrorCode: "expired_lease_attempt_limit",
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(jobs.status, "running"),
         inArray(jobs.type, types),
         sql`${jobs.leaseUntil} < now()`,
+        sql`${jobs.attempts} >= ${backoffMinutes.length}`,
+        inScope,
+      ),
+    );
+  // Ingest and junk moves are idempotent. An expired lease is safe to resume
+  // immediately while budget remains; transient handler failures still use
+  // the jittered backoff below.
+  await db()
+    .update(jobs)
+    .set({ status: "retry", leaseToken: null, leaseUntil: null, updatedAt: new Date() })
+    .where(
+      and(
+        eq(jobs.status, "running"),
+        inArray(jobs.type, types),
+        sql`${jobs.leaseUntil} < now()`,
+        sql`${jobs.attempts} < ${backoffMinutes.length}`,
         inScope,
       ),
     );

@@ -5,6 +5,7 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sqlClient } from "../src/server/db";
 import { agents, projects, tickets } from "../src/server/db/schema";
 import { getOverview, listProjects, listTickets } from "../src/server/operations";
+import { readInbox } from "../src/server/ticket-queries";
 import { clampLimit, listCeiling, listStep } from "../src/domain/paging";
 import type { Principal } from "../src/domain/permissions";
 const projectId = randomUUID();
@@ -114,6 +115,15 @@ describe("overview", () => {
     expect(listed.find((entry) => entry.id === quick)?.overdueHours).toBe(12);
     expect(listed.find((entry) => entry.id === projectId)?.overdueHours).toBe(24);
   });
+  it("opens the same set of tickets that each overview metric counts", async () => {
+    const counts = (await getOverview(reader, [projectId], now)).projects[0];
+    expect(counts).toBeDefined();
+    for (const view of ["overdue", "waiting", "unassigned", "remindersDue"] as const) {
+      const page = await readInbox(reader, { projects: [projectId], view }, now);
+      expect(page.rows).toHaveLength(counts?.[view] ?? -1);
+      expect(page.cursor).toBeNull();
+    }
+  });
   it("lists the oldest unanswered tickets per project, at most eight", async () => {
     const overview = await getOverview(reader, [], now);
     const ofB = overview.oldest.filter((entry) => entry.projectId === otherProject);
@@ -156,4 +166,60 @@ describe("loading the list in steps", () => {
       listStep,
     ]);
   });
+});
+
+it("filters before paging and does not skip rows with the same ordering timestamps", async () => {
+  const created = await db()
+    .insert(tickets)
+    .values(
+      Array.from({ length: 2051 }, (_, index) => ({
+        projectId: index === 2050 ? otherProject : projectId,
+        subject: "Inbox paging fixture",
+        requesterEmail: "paging@example.test",
+        requesterName: "Paging",
+        language: "en",
+        status: index === 2050 ? ("waiting" as const) : ("open" as const),
+        pendingSince: index === 2050 ? hoursAgo(1) : hoursAgo(3),
+        updatedAt: hoursAgo(1),
+        tags: ["paging"],
+        category: "Paging",
+      })),
+    )
+    .returning({ id: tickets.id, project: tickets.projectId });
+  try {
+    const query = {
+      view: "waiting" as const,
+      projects: [otherProject],
+      tag: "paging",
+      category: "paging",
+      text: "fixture",
+    };
+    const waiting = await readInbox(reader, query, now);
+    expect(waiting.rows.map(({ id }) => id)).toEqual(
+      created.filter(({ project }) => project === otherProject).map(({ id }) => id),
+    );
+    expect(waiting.tags).toContainEqual({ tag: "paging", count: 1 });
+    const all = { ...query, view: "inbox" as const, projects: [projectId] };
+    const first = await readInbox(reader, all, now);
+    expect(first.rows).toHaveLength(50);
+    expect(first.cursor).not.toBeNull();
+    const next = await readInbox(reader, { ...all, cursor: first.cursor ?? undefined }, now);
+    expect(next.rows).toHaveLength(50);
+    const ordered = created
+      .filter(({ project }) => project === projectId)
+      .map(({ id }) => id)
+      .sort()
+      .reverse();
+    expect([...first.rows, ...next.rows].map(({ id }) => id)).toEqual(ordered.slice(0, 100));
+    expect((await readInbox(reader, { ...all, projects: [hidden] }, now)).rows).toEqual([]);
+  } finally {
+    await db()
+      .delete(tickets)
+      .where(
+        inArray(
+          tickets.id,
+          created.map(({ id }) => id),
+        ),
+      );
+  }
 });

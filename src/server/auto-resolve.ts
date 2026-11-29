@@ -117,6 +117,7 @@ async function remind(id: string, now: Date, paused: boolean): Promise<boolean> 
         ticketId: id,
         messageId: message.id,
         connectionId,
+        waitingSince: wait.toISOString(),
         actorId: "system",
         actorKind: "system",
         expectedRevision: row.ticket.revision,
