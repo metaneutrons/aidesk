@@ -2,6 +2,7 @@ import { brandingOfPage } from "../../../server/branding";
 import { textOn } from "../../../domain/branding";
 import { getLimits } from "../../../server/limits";
 import type { Metadata } from "next";
+import { portalRules } from "../../../domain/limits";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { negotiateLocale, type Locale } from "../../../domain/locale";
@@ -66,7 +67,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
               }
             : null
         }
-        fileLimits={{ count: limits.portalFiles, mib: limits.portalTotalMiB }}
+        fileLimits={portalRules(limits)}
         view={
           shown
             ? {

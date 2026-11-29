@@ -4,6 +4,7 @@ import { asc, desc, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
+import { isCompleteArchiveExport, type DeletionEligibility } from "../domain/project-exports";
 import { managesProject } from "./archive";
 import { db } from "./db";
 import {
@@ -38,7 +39,7 @@ import {
   webhooks,
 } from "./db/schema";
 import { DomainError } from "./errors";
-import { getObject, putObject } from "./storage";
+import { getObject, objectExists, putObject } from "./storage";
 // The export of a project: one zip file that holds its rows as lines of JSON (`*.ndjson`, one file for each kind
 // of row), its settings (`project.json`), every object that its rows name (`objects/<key>`) and a manifest with
 // the size and the SHA-256 of each file. It is made in one piece in memory, so it has a ceiling; a project that is
@@ -231,7 +232,7 @@ export async function createProjectExport(
     try {
       body = await getObject(key);
     } catch {
-      // An object that a row names and that the storage does not have is told in the manifest, not hidden.
+      // Name every referenced object that could not be read; a storage error does not prove that it is absent.
       missing.push(key);
       continue;
     }
@@ -251,6 +252,7 @@ export async function createProjectExport(
         format: "aidesk-project-export-1",
         project: { id: row.id, name: row.name, slug: row.slug },
         exportedAt: new Date().toISOString(),
+        complete: missing.length === 0,
         counts,
         missingObjects: missing,
         files: manifest,
@@ -276,6 +278,8 @@ export async function createProjectExport(
         counts,
         objectKey,
         createdBy: principal.id,
+        archiveGeneration: row.archiveGeneration,
+        complete: missing.length === 0,
       })
       .returning();
     await tx.insert(audit).values({
@@ -298,6 +302,7 @@ const exportView = (row: ExportRow) => ({
   digest: row.digest,
   bytes: row.bytes,
   counts: row.counts,
+  complete: row.complete,
   createdBy: row.createdBy,
   createdAt: row.createdAt,
 });
@@ -309,6 +314,47 @@ export async function listProjectExports(principal: Principal, projectId: string
     .where(eq(projectExports.projectId, project))
     .orderBy(desc(projectExports.createdAt));
   return rows.map(exportView);
+}
+export async function projectDeletionEligibility(projectId: string): Promise<DeletionEligibility> {
+  const project = id.parse(projectId);
+  const [current] = await db()
+    .select({ archivedAt: projects.archivedAt, archiveGeneration: projects.archiveGeneration })
+    .from(projects)
+    .where(eq(projects.id, project));
+  if (!current?.archivedAt) return { eligible: false, reason: "not_archived", exportId: null };
+  const rows = await db()
+    .select()
+    .from(projectExports)
+    .where(eq(projectExports.projectId, project))
+    .orderBy(desc(projectExports.createdAt));
+  const currentComplete = rows.filter((row) =>
+    isCompleteArchiveExport(row, current.archiveGeneration),
+  );
+  for (const row of currentComplete) {
+    try {
+      if (await objectExists(row.objectKey))
+        return { eligible: true, reason: null, exportId: row.id };
+    } catch {
+      return { eligible: false, reason: "storage_unavailable", exportId: row.id };
+    }
+  }
+  if (currentComplete.length > 0)
+    return {
+      eligible: false,
+      reason: "export_file_missing",
+      exportId: currentComplete[0]?.id ?? null,
+    };
+  if (rows.some((row) => row.archiveGeneration === current.archiveGeneration && !row.complete))
+    return {
+      eligible: false,
+      reason: "incomplete_export",
+      exportId:
+        rows.find((row) => row.archiveGeneration === current.archiveGeneration && !row.complete)
+          ?.id ?? null,
+    };
+  if (rows.some((row) => row.complete && row.archiveGeneration !== current.archiveGeneration))
+    return { eligible: false, reason: "archive_changed", exportId: null };
+  return { eligible: false, reason: "fresh_export_required", exportId: null };
 }
 export async function readProjectExport(principal: Principal, projectId: string, exportId: string) {
   const project = await mayExport(principal, projectId);

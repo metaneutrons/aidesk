@@ -23,6 +23,10 @@ overrides:
   qs: 6.16.1
   # Pattern amplification in `firstPhasePreProcess` (GHSA-g3hv-75wg-m249); only ESLint and typescript-eslint use it, patched from 11.0.1.
   minimatch: 11.0.4
+  # Patched Hono packages used by the MCP SDK and XML parser used by SSO.
+  "@modelcontextprotocol/sdk>@hono/node-server": 2.1.6
+  hono: 4.13.16
+  "@better-auth/sso>fast-xml-parser": 5.12.0
 
 # pdf.js can draw pages with a native canvas; the product only reads text, so the
 # native packages stay out.

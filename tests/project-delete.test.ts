@@ -1,6 +1,16 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { unzipSync, strFromU8 } from "fflate";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+const storageMock = vi.hoisted(() => ({
+  getObject: vi.fn<(key: string) => Promise<Buffer>>(),
+  realGetObject: vi.fn<(key: string) => Promise<Buffer>>(),
+}));
+vi.mock("../src/server/storage", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/server/storage")>();
+  storageMock.realGetObject.mockImplementation((key: string) => original.getObject(key));
+  storageMock.getObject.mockImplementation((key: string) => storageMock.realGetObject(key));
+  return { ...original, getObject: storageMock.getObject };
+});
 import { and, eq, getTableName, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db } from "../src/server/db";
@@ -33,6 +43,7 @@ import {
   createProjectExport,
   exportKey,
   listProjectExports,
+  projectDeletionEligibility,
   readProjectExport,
 } from "../src/server/project-export";
 import { deleteProject } from "../src/server/project-delete";
@@ -408,12 +419,109 @@ describe("the export of a project", () => {
     const manifest = JSON.parse(
       strFromU8(unzipSync(new Uint8Array(file.content))["manifest.json"] ?? new Uint8Array()),
     ) as {
+      complete: boolean;
       missingObjects: string[];
     };
     expect(manifest.missingObjects).toEqual([`inbound/${projectD}/${"f".repeat(64)}.eml`]);
+    expect(manifest.complete).toBe(false);
+    expect(made.complete).toBe(false);
     await db()
       .delete(ingress)
       .where(eq(ingress.externalKey, `ext-missing-${run}`));
+  });
+  it("keeps a partial export downloadable and blocks deletion after a transient object read failure", async () => {
+    await fill(projectD, `Transient ${run}`, objects.rawD, objects.fileD);
+    await archiveProject(await asPerson(ids.manager), projectD);
+    storageMock.getObject.mockRejectedValueOnce(new Error("temporary storage failure"));
+    const made = await createProjectExport(ownerPrincipal, projectD);
+    expect(made.complete).toBe(false);
+    expect(made.counts.missingObjects).toBe(1);
+    const downloaded = await readProjectExport(ownerPrincipal, projectD, made.id);
+    expect(downloaded.content.subarray(0, 2).toString()).toBe("PK");
+    const manifest = JSON.parse(
+      strFromU8(unzipSync(new Uint8Array(downloaded.content))["manifest.json"] ?? new Uint8Array()),
+    ) as { complete: boolean };
+    expect(manifest.complete).toBe(false);
+    expect(await getObject(objects.rawD)).toEqual(bytesOf.rawD);
+    expect(await projectDeletionEligibility(projectD)).toEqual({
+      eligible: false,
+      reason: "incomplete_export",
+      exportId: made.id,
+    });
+    expect(
+      await outcome(
+        deleteProject(ownerPrincipal, projectD, {
+          confirmName: `Delete D ${run}`,
+          exportId: made.id,
+        }),
+      ),
+    ).toBe("export_required");
+    expect(await db().select().from(projects).where(eq(projects.id, projectD))).toHaveLength(1);
+  });
+  it("does not qualify an export that started before archive and finished after it", async () => {
+    await fill(projectD, `Crossing archive ${run}`, objects.rawD, objects.fileD);
+    let readStarted!: () => void;
+    let resumeRead!: () => void;
+    const started = new Promise<void>((resolve) => {
+      readStarted = resolve;
+    });
+    const resume = new Promise<void>((resolve) => {
+      resumeRead = resolve;
+    });
+    storageMock.getObject.mockImplementationOnce(async (key: string) => {
+      readStarted();
+      await resume;
+      return storageMock.realGetObject(key);
+    });
+    const pending = createProjectExport(ownerPrincipal, projectD);
+    await started;
+    // The object read cannot finish until the archive transaction has committed.
+    await archiveProject(await asPerson(ids.manager), projectD);
+    resumeRead();
+    const made = await pending;
+    expect(made.complete).toBe(true);
+    expect(await projectDeletionEligibility(projectD)).toMatchObject({
+      eligible: false,
+      reason: "archive_changed",
+    });
+    expect(
+      await outcome(
+        deleteProject(ownerPrincipal, projectD, {
+          confirmName: `Delete D ${run}`,
+          exportId: made.id,
+        }),
+      ),
+    ).toBe("export_required");
+  });
+  it("requires a fresh export after a restore and rearchive", async () => {
+    const manager = await asPerson(ids.manager);
+    await archiveProject(manager, projectD);
+    const old = await createProjectExport(ownerPrincipal, projectD);
+    expect(await projectDeletionEligibility(projectD)).toMatchObject({
+      eligible: true,
+      exportId: old.id,
+    });
+    await restoreProject(ownerPrincipal, projectD);
+    await archiveProject(manager, projectD);
+    expect(await projectDeletionEligibility(projectD)).toEqual({
+      eligible: false,
+      reason: "archive_changed",
+      exportId: null,
+    });
+    expect(
+      await outcome(
+        deleteProject(ownerPrincipal, projectD, {
+          confirmName: `Delete D ${run}`,
+          exportId: old.id,
+        }),
+      ),
+    ).toBe("export_required");
+    const current = await createProjectExport(ownerPrincipal, projectD);
+    expect(await projectDeletionEligibility(projectD)).toMatchObject({
+      eligible: true,
+      reason: null,
+      exportId: current.id,
+    });
   });
 });
 describe("the deletion of a project", () => {
@@ -425,6 +533,10 @@ describe("the deletion of a project", () => {
     // Not archived.
     expect(await outcome(deleteProject(owner, projectD, give(early.id)))).toBe("conflict");
     await archiveProject(manager, projectD);
+    expect(await projectDeletionEligibility(projectD)).toMatchObject({
+      eligible: false,
+      reason: "archive_changed",
+    });
     // Not the owner: a person who manages the project, a token, a person of another project.
     expect(
       await outcome(deleteProject(await asPerson(ids.manager), projectD, give(early.id))),

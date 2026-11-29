@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../server/db";
 import { jobOfOpenProject } from "../server/archive";
-import { jobs } from "../server/db/schema";
+import { jobs, projects } from "../server/db/schema";
 // The queue of one kind of job that is read file by file: take the next due job under
 // a lease, give it back when its worker disappeared, and finish it with a status.
 // A failure of the machinery around a job (the storage does not answer) is tried
@@ -10,11 +10,114 @@ import { jobs } from "../server/db/schema";
 export const maxAttempts = 5;
 export const backoffSeconds = [30, 120, 600, 3600];
 export type Job = typeof jobs.$inferSelect;
+type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 export interface Claimed {
   job: Job;
   finish: (set: Partial<typeof jobs.$inferInsert>, outcome: string) => Promise<void>;
   // The machinery failed: queue the job again after a pause, or send it to review.
   retry: (code: string) => Promise<void>;
+  // The project was archived after this job was claimed but before its mail handoff.
+  deferForArchive: () => Promise<void>;
+  beginHandoff: () => Promise<boolean>;
+}
+
+// Serialize the point at which a worker commits to handing mail to a provider
+// with archiveProject's project-row lock. The durable marker makes a lost
+// worker lease conservative: once this point has been crossed, do not replay.
+export async function beginMailHandoff(
+  job: Pick<Job, "id" | "projectId" | "payload">,
+  leaseToken: string,
+): Promise<boolean> {
+  return db().transaction(async (tx) => {
+    const [project] = await tx
+      .select({ archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(eq(projects.id, job.projectId))
+      .for("update");
+    if (!project || project.archivedAt) return false;
+    const [owned] = await tx
+      .update(jobs)
+      .set({
+        payload: { ...job.payload, handoffStartedAt: new Date().toISOString() },
+        updatedAt: new Date(),
+      })
+      .where(and(eq(jobs.id, job.id), eq(jobs.leaseToken, leaseToken), eq(jobs.status, "running")))
+      .returning({ id: jobs.id });
+    if (!owned) throw new Error("dispatch_lease_lost");
+    return true;
+  });
+}
+
+// Archive holds an otherwise safe, unstarted job. Do not count a lock wait as
+// an attempt or consume its retry budget.
+export async function deferMailBeforeHandoff(jobId: string, leaseToken: string): Promise<void> {
+  await db()
+    .update(jobs)
+    .set({
+      status: "queued",
+      attempts: sql`greatest(${jobs.attempts} - 1, 0)`,
+      leaseToken: null,
+      leaseUntil: null,
+      runAfter: sql`now()`,
+      lastErrorCode: null,
+      payload: sql`jsonb_set(jsonb_set(${jobs.payload}, '{handoffTracked}', 'true'::jsonb, true), '{handoffStartedAt}', 'null'::jsonb, true)`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(jobs.id, jobId), eq(jobs.leaseToken, leaseToken), eq(jobs.status, "running")));
+}
+// Recover expired claims consistently for all worker types. A mail job from
+// before tracking was added is ambiguous and goes to review. New claims that
+// expired before the boundary are safe to retry, within the normal attempt cap.
+export async function recoverExpiredClaims(
+  type: string,
+  scope?: { projectId: string },
+  onReview?: (tx: Tx, job: Job) => Promise<void>,
+): Promise<Job[]> {
+  return db().transaction(async (tx) => {
+    const inScope = scope ? eq(jobs.projectId, scope.projectId) : undefined;
+    const expired = and(
+      eq(jobs.status, "running"),
+      eq(jobs.type, type),
+      sql`${jobs.leaseUntil} < now()`,
+      inScope,
+    );
+    const tracksHandoff = ["mail.send", "mail.test", "notify.mail"].includes(type);
+    const uncertain = tracksHandoff
+      ? sql`((${jobs.payload}->>'handoffTracked') is distinct from 'true' or (${jobs.payload}->>'handoffStartedAt') is not null)`
+      : sql`false`;
+    const unstarted = tracksHandoff
+      ? sql`(${jobs.payload}->>'handoffTracked') = 'true' and (${jobs.payload}->>'handoffStartedAt') is null`
+      : sql`true`;
+    const ambiguous = await tx
+      .update(jobs)
+      .set({
+        status: "review",
+        leaseToken: null,
+        leaseUntil: null,
+        lastErrorCode: "expired_dispatch_lease",
+        updatedAt: new Date(),
+      })
+      .where(and(expired, uncertain))
+      .returning();
+    const exhausted = await tx
+      .update(jobs)
+      .set({
+        status: "review",
+        leaseToken: null,
+        leaseUntil: null,
+        lastErrorCode: "expired_lease_attempt_limit",
+        updatedAt: new Date(),
+      })
+      .where(and(expired, unstarted, sql`${jobs.attempts} >= ${maxAttempts}`))
+      .returning();
+    await tx
+      .update(jobs)
+      .set({ status: "queued", leaseToken: null, leaseUntil: null, runAfter: sql`now()` })
+      .where(and(expired, unstarted, sql`${jobs.attempts} < ${maxAttempts}`));
+    const review = [...ambiguous, ...exhausted];
+    for (const job of review) await onReview?.(tx, job);
+    return review;
+  });
 }
 export async function claimJob(
   type: string,
@@ -22,18 +125,7 @@ export async function claimJob(
   scope?: { projectId: string },
 ): Promise<Claimed | null> {
   const inScope = scope ? eq(jobs.projectId, scope.projectId) : undefined;
-  // A job whose worker disappeared is queued again.
-  await db()
-    .update(jobs)
-    .set({ status: "queued", leaseUntil: null, runAfter: new Date() })
-    .where(
-      and(
-        eq(jobs.status, "running"),
-        eq(jobs.type, type),
-        sql`${jobs.leaseUntil} < now()`,
-        inScope,
-      ),
-    );
+  await recoverExpiredClaims(type, scope);
   const leaseToken = randomUUID();
   const job = await db().transaction(async (tx) => {
     const [due] = await tx
@@ -59,6 +151,9 @@ export async function claimJob(
         leaseToken,
         leaseUntil: new Date(Date.now() + leaseMs),
         attempts: due.attempts + 1,
+        ...(type === "notify.mail"
+          ? { payload: { ...due.payload, handoffTracked: true, handoffStartedAt: null } }
+          : {}),
       })
       .where(eq(jobs.id, due.id))
       .returning();
@@ -78,11 +173,17 @@ export async function claimJob(
     const last = job.attempts >= maxAttempts;
     await finish(
       last
-        ? { status: "review", leaseUntil: null, lastErrorCode: code }
+        ? {
+            status: "review",
+            leaseUntil: null,
+            lastErrorCode: code,
+            payload: { ...job.payload, handoffTracked: true, handoffStartedAt: null },
+          }
         : {
             status: "queued",
             leaseUntil: null,
             lastErrorCode: code,
+            payload: { ...job.payload, handoffTracked: true, handoffStartedAt: null },
             runAfter: new Date(
               Date.now() + 1000 * (backoffSeconds[job.attempts - 1] ?? backoffSeconds.at(-1) ?? 60),
             ),
@@ -90,5 +191,8 @@ export async function claimJob(
       last ? "review" : "retry",
     );
   };
-  return { job, finish, retry };
+  const deferForArchive: Claimed["deferForArchive"] = () =>
+    deferMailBeforeHandoff(job.id, leaseToken);
+  const beginHandoff: Claimed["beginHandoff"] = () => beginMailHandoff(job, leaseToken);
+  return { job, finish, retry, deferForArchive, beginHandoff };
 }

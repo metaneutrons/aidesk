@@ -148,7 +148,11 @@ describe("the reminder before an automatic resolve", () => {
     expect(queued).toHaveLength(1);
     expect(queued[0]).toMatchObject({
       type: "mail.send",
-      payload: { actorKind: "system", resolve: false },
+      payload: {
+        actorKind: "system",
+        resolve: false,
+        waitingSince: ticket.waitingSince?.toISOString(),
+      },
     });
     const entries = await db()
       .select()
@@ -363,5 +367,80 @@ describe("the mail of the reminder", () => {
     await setSettings(base({ autoResolveReminderDays: null }));
     await runNext({ projectId });
     expect(smtp.messages).toHaveLength(0);
+  });
+  it("skips a reminder from an old wait and delivers the new cycle reminder", async () => {
+    const at = new Date();
+    const ticket = await waiting(12, at);
+    await scanAutoResolve(at);
+    const [oldJob] = (await db().select().from(jobs).where(eq(jobs.projectId, projectId))).filter(
+      (entry) => entry.type === "mail.send",
+    );
+    if (!oldJob || !ticket.waitingSince) throw new Error("old reminder missing");
+    await db()
+      .update(jobs)
+      .set({ runAfter: new Date(at.getTime() - 1000) })
+      .where(eq(jobs.id, oldJob.id));
+    const nextWait = new Date(ticket.waitingSince.getTime() + 1000);
+    await db()
+      .update(tickets)
+      .set({ status: "waiting", waitingSince: nextWait })
+      .where(eq(tickets.id, ticket.id));
+    await scanAutoResolve(at);
+    const cycleJobs = (await db().select().from(jobs).where(eq(jobs.projectId, projectId))).filter(
+      (entry) => entry.type === "mail.send",
+    );
+    expect(cycleJobs).toHaveLength(2);
+    expect(cycleJobs.map((entry) => entry.payload.waitingSince)).toEqual(
+      expect.arrayContaining([ticket.waitingSince.toISOString(), nextWait.toISOString()]),
+    );
+
+    await runNext({ projectId });
+    expect(smtp.messages).toHaveLength(0);
+    const [skipped] = await db().select().from(jobs).where(eq(jobs.id, oldJob.id));
+    expect(skipped).toMatchObject({ status: "succeeded", lastErrorCode: "stale_waiting_cycle" });
+    const [skippedMessage] = await db()
+      .select()
+      .from(messages)
+      .where(eq(messages.id, String(oldJob.payload.messageId)));
+    expect(skippedMessage?.deliveryState).toBe("skipped");
+    await runNext({ projectId });
+    expect(smtp.messages).toHaveLength(1);
+    const [current] = cycleJobs.filter((entry) => entry.id !== oldJob.id);
+    const [sent] = await db()
+      .select()
+      .from(jobs)
+      .where(eq(jobs.id, current?.id ?? ""));
+    expect(sent?.status).toBe("succeeded");
+  });
+  it("derives a legacy reminder cycle only from its canonical job identifier", async () => {
+    const at = new Date();
+    const ticket = await waiting(12, at);
+    await scanAutoResolve(at);
+    const [job] = (await db().select().from(jobs).where(eq(jobs.projectId, projectId))).filter(
+      (entry) => entry.type === "mail.send",
+    );
+    if (!job || !ticket.waitingSince) throw new Error("reminder missing");
+    const legacyPayload: Record<string, unknown> = { ...job.payload };
+    delete legacyPayload.waitingSince;
+    await db().update(jobs).set({ payload: legacyPayload }).where(eq(jobs.id, job.id));
+    await runNext({ projectId });
+    expect(smtp.messages).toHaveLength(1);
+
+    const secondTicket = await waiting(12, at);
+    await scanAutoResolve(at);
+    const [ambiguous] = (
+      await db().select().from(jobs).where(eq(jobs.projectId, projectId))
+    ).filter((entry) => entry.type === "mail.send" && entry.payload.ticketId === secondTicket.id);
+    if (!ambiguous) throw new Error("second reminder missing");
+    const ambiguousPayload: Record<string, unknown> = { ...ambiguous.payload };
+    delete ambiguousPayload.waitingSince;
+    await db()
+      .update(jobs)
+      .set({ payload: ambiguousPayload, dedupKey: `legacy-reminder:${secondTicket.id}` })
+      .where(eq(jobs.id, ambiguous.id));
+    await runNext({ projectId });
+    expect(smtp.messages).toHaveLength(1);
+    const [review] = await db().select().from(jobs).where(eq(jobs.id, ambiguous.id));
+    expect(review).toMatchObject({ status: "review", lastErrorCode: "auto_resolve_not_enabled" });
   });
 });

@@ -492,24 +492,30 @@ describe("authenticated API and MCP principal", () => {
     const body = z
       .object({ result: z.object({ tools: z.array(z.object({ name: z.string() })) }) })
       .parse(await response.json());
-    // The hand-written tools first, then the ones the route table offers for the
-    // actions this agent holds (project.read and ticket.read).
-    expect(body.result.tools.map((tool: { name: string }) => tool.name)).toEqual([
+    // Legacy tools keep their historic order; generated tools follow the feature
+    // registry, whose order is a presentation detail.
+    const toolNames = body.result.tools.map((tool: { name: string }) => tool.name);
+    expect(toolNames.slice(0, 4)).toEqual([
       "projects_list",
       "tickets_list",
       "tickets_search",
       "tickets_get",
-      "tags_list",
-      "overview_get",
-      "tickets_agent_runs",
-      "projects_agent_controls",
-      "messages_request_translation",
-      "messages_translations",
-      "tickets_knowledge",
-      "tickets_issues",
-      "tickets_issue_search",
-      "tickets_refresh_issues",
     ]);
+    expect(new Set(toolNames).size).toBe(toolNames.length);
+    expect(new Set(toolNames.slice(4))).toEqual(
+      new Set([
+        "tags_list",
+        "overview_get",
+        "tickets_agent_runs",
+        "projects_agent_controls",
+        "messages_request_translation",
+        "messages_translations",
+        "tickets_knowledge",
+        "tickets_issues",
+        "tickets_issue_search",
+        "tickets_refresh_issues",
+      ]),
+    );
     for (const [name, args] of [
       ["projects_list", {}],
       ["tickets_list", { projectIds: [projectId] }],

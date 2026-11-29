@@ -18,7 +18,7 @@ import { emitEvent } from "../src/server/webhooks";
 import { mailJob, setPreferences } from "../src/server/notifications";
 import { reply } from "../src/server/operations";
 import { runNotificationMail } from "../src/worker/notification-mail";
-import { maxAttempts } from "../src/worker/claim";
+import { claimJob, maxAttempts } from "../src/worker/claim";
 import {
   cleanSubject,
   notificationMailMarkdown,
@@ -88,6 +88,7 @@ const drain = async () => {
 };
 // Both people get the "overdue" rule when nobody is assigned (everybody who may reply).
 const reset = async (settings: Record<string, unknown> = {}) => {
+  smtp.connections = 0;
   smtp.messages.length = 0;
   smtp.behaviour = {};
   await db().delete(jobs).where(eq(jobs.projectId, projectId));
@@ -96,7 +97,11 @@ const reset = async (settings: Record<string, unknown> = {}) => {
   await db().delete(tickets).where(eq(tickets.projectId, projectId));
   await db()
     .update(projects)
-    .set({ settings: { outboundConnectionId: connectionId, ...settings } })
+    .set({
+      archivedAt: null,
+      archivedBy: null,
+      settings: { outboundConnectionId: connectionId, ...settings },
+    })
     .where(eq(projects.id, projectId));
   await db().update(connections).set({ status: "ready" }).where(eq(connections.id, connectionId));
   await db().update(user).set({ active: true }).where(inArray(user.id, people));
@@ -306,18 +311,49 @@ describe("the mail of a notification", () => {
         .where(inArray(memberships.userId, people));
     }
   });
+  it("leaves queued notification mail in an archived project and sends it after restore", async () => {
+    await overdue(await ticket());
+    await db().update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, projectId));
+    expect(await drain()).toBe(0);
+    expect((await queued()).map((job) => [job.status, job.attempts])).toEqual([
+      ["queued", 0],
+      ["queued", 0],
+    ]);
+    expect(smtp.connections).toBe(0);
+    await db().update(projects).set({ archivedAt: null }).where(eq(projects.id, projectId));
+    expect(await drain()).toBe(2);
+    expect(smtp.messages).toHaveLength(2);
+  });
+  it("defers a claimed notification if archive wins before the handoff", async () => {
+    await overdue(await ticket());
+    const claimed = await claimJob("notify.mail", 120_000, { projectId });
+    expect(claimed?.job.status).toBe("running");
+    await db().update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, projectId));
+    expect(await claimed?.beginHandoff()).toBe(false);
+    await claimed?.deferForArchive();
+    const rows = await queued();
+    expect(rows.map((job) => [job.status, job.attempts])).toEqual([
+      ["queued", 0],
+      ["queued", 0],
+    ]);
+    expect(smtp.connections).toBe(0);
+    await db().update(projects).set({ archivedAt: null }).where(eq(projects.id, projectId));
+    expect(await drain()).toBe(2);
+    expect(smtp.messages).toHaveLength(2);
+  });
   it("is tried again after a failure of the transport and goes to review after the last try", async () => {
     await overdue(await ticket());
     const before = smtp.messages.length;
+    const retryStarted = Date.now();
     smtp.behaviour = { data: "451 try again later" };
     await runNotificationMail({ projectId });
     await runNotificationMail({ projectId });
     const first = await queued();
     expect(first.map((job) => job.status).sort()).toEqual(["queued", "queued"]);
     expect(
-      first.every((job) => job.attempts === 1 && job.lastErrorCode === "transport_failed"),
+      first.every((job) => job.attempts === 1 && job.lastErrorCode === "transport_rejected"),
     ).toBe(true);
-    expect(first.every((job) => job.runAfter.getTime() > Date.now())).toBe(true);
+    expect(first.every((job) => job.runAfter.getTime() >= retryStarted + 29_000)).toBe(true);
     for (let attempt = 2; attempt <= maxAttempts; attempt += 1) {
       await db().update(jobs).set({ runAfter: new Date() }).where(eq(jobs.projectId, projectId));
       await drain();
@@ -331,6 +367,97 @@ describe("the mail of a notification", () => {
     expect(await drain()).toBe(0);
     expect(smtp.messages).toHaveLength(attempted);
     expect(attempted).toBeGreaterThanOrEqual(before);
+  });
+  it("retries a connection failure before the handoff, within the attempt limit", async () => {
+    await db()
+      .insert(notificationPreferences)
+      .values({ userId: german, kind: "overdue", desk: true, mail: false });
+    await overdue(await ticket());
+    smtp.behaviour.dropAtConnect = true;
+    const [job] = await queued();
+    expect(job).toBeDefined();
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      if (attempt > 1)
+        await db()
+          .update(jobs)
+          .set({ runAfter: new Date() })
+          .where(eq(jobs.id, job?.id ?? ""));
+      await runNotificationMail({ projectId });
+      const [current] = await db()
+        .select()
+        .from(jobs)
+        .where(eq(jobs.id, job?.id ?? ""));
+      expect(current).toMatchObject({
+        attempts: attempt,
+        lastErrorCode: "transport_rejected",
+        status: attempt === maxAttempts ? "review" : "queued",
+        payload: { handoffTracked: true, handoffStartedAt: null },
+      });
+    }
+    expect(smtp.messages).toHaveLength(0);
+    expect(smtp.connections).toBe(maxAttempts);
+  });
+  it("puts a lost handoff in review and never retries after provider acceptance", async () => {
+    await db()
+      .insert(notificationPreferences)
+      .values({ userId: german, kind: "overdue", desk: true, mail: false });
+    await overdue(await ticket());
+    smtp.behaviour.dropAfterData = true;
+    const [job] = await queued();
+    expect(await runNotificationMail({ projectId })).toBe(true);
+    const [review] = await db()
+      .select()
+      .from(jobs)
+      .where(eq(jobs.id, job?.id ?? ""));
+    expect(review).toMatchObject({
+      status: "review",
+      attempts: 1,
+      lastErrorCode: "transport_acceptance_unknown",
+      payload: { handoffTracked: true, handoffStartedAt: expect.any(String) },
+    });
+    expect(smtp.messages).toHaveLength(1);
+    expect(await runNotificationMail({ projectId })).toBe(false);
+    expect(smtp.messages).toHaveLength(1);
+  });
+  it("recovers an expired handoff to review and enforces the lease attempt ceiling", async () => {
+    await overdue(await ticket());
+    const [ambiguous, exhausted] = await queued();
+    if (!ambiguous || !exhausted) throw new Error("expected two notification jobs");
+    await db()
+      .update(jobs)
+      .set({
+        status: "running",
+        attempts: 1,
+        leaseToken: randomUUID(),
+        leaseUntil: new Date(Date.now() - 1000),
+        payload: {
+          ...ambiguous.payload,
+          handoffTracked: true,
+          handoffStartedAt: new Date().toISOString(),
+        },
+      })
+      .where(eq(jobs.id, ambiguous.id));
+    await db()
+      .update(jobs)
+      .set({
+        status: "running",
+        attempts: maxAttempts,
+        leaseToken: randomUUID(),
+        leaseUntil: new Date(Date.now() - 1000),
+        payload: { ...exhausted.payload, handoffTracked: true, handoffStartedAt: null },
+      })
+      .where(eq(jobs.id, exhausted.id));
+    expect(await runNotificationMail({ projectId })).toBe(false);
+    const rows = await queued();
+    expect(rows.find((job) => job.id === ambiguous.id)).toMatchObject({
+      status: "review",
+      lastErrorCode: "expired_dispatch_lease",
+    });
+    expect(rows.find((job) => job.id === exhausted.id)).toMatchObject({
+      status: "review",
+      lastErrorCode: "expired_lease_attempt_limit",
+    });
+    expect(smtp.connections).toBe(0);
   });
   it('goes to a person that a note names, with the kind "mentioned"', async () => {
     const row = await ticket();

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db, sqlClient } from "../src/server/db";
 import { agents, audit, configChanges, projects, tickets } from "../src/server/db/schema";
 import { mcpRequest } from "../src/server/mcp";
+import { dispatch } from "../src/server/api/router";
 import { tokenHash } from "../src/server/principal";
 import { routes } from "../src/server/api/routes";
 import { agentGuide } from "../src/server/api/guide";
@@ -29,7 +30,7 @@ async function token(name: string, held: Action[]) {
     .returning({ id: agents.id });
   return { value, id: agent?.id ?? "" };
 }
-async function rpc(bearer: string, method: string, params?: unknown) {
+async function rpc(bearer: string, method: string, params?: unknown): Promise<Record<string, any>> {
   const headers = {
     authorization: `Bearer ${bearer}`,
     "content-type": "application/json",
@@ -60,7 +61,7 @@ async function rpc(bearer: string, method: string, params?: unknown) {
     method,
     ...(params === undefined ? {} : { params }),
   });
-  return (await response.json()) as { result: Record<string, any> };
+  return (await response.json()) as Record<string, any>;
 }
 const names = async (bearer: string) =>
   z
@@ -115,8 +116,9 @@ describe("the route table and MCP", () => {
       }
       expect(seen.has(name), `${route.id}: ${name} twice`).toBe(false);
       seen.add(name);
-      // A legacy tool is registered by hand in mcp.ts.
-      if (offer.legacy) expect(source).toContain(`"${offer.legacy}"`);
+      // Legacy route IDs have a thin adapter configuration; their names and
+      // schemas still come from the route registry.
+      if (offer.legacy) expect(source).toContain(`"${route.id}": {`);
       // Only routes for a caller who holds an action in a project can be tools.
       expect(["owner", "human", "any"]).not.toContain(route.access);
     }
@@ -329,5 +331,76 @@ describe("the tools of an agent", () => {
       agentId: null,
     });
     expect(bad).toMatchObject({ isError: true, body: { issues: [{ pointer: "/userId" }] } });
+  });
+  it("derives legacy list validation and errors from the REST route", async () => {
+    const reader = await token("legacy-list-contract", ["project.read", "ticket.read"]);
+    const listed = await rpc(reader.value, "tools/list");
+    const listTool = (
+      listed.result.tools as { name: string; inputSchema: Record<string, any> }[]
+    ).find((tool) => tool.name === "tickets_list");
+    expect(listTool?.inputSchema.properties.limit).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: 2000,
+    });
+
+    const invalid = await call(reader.value, "tickets_list", { limit: 2001 });
+    expect(invalid.isError).toBe(true);
+    expect(String(invalid.body.text)).toContain("Input validation error");
+    expect(String(invalid.body.text)).toContain("limit");
+
+    const missingProjectId = randomUUID();
+    const refused = await call(reader.value, "tickets_list", {
+      projectIds: [missingProjectId],
+      limit: 1,
+    });
+    const restRefused = await dispatch(
+      new Request(`http://localhost:3000/api/v1/tickets?project=${missingProjectId}&limit=1`, {
+        headers: { authorization: `Bearer ${reader.value}` },
+      }),
+    );
+    expect(restRefused.status).toBe(404);
+    expect(refused).toMatchObject({ isError: true, body: { error: "not_found" } });
+    expect(refused.body).toEqual(await restRefused.json());
+  });
+  it("returns the same 251 tickets over REST and the legacy MCP tool", async () => {
+    await db()
+      .insert(tickets)
+      .values(
+        Array.from({ length: 250 }, (_, index) => ({
+          id: randomUUID(),
+          projectId,
+          subject: `MCP pagination ${index.toString()}`,
+          requesterEmail: `page-${index.toString()}@example.test`,
+          requesterName: `Page ${index.toString()}`,
+          language: "en",
+        })),
+      );
+    const reader = await token("legacy-list-parity", ["project.read", "ticket.read"]);
+    const mcp = await call(reader.value, "tickets_list", {
+      projectIds: [projectId],
+      limit: 251,
+    });
+    const rest = await dispatch(
+      new Request(`http://localhost:3000/api/v1/tickets?project=${projectId}&limit=251`, {
+        headers: { authorization: `Bearer ${reader.value}` },
+      }),
+    );
+    expect(rest.status).toBe(200);
+    expect(mcp.isError).toBe(false);
+    expect(mcp.body).toHaveLength(251);
+    expect(mcp.body).toEqual(await rest.json());
+
+    const legacyDefault = await call(reader.value, "tickets_list", {
+      projectIds: [projectId],
+    });
+    const restDefault = await dispatch(
+      new Request(`http://localhost:3000/api/v1/tickets?project=${projectId}`, {
+        headers: { authorization: `Bearer ${reader.value}` },
+      }),
+    );
+    expect(restDefault.status).toBe(200);
+    expect(legacyDefault.body).toHaveLength(250);
+    expect(legacyDefault.body).toEqual(await restDefault.json());
   });
 });

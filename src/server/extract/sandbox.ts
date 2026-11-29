@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { build } from "esbuild";
@@ -96,6 +96,13 @@ const failed = (reason: "timeout" | "too_large" | "failed"): Extraction => ({ ok
 // Runs a program file in the closed process with the bytes on its standard input
 // and reads its answer.
 export function runIsolated(program: string, input: Uint8Array, run: Run = {}): Promise<unknown> {
+  // Resolve symlinked temporary directories before entering the permission boundary.
+  let entry: string;
+  try {
+    entry = realpathSync(program);
+  } catch {
+    return Promise.resolve(failed("failed"));
+  }
   return new Promise((resolve) => {
     // No memory image is written when the process aborts, since it would hold the
     // content of the file; `exec` leaves the process with the program as its pid.
@@ -106,9 +113,9 @@ export function runIsolated(program: string, input: Uint8Array, run: Run = {}): 
         'ulimit -c 0; exec "$0" "$@"',
         run.executable ?? process.execPath,
         "--permission",
-        `--allow-fs-read=${program}`,
+        `--allow-fs-read=${entry}`,
         `--max-old-space-size=${String(run.memoryMb ?? limits.memoryMb)}`,
-        program,
+        entry,
       ],
       {
         // The environment holds one harmless variable; secrets of the worker are not passed on.

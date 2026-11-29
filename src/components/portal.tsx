@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { MiB, type PortalFileLimits } from "../domain/limits";
 interface PortalView {
   ticket: { number: number; subject: string; status: string; language: string; createdAt: string };
   canReply: boolean;
@@ -22,9 +23,9 @@ interface PortalView {
 const formatBytes = (size: number): string =>
   size < 1024
     ? `${String(size)} B`
-    : size < 1_048_576
-      ? `${String(Math.round(size / 1024))} kB`
-      : `${(size / 1_048_576).toFixed(1)} MB`;
+    : size < MiB
+      ? `${String(Math.round(size / 1024))} KiB`
+      : `${(size / MiB).toFixed(1)} MiB`;
 export interface PortalBrand {
   name: string | null;
   headerText: string | null;
@@ -43,7 +44,7 @@ export function Portal({
   locale: string;
   brand: PortalBrand | null;
   view: PortalView | null;
-  fileLimits: { count: number; mib: number };
+  fileLimits: PortalFileLimits;
 }) {
   const t = useTranslations();
   const router = useRouter();
@@ -52,6 +53,15 @@ export function Portal({
     "idle" | "sending" | "failed" | "closed" | "limited" | "blocked" | "large" | "many"
   >("idle");
   const [files, setFiles] = useState<File[]>([]);
+  const large = files.find((file) => file.size > fileLimits.maxBytes);
+  const uploadIssue =
+    files.length > fileLimits.maxCount
+      ? t("portalAttachMany")
+      : large
+        ? t("portalAttachPerFile", { name: large.name, size: fileLimits.maxBytes / MiB })
+        : files.reduce((total, file) => total + file.size, 0) > fileLimits.totalBytes
+          ? t("portalAttachTotal", { size: fileLimits.totalBytes / MiB })
+          : null;
   // One key per attempt, kept until the reply was accepted, so a repeated
   // submission cannot create the message twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -71,6 +81,7 @@ export function Portal({
     );
   const format = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   async function submit() {
+    if (uploadIssue) return;
     setState("sending");
     const form = new FormData();
     form.set("token", token);
@@ -204,13 +215,18 @@ export function Portal({
             }}
           />
           <small className="muted">
-            {t("portalAttachHint", { count: fileLimits.count, size: fileLimits.mib })}
+            {t("portalAttachHint", {
+              count: fileLimits.maxCount,
+              size: fileLimits.totalBytes / MiB,
+              perFile: fileLimits.maxBytes / MiB,
+            })}
           </small>
+          {uploadIssue && <p role="alert">{uploadIssue}</p>}
           {files.length > 0 && <p role="status">{t("portalAttached", { count: files.length })}</p>}
           <button
             className="primary"
             type="submit"
-            disabled={!hydrated || state === "sending" || !text.trim()}
+            disabled={!hydrated || state === "sending" || !text.trim() || uploadIssue !== null}
           >
             {t("portalSend")}
           </button>

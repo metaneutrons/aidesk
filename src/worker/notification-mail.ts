@@ -25,7 +25,7 @@ const leaseMs = 2 * 60 * 1000;
 export async function runNotificationMail(scope?: { projectId: string }): Promise<boolean> {
   const claimed = await claimJob("notify.mail", leaseMs, scope);
   if (!claimed) return false;
-  const { job, finish, retry } = claimed;
+  const { job, finish, retry, deferForArchive, beginHandoff } = claimed;
   // The job ends as skipped, and the function answers that it did work.
   const skipped = async (reason: string): Promise<true> => {
     await finish(
@@ -34,7 +34,7 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
     );
     return true;
   };
-  let sent = false;
+  const delivery: { outcome: string } = { outcome: "preparation_failed" };
   try {
     const wanted = payload.parse(job.payload);
     const [project] = await db().select().from(projects).where(eq(projects.id, job.projectId));
@@ -96,7 +96,6 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
       fallbackLanguage: project.defaultLanguage,
       ...(design ? { design: design.config } : {}),
     });
-    sent = true;
     await deliver({
       jobId: job.id,
       project,
@@ -108,13 +107,32 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
       content,
       ticketId: ticket.id,
       automatic: true,
-      report: () => undefined,
+      beginHandoff,
+      report: (reported) => {
+        delivery.outcome = reported;
+      },
     });
     await finish({ status: "succeeded", leaseUntil: null, updatedAt: new Date() }, "sent");
   } catch (error) {
-    // A job that cannot be read is no use to anybody; any other failure is the transport's.
+    if (error instanceof Error && error.message === "project_archived_before_handoff") {
+      await deferForArchive();
+      return true;
+    }
     if (error instanceof z.ZodError) await skipped("payload");
-    else await retry(sent ? "transport_failed" : "preparation_failed");
+    else if (delivery.outcome === "transport_acceptance_unknown")
+      await finish(
+        {
+          status: "review",
+          leaseUntil: null,
+          lastErrorCode: delivery.outcome,
+          updatedAt: new Date(),
+        },
+        "review",
+      );
+    else
+      await retry(
+        delivery.outcome === "transport_rejected" ? delivery.outcome : "preparation_failed",
+      );
   }
   return true;
 }

@@ -8,16 +8,9 @@ import { supersedeOlder } from "./configuration";
 import { emitEvent } from "./webhooks";
 import { aiWorkOf } from "./ai-work";
 import type { Tx } from "./changes";
-import { clampLimit, listStep } from "../domain/paging";
-import { businessSettingsOf, calendarOf, clockMillis } from "../domain/business-hours";
-import {
-  defaultOverdueHours,
-  defaultWarnHours,
-  limitsOf,
-  priorityLimitsOf,
-} from "../domain/response-clock";
-import { categoriesOf, priorities, priorityOf } from "../domain/triage";
-import { overdueLimit } from "./response-clock";
+import { businessSettingsOf } from "../domain/business-hours";
+import { defaultOverdueHours, defaultWarnHours, priorityLimitsOf } from "../domain/response-clock";
+import { categoriesOf } from "../domain/triage";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { db } from "./db";
@@ -43,6 +36,7 @@ import { activeProjectIds } from "./archive";
 import { DomainError } from "./errors";
 import { markdownHtml, markdownLinks } from "./markdown";
 import { getObject } from "./storage";
+import { projectDeletionEligibility } from "./project-export";
 import {
   extractableByName,
   imageByName,
@@ -78,7 +72,7 @@ export async function listProjects(principal: Principal, archived: ArchivedFilte
     .from(projectTags)
     .where(inArray(projectTags.projectId, allowed)))
     colours.set(row.projectId, { ...colours.get(row.projectId), [row.tag]: row.color });
-  return db()
+  const rows = await db()
     .select({
       id: projects.id,
       slug: projects.slug,
@@ -103,16 +97,19 @@ export async function listProjects(principal: Principal, archived: ArchivedFilte
             : undefined,
       ),
     )
-    .orderBy(projects.name)
-    .then((rows) =>
-      rows.map(({ settings, ...row }) => ({
-        ...row,
-        tagColors: colours.get(row.id) ?? {},
-        clock: businessSettingsOf(settings),
-        limits: priorityLimitsOf(settings),
-        categories: categoriesOf(settings),
-      })),
-    );
+    .orderBy(projects.name);
+  return Promise.all(
+    rows.map(async ({ settings, ...row }) => ({
+      ...row,
+      tagColors: colours.get(row.id) ?? {},
+      clock: businessSettingsOf(settings),
+      limits: priorityLimitsOf(settings),
+      categories: categoriesOf(settings),
+      ...(principal.owner && row.archivedAt
+        ? { deletionEligibility: await projectDeletionEligibility(row.id) }
+        : {}),
+    })),
+  );
 }
 // Project behaviour that people with project.manage may change. Only the
 // listed fields are accepted; other settings are kept as they are.
@@ -148,210 +145,7 @@ export async function setProjectSettings(principal: Principal, projectId: string
     return values;
   });
 }
-// The list is loaded in steps: 250 conversations, oldest unanswered first, and
-// more on request up to a fixed ceiling. The overview below does not depend on
-// how much of the list was loaded.
-export async function listTickets(
-  principal: Principal,
-  requested: string[] = [],
-  limit: number = listStep,
-  // Only the tickets of a priority or a category; the category is matched in any case.
-  only: { priority?: string | undefined; category?: string | undefined } = {},
-) {
-  const filtered = await activeProjectIds(
-    principal,
-    "ticket.read",
-    requested.length ? requested.map((value) => id.parse(value)) : undefined,
-  );
-  if (filtered.length === 0) return [];
-  return db()
-    .select()
-    .from(tickets)
-    .where(
-      and(
-        inArray(tickets.projectId, filtered),
-        isNull(tickets.junkAt),
-        only.priority === undefined
-          ? undefined
-          : eq(tickets.priority, z.enum(priorities).parse(only.priority)),
-        only.category === undefined
-          ? undefined
-          : sql`lower(${tickets.category}) = lower(${only.category})`,
-      ),
-    )
-    .orderBy(sql`${tickets.pendingSince} asc nulls last`, desc(tickets.updatedAt))
-    .limit(clampLimit(limit));
-}
-// What needs attention, counted in the database over every ticket of the
-// authorized projects and not over the loaded part of the list: per project the
-// total, the tickets unanswered for more than a day, the open ones nobody
-// handles, the due reminders and the ones waiting for the customer, plus the
-// oldest unanswered tickets of each project. Junk is not counted.
-const oldestPerProject = 8;
-export async function getOverview(
-  principal: Principal,
-  requested: string[] = [],
-  now: Date = new Date(),
-) {
-  const filtered = await activeProjectIds(
-    principal,
-    "ticket.read",
-    requested.length ? requested.map((value) => id.parse(value)) : undefined,
-  );
-  if (filtered.length === 0) return { projects: [], oldest: [] };
-  const instant = now.toISOString();
-  const counted = (condition: ReturnType<typeof sql>) =>
-    sql<number>`(count(*) filter (where ${condition}))::int`;
-  const [projectRows, oldest] = await Promise.all([
-    db()
-      .select({
-        projectId: tickets.projectId,
-        total: sql<number>`count(*)::int`,
-        // The limit is the project's own, 24 hours unless it set another.
-        overdue: counted(
-          sql`${tickets.pendingSince} <= ${instant}::timestamptz - make_interval(hours => ${overdueLimit})`,
-        ),
-        unassigned: counted(
-          sql`${tickets.status} = 'open' and ${tickets.assigneeUserId} is null and ${tickets.assigneeAgentId} is null`,
-        ),
-        remindersDue: counted(sql`${tickets.remindAt} <= ${instant}::timestamptz`),
-        waiting: counted(sql`${tickets.status} = 'waiting'`),
-      })
-      .from(tickets)
-      .innerJoin(projects, eq(projects.id, tickets.projectId))
-      .where(and(inArray(tickets.projectId, filtered), isNull(tickets.junkAt)))
-      .groupBy(tickets.projectId),
-    Promise.all(
-      filtered.map((projectId) =>
-        db()
-          .select()
-          .from(tickets)
-          .where(
-            and(
-              eq(tickets.projectId, projectId),
-              isNull(tickets.junkAt),
-              isNotNull(tickets.pendingSince),
-            ),
-          )
-          .orderBy(sql`${tickets.pendingSince} asc`)
-          .limit(oldestPerProject),
-      ),
-    ),
-  ]);
-  // A project with business hours counts its overdue tickets in business time, which the database does not know.
-  const clocks = await db()
-    .select({ id: projects.id, settings: projects.settings })
-    .from(projects)
-    .where(inArray(projects.id, filtered));
-  const counted_ = new Map<string, number>();
-  for (const { id: projectId, settings } of clocks) {
-    const calendar = calendarOf(settings);
-    if (!calendar) continue;
-    // Business time is never longer than calendar time, so what is not overdue by the calendar is not at all.
-    const waiting = await db()
-      .select({ pendingSince: tickets.pendingSince, priority: tickets.priority })
-      .from(tickets)
-      .innerJoin(projects, eq(projects.id, tickets.projectId))
-      .where(
-        and(
-          eq(tickets.projectId, projectId),
-          isNull(tickets.junkAt),
-          sql`${tickets.pendingSince} <= ${instant}::timestamptz - make_interval(hours => ${overdueLimit})`,
-        ),
-      );
-    counted_.set(
-      projectId,
-      waiting.filter(
-        (ticket) =>
-          ticket.pendingSince !== null &&
-          clockMillis(ticket.pendingSince, now, calendar) >=
-            limitsOf(settings, priorityOf(ticket.priority)).overdueHours * 3_600_000,
-      ).length,
-    );
-  }
-  return {
-    projects: projectRows.map((row) => ({
-      ...row,
-      overdue: counted_.get(row.projectId) ?? row.overdue,
-    })),
-    oldest: oldest.flat(),
-  };
-}
-// Search across the authorized projects, decided in the database: a ticket
-// matches when the text is in its subject, the requester's name or address, or
-// any of its messages (private notes included, as for anyone who may read the
-// ticket). Junk is not searched. The authorization is part of the query, so no
-// ticket of another project is ever matched or counted.
-const searchLimit = 50;
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
-function snippetAround(text: string, query: string): string {
-  const at = text.toLowerCase().indexOf(query.toLowerCase());
-  const from = Math.max(0, at - 60);
-  const piece = text
-    .slice(from, from + 160)
-    .replace(/\s+/g, " ")
-    .trim();
-  return `${from > 0 ? "…" : ""}${piece}${text.length > from + 160 ? "…" : ""}`;
-}
-export async function searchTickets(principal: Principal, text: unknown, requested: string[] = []) {
-  const query = z.string().trim().min(2).max(100).parse(text);
-  const filtered = await activeProjectIds(
-    principal,
-    "ticket.read",
-    requested.length ? requested.map((value) => id.parse(value)) : undefined,
-  );
-  if (filtered.length === 0) return [];
-  const pattern = `%${escapeLike(query)}%`;
-  const found = await db()
-    .select({
-      id: tickets.id,
-      number: tickets.number,
-      projectId: tickets.projectId,
-      subject: tickets.subject,
-      status: tickets.status,
-      requesterName: tickets.requesterName,
-      requesterEmail: tickets.requesterEmail,
-      pendingSince: tickets.pendingSince,
-      updatedAt: tickets.updatedAt,
-    })
-    .from(tickets)
-    .where(
-      and(
-        inArray(tickets.projectId, filtered),
-        isNull(tickets.junkAt),
-        sql`(${tickets.subject} ilike ${pattern} escape '\\'
-          or ${tickets.requesterName} ilike ${pattern} escape '\\'
-          or ${tickets.requesterEmail} ilike ${pattern} escape '\\'
-          or exists (select 1 from jsonb_array_elements_text(${tickets.tags}) as tag
-            where tag ilike ${pattern} escape '\\')
-          or exists (select 1 from ${messages} where ${messages.ticketId} = ${tickets.id}
-            and ${messages.markdown} ilike ${pattern} escape '\\'))`,
-      ),
-    )
-    .orderBy(desc(tickets.updatedAt))
-    .limit(searchLimit);
-  if (found.length === 0) return [];
-  // The first message that contains the text, for the context of a hit.
-  const hits = await db()
-    .select({ ticketId: messages.ticketId, markdown: messages.markdown })
-    .from(messages)
-    .where(
-      and(
-        inArray(
-          messages.ticketId,
-          found.map((ticket) => ticket.id),
-        ),
-        sql`${messages.markdown} ilike ${pattern} escape '\\'`,
-      ),
-    )
-    .orderBy(messages.createdAt);
-  const first = new Map<string, string>();
-  for (const hit of hits) if (!first.has(hit.ticketId)) first.set(hit.ticketId, hit.markdown);
-  return found.map((ticket) => {
-    const inMessage = first.get(ticket.id);
-    return { ...ticket, snippet: inMessage ? snippetAround(inMessage, query) : null };
-  });
-}
+export { getOverview, listTickets, searchTickets } from "./ticket-queries";
 // A reminder is a time at which the team wants to see a ticket again. It is
 // private to the team, does not change the conversation (so the revision that
 // protects replies stays as it is), and stays until it is changed or cleared.

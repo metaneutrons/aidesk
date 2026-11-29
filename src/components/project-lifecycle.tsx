@@ -3,15 +3,23 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
+import { deletionEligibility } from "../domain/project-exports";
 import { Actions, Group, Row } from "./form";
 import { useZone } from "./time-zone";
 // The life of the projects: a project that a person manages is archived here, and an archived project is restored.
 // An archived project keeps its data and is read-only: it takes no mail and is left out of the lists.
-const archivedSchema = z.object({ id: z.string(), name: z.string(), archivedAt: z.string() });
+const archivedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  archivedAt: z.string(),
+  deletionEligibility: deletionEligibility.optional(),
+});
 const exportSchema = z.object({
   id: z.string(),
   digest: z.string(),
   bytes: z.number(),
+  counts: z.record(z.string(), z.number()),
+  complete: z.boolean(),
   createdAt: z.string(),
 });
 type Export = z.infer<typeof exportSchema>;
@@ -152,95 +160,135 @@ export function ProjectLifecycle({
         <>
           <h4>{t("projectArchivedTitle")}</h4>
           <ul className="connection-list">
-            {archived.map((project) => (
-              <li key={project.id}>
-                <span>
-                  <strong>{project.name}</strong>{" "}
-                  <span className="muted">
-                    {t("projectArchivedSince", { date: when.format(new Date(project.archivedAt)) })}
+            {archived.map((project) => {
+              const projectExports = exports[project.id] ?? [];
+              const latestExport = projectExports[0];
+              const deletionExport = projectExports.find(
+                (made) => made.id === project.deletionEligibility?.exportId,
+              );
+              const latestDiffersFromDeletion =
+                deletionExport && deletionExport.id !== latestExport?.id;
+              return (
+                <li key={project.id}>
+                  <span>
+                    <strong>{project.name}</strong>{" "}
+                    <span className="muted">
+                      {t("projectArchivedSince", {
+                        date: when.format(new Date(project.archivedAt)),
+                      })}
+                    </span>
                   </span>
-                </span>
-                <span className="connection-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      void send(project.id, project.name, "restore");
-                    }}
-                  >
-                    {t("projectRestore", { name: project.name })}
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      void send(project.id, project.name, "exports");
-                    }}
-                  >
-                    {t("projectExport", { name: project.name })}
-                  </button>
-                </span>
-                {(exports[project.id] ?? []).slice(0, 1).map((made) => (
-                  <small key={made.id} className="project-export muted">
-                    {t("projectExportLatest", {
-                      date: when.format(new Date(made.createdAt)),
-                      size: (made.bytes / 1024 / 1024).toFixed(1),
-                      digest: made.digest.slice(0, 16),
-                    })}{" "}
-                    <a href={`/api/v1/projects/${project.id}/exports/${made.id}`} download>
-                      {t("projectExportDownload", { name: project.name })}
-                    </a>
-                  </small>
-                ))}
-                {owner && (
-                  <form
-                    className="project-delete stack"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const latest = (exports[project.id] ?? [])[0];
-                      if (latest)
-                        void send(project.id, project.name, "delete", {
-                          confirmName: typed[project.id] ?? "",
-                          exportId: latest.id,
-                        });
-                    }}
-                  >
-                    <Group>
-                      <Row label={t("projectDeleteType", { name: project.name })}>
-                        {(props) => (
-                          <input
-                            {...props}
-                            type="text"
-                            autoComplete="off"
-                            value={typed[project.id] ?? ""}
-                            onChange={(event) => {
-                              setTyped({ ...typed, [project.id]: event.target.value });
-                            }}
-                          />
-                        )}
-                      </Row>
-                    </Group>
-                    <Actions>
-                      <button
-                        type="submit"
-                        className="secondary danger"
-                        disabled={
-                          busy ||
-                          (typed[project.id] ?? "") !== project.name ||
-                          !(exports[project.id] ?? []).some(
-                            (made) => made.createdAt >= project.archivedAt,
-                          )
-                        }
+                  <span className="connection-actions">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        void send(project.id, project.name, "restore");
+                      }}
+                    >
+                      {t("projectRestore", { name: project.name })}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        void send(project.id, project.name, "exports");
+                      }}
+                    >
+                      {t("projectExport", { name: project.name })}
+                    </button>
+                  </span>
+                  {latestExport && (
+                    <small key={latestExport.id} className="project-export muted">
+                      {t("projectExportLatest", {
+                        date: when.format(new Date(latestExport.createdAt)),
+                        size: (latestExport.bytes / 1024 / 1024).toFixed(1),
+                        digest: latestExport.digest.slice(0, 16),
+                      })}{" "}
+                      {!latestExport.complete && (
+                        <span>
+                          {t("projectExportIncomplete", {
+                            count: latestExport.counts.missingObjects ?? 0,
+                          })}{" "}
+                        </span>
+                      )}
+                      <a
+                        href={`/api/v1/projects/${project.id}/exports/${latestExport.id}`}
+                        download
                       >
-                        {t("projectDelete", { name: project.name })}
-                      </button>
-                    </Actions>
-                  </form>
-                )}
-              </li>
-            ))}
+                        {t("projectExportDownload", { name: project.name })}
+                      </a>
+                    </small>
+                  )}
+                  {latestDiffersFromDeletion && (
+                    <small key={deletionExport.id} className="project-export muted">
+                      {t("projectExportDeletionReady", {
+                        date: when.format(new Date(deletionExport.createdAt)),
+                        digest: deletionExport.digest.slice(0, 16),
+                      })}{" "}
+                      <a
+                        href={`/api/v1/projects/${project.id}/exports/${deletionExport.id}`}
+                        download
+                      >
+                        {t("projectExportDownload", { name: project.name })}
+                      </a>
+                    </small>
+                  )}
+                  {owner && (
+                    <form
+                      className="project-delete stack"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const exportId = project.deletionEligibility?.exportId;
+                        if (exportId)
+                          void send(project.id, project.name, "delete", {
+                            confirmName: typed[project.id] ?? "",
+                            exportId,
+                          });
+                      }}
+                    >
+                      <Group>
+                        <Row label={t("projectDeleteType", { name: project.name })}>
+                          {(props) => (
+                            <input
+                              {...props}
+                              type="text"
+                              autoComplete="off"
+                              value={typed[project.id] ?? ""}
+                              onChange={(event) => {
+                                setTyped({ ...typed, [project.id]: event.target.value });
+                              }}
+                            />
+                          )}
+                        </Row>
+                      </Group>
+                      {!project.deletionEligibility?.eligible &&
+                        project.deletionEligibility?.reason && (
+                          <p className="muted" role="status">
+                            {t(`projectDeleteGate_${project.deletionEligibility.reason}`)}
+                          </p>
+                        )}
+                      <Actions>
+                        <button
+                          type="submit"
+                          className="secondary danger"
+                          disabled={
+                            busy ||
+                            (typed[project.id] ?? "") !== project.name ||
+                            !project.deletionEligibility?.eligible ||
+                            !project.deletionEligibility.exportId
+                          }
+                        >
+                          {t("projectDelete", { name: project.name })}
+                        </button>
+                      </Actions>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

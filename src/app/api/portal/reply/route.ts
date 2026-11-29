@@ -18,7 +18,7 @@ async function parts(
   }
   // A body far over what a reply may hold is not read.
   const length = Number(request.headers.get("content-length"));
-  if (Number.isFinite(length) && length > portalRules(await getLimits()).bytes + 1024 * 1024)
+  if (Number.isFinite(length) && length > portalRules(await getLimits()).totalBytes + 1024 * 1024)
     throw new DomainError("attachment_too_large", 413);
   const form = await request.formData();
   const files: PortalFile[] = [];

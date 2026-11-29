@@ -337,6 +337,13 @@
       "when": 1793802111767,
       "tag": "0047_sso_provisioning",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795940426719,
+      "tag": "0048_project_export_eligibility",
+      "breakpoints": true
     }
   ]
 }

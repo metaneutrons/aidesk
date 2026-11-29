@@ -2,20 +2,17 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { z } from "zod";
 import { Actions, Group, Row } from "./form";
-import { limitBounds, limitDefaults, limitKeys, type LimitKey } from "../domain/limits";
+import {
+  limitBounds,
+  limitDefaults,
+  limitKeys,
+  limitsOutput,
+  type LimitKey,
+} from "../domain/limits";
 // The limits of the whole installation, for an owner: files at intake and in the portal, how long a
 // session and a link to the customer page last. A change applies to what comes after it; the page says so
 // next to the fields where it matters.
-const limitsSchema = z.object({
-  intakeFiles: z.number(),
-  intakeFileMiB: z.number(),
-  portalFiles: z.number(),
-  portalTotalMiB: z.number(),
-  sessionHours: z.number(),
-  portalLinkDays: z.number(),
-});
 type Values = Record<LimitKey, number>;
 const label = (key: LimitKey) => `limit_${key}` as const;
 export function Limits() {
@@ -27,7 +24,7 @@ export function Limits() {
   const [message, setMessage] = useState<"saved" | "error" | null>(null);
   const load = useCallback(async (current: () => boolean = () => true) => {
     const response = await fetch("/api/v1/workspace/limits").catch(() => null);
-    const parsed = response?.ok ? limitsSchema.safeParse(await response.json()) : null;
+    const parsed = response?.ok ? limitsOutput.safeParse(await response.json()) : null;
     if (parsed?.success && current()) {
       setStored(parsed.data);
       setDraft({});

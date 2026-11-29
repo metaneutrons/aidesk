@@ -31,6 +31,7 @@ import { getSentSnapshot, getTicket } from "../src/server/operations";
 import { emailTemplateVersion } from "../src/server/email";
 import { resolvePortalGrant, revokePortalGrant } from "../src/server/portal";
 import { runNext, runTestSend } from "../src/worker/jobs";
+import { beginMailHandoff, deferMailBeforeHandoff } from "../src/worker/claim";
 import type { Principal } from "../src/domain/permissions";
 import { startFakeSmtp, type FakeSmtp } from "./support/smtp";
 // The switches of the whole workspace are a row of this file, not that of the other files.
@@ -509,6 +510,43 @@ describe("leases and fencing", () => {
     expect(smtp.connections).toBe(0);
     expect(smtp.messages).toHaveLength(0);
   });
+  it("defers a claimed job when archive wins before the handoff", async () => {
+    const entry = await scenario();
+    const token = randomUUID();
+    const queued = await entry.job();
+    const [claimed] = await db()
+      .update(jobs)
+      .set({
+        status: "running",
+        attempts: 1,
+        leaseToken: token,
+        leaseUntil: new Date(Date.now() + 60_000),
+        payload: {
+          ...queued?.payload,
+          handoffTracked: true,
+          handoffStartedAt: null,
+        },
+      })
+      .where(eq(jobs.id, entry.jobId))
+      .returning();
+    if (!claimed) throw new Error("job was not claimed");
+    await db()
+      .update(projects)
+      .set({ archivedAt: new Date() })
+      .where(eq(projects.id, entry.projectId));
+    expect(await beginMailHandoff(claimed, token)).toBe(false);
+    await deferMailBeforeHandoff(claimed.id, token);
+    expect(await entry.job()).toMatchObject({ status: "queued", attempts: 0 });
+    expect((await entry.message())?.deliveryState).toBe("queued");
+    expect(smtp.connections).toBe(0);
+    await db()
+      .update(projects)
+      .set({ archivedAt: null, archivedBy: null })
+      .where(eq(projects.id, entry.projectId));
+    expect(await entry.run()).toBe(true);
+    expect(await entry.job()).toMatchObject({ status: "succeeded", attempts: 1 });
+    expect(smtp.messages).toHaveLength(1);
+  });
   it("counter-probe: a running dispatch with a valid lease is left alone", async () => {
     const entry = await scenario();
     await db()
@@ -861,6 +899,30 @@ describe("test send of a design", () => {
     ).toHaveLength(1);
     // A finished test is not sent again.
     expect(await runTestSend({ projectId: entry.projectId })).toBe(false);
+  });
+  it("keeps queued customer and test mail in an archived project until restoration", async () => {
+    const { entry, manager } = await managed({ acknowledgement: true });
+    const { id } = await sendTestMail(manager, entry.projectId, {});
+    await db()
+      .update(projects)
+      .set({ archivedAt: new Date() })
+      .where(eq(projects.id, entry.projectId));
+    expect(await entry.run()).toBe(false);
+    expect(await runTestSend({ projectId: entry.projectId })).toBe(false);
+    expect(await entry.job()).toMatchObject({ status: "queued", attempts: 0 });
+    expect(await getTestMail(manager, id)).toMatchObject({ status: "queued", code: null });
+    expect(smtp.connections).toBe(0);
+    expect(smtp.messages).toHaveLength(0);
+
+    await db()
+      .update(projects)
+      .set({ archivedAt: null, archivedBy: null })
+      .where(eq(projects.id, entry.projectId));
+    expect(await entry.run()).toBe(true);
+    expect(await runTestSend({ projectId: entry.projectId })).toBe(true);
+    expect(await entry.job()).toMatchObject({ status: "succeeded", attempts: 1 });
+    expect(await getTestMail(manager, id)).toMatchObject({ status: "succeeded", code: null });
+    expect(smtp.messages).toHaveLength(2);
   });
   it("uses a chosen version and language", async () => {
     const { entry, manager } = await managed();

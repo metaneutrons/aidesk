@@ -21,7 +21,7 @@ import { emitEvent } from "./webhooks";
 import { markdownHtml } from "./markdown";
 import { getTicket } from "./operations";
 import { env } from "./env";
-import { fileRules, portalRules } from "../domain/limits";
+import { portalRules } from "../domain/limits";
 import { assertProjectOpen } from "./archive";
 import { getLimits } from "./limits";
 import { hostServesProject, portalBase, type PortalHost } from "./portal-domains";
@@ -348,7 +348,6 @@ export async function portalReply(
   await assertProjectOpen(grant.projectId);
   const limits = await getLimits();
   const portal = portalRules(limits);
-  const rules = { maxCount: portal.count, maxBytes: fileRules(limits).maxBytes };
   const sent = files.map((file, index) => {
     const filename = safeFilename(file.filename, index);
     const contentType = (file.contentType || "application/octet-stream").toLowerCase();
@@ -361,13 +360,13 @@ export async function portalReply(
       refusal: attachmentRefusal(
         { filename, contentType, size: file.content.length },
         index,
-        rules,
+        portal,
       ),
     };
   });
   const refused = sent.find((file) => file.refusal)?.refusal;
   if (refused) throw new DomainError(refused, 422);
-  if (sent.reduce((sum, file) => sum + file.size, 0) > portal.bytes)
+  if (sent.reduce((sum, file) => sum + file.size, 0) > portal.totalBytes)
     throw new DomainError("attachment_too_large", 422);
   // Stored before the transaction, like a received mail's files, under their checksum, and only
   // for a reply that the transaction may still refuse: storing the same file again is harmless.

@@ -61,7 +61,15 @@ export const fileRules = (limits: Limits) => ({
   maxCount: limits.intakeFiles,
   maxBytes: limits.intakeFileMiB * MiB,
 });
+export const limitsOutput = z.object(
+  Object.fromEntries(limitKeys.map((key) => [key, z.number().int()])) as Record<
+    LimitKey,
+    z.ZodNumber
+  >,
+);
 export const portalRules = (limits: Limits) => ({
-  count: limits.portalFiles,
-  bytes: limits.portalTotalMiB * MiB,
+  maxCount: limits.portalFiles,
+  maxBytes: fileRules(limits).maxBytes,
+  totalBytes: limits.portalTotalMiB * MiB,
 });
+export type PortalFileLimits = ReturnType<typeof portalRules>;

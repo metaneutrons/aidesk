@@ -3,6 +3,7 @@ import {
   CreateBucketCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   HeadBucketCommand,
   ListObjectsV2Command,
   PutObjectCommand,
@@ -58,6 +59,27 @@ export async function getObject(key: string): Promise<Buffer> {
   const result = await storage().send(new GetObjectCommand({ Bucket: env().S3_BUCKET, Key: key }));
   if (!result.Body) throw new Error("object_empty");
   return Buffer.from(await result.Body.transformToByteArray());
+}
+// Check a named object without downloading its body. Only a definite 404 means absent; errors such as a timeout
+// leave callers unable to authorize destructive work and are allowed to surface.
+export async function objectExists(key: string): Promise<boolean> {
+  try {
+    await storage().send(new HeadObjectCommand({ Bucket: env().S3_BUCKET, Key: key }));
+    return true;
+  } catch (error) {
+    if (
+      (typeof error === "object" &&
+        error !== null &&
+        "$metadata" in error &&
+        (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) ||
+      (typeof error === "object" &&
+        error !== null &&
+        "name" in error &&
+        ["NotFound", "NoSuchKey"].includes(String(error.name)))
+    )
+      return false;
+    throw error;
+  }
 }
 export interface StoredObject {
   key: string;

@@ -81,12 +81,33 @@ test("exports an archived project and deletes it for good, as the owner", async 
   await expect(entry).toBeVisible();
   // The project is not listed twice. A row that went away later would shift the page under the click below.
   expect(await section.getByRole("button", { name: `Archive ${name}` }).count()).toBe(0);
+  const deleteState = async () => {
+    const projects = z
+      .array(
+        z.object({
+          id: z.string(),
+          deletionEligibility: z.object({
+            eligible: z.boolean(),
+            reason: z.string().nullable(),
+            exportId: z.string().nullable(),
+          }),
+        }),
+      )
+      .parse(await (await page.request.get("/api/v1/projects?archived=only")).json());
+    return projects.find((row) => row.id === project.id)?.deletionEligibility;
+  };
+  expect(await deleteState()).toEqual({
+    eligible: false,
+    reason: "fresh_export_required",
+    exportId: null,
+  });
   // The deletion is not offered before there is an export that was made after the archive.
   const remove = entry.getByRole("button", { name: `Delete ${name} for good` });
   await entry.getByLabel(`To delete ${name} for good, type its name`).fill(name);
   await expect(remove).toBeDisabled();
   await entry.getByRole("button", { name: `Export ${name}` }).click();
   await expect(section.getByText(`The export of ${name} was made.`)).toBeVisible();
+  expect(await deleteState()).toMatchObject({ eligible: true, reason: null });
   const link = entry.getByRole("link", { name: `Download the export of ${name}` });
   const file = await page.request.get((await link.getAttribute("href")) ?? "");
   expect(file.status()).toBe(200);

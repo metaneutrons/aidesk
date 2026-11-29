@@ -5,6 +5,7 @@ import { connectionDirections, connectionKinds } from "../../domain/connections"
 import { emailDesignConfig } from "../../domain/email-design";
 import { aiWorkStates, stopLevels } from "../../domain/agent-work";
 import { actions } from "../../domain/permissions";
+import { deletionEligibility } from "../../domain/project-exports";
 import { priorities } from "../../domain/triage";
 import { translationStatuses } from "../../domain/translation";
 import { webhookFormats } from "../../domain/webhooks";
@@ -55,6 +56,8 @@ export const projectSummary = z
     // The colours that the project gave to tags, by tag.
     tagColors: z.record(z.string(), z.string()),
     archivedAt: isoDate.nullable(),
+    // Present only for owners; the export and its reason are checked again under the project lock on deletion.
+    deletionEligibility: deletionEligibility.optional(),
   })
   .meta({ id: "ProjectSummary" });
 export const projectRow = rowSchema(projects, {
@@ -594,6 +597,9 @@ export const projectExport = z.object({
   digest: z.string().describe("SHA-256 of the file"),
   bytes: z.number().int(),
   counts: z.record(z.string(), z.number()),
+  complete: z
+    .boolean()
+    .describe("True only when every object referenced by project data was read successfully"),
   createdBy: z.string(),
   createdAt: isoDate,
 });
@@ -622,14 +628,7 @@ export const portalDomainChecked = portalDomain.extend({
     .enum(["verified", "record_missing", "dns_error"])
     .describe("What the look at the DNS found; only verified makes the name valid"),
 });
-export const workspaceLimits = z.object({
-  intakeFiles: z.number().int(),
-  intakeFileMiB: z.number().int(),
-  portalFiles: z.number().int(),
-  portalTotalMiB: z.number().int(),
-  sessionHours: z.number().int(),
-  portalLinkDays: z.number().int(),
-});
+export { limitsOutput as workspaceLimits } from "../../domain/limits";
 export const auditEntry = z.object({
   id: z.uuid(),
   at: isoDate,
