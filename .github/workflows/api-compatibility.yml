@@ -1,0 +1,27 @@
+name: Public API compatibility
+on:
+  pull_request:
+    paths:
+      - docs/api/openapi.json
+      - .github/workflows/api-compatibility.yml
+permissions:
+  contents: read
+jobs:
+  compatible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare the candidate API with the target branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 -o oasdiff.tgz https://github.com/oasdiff/oasdiff/releases/download/v1.41.0/oasdiff_1.41.0_linux_amd64.tar.gz
+          echo '96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7  oasdiff.tgz' | sha256sum --check
+          tar -xzf oasdiff.tgz oasdiff
+          git -C "$GITHUB_WORKSPACE" show "$BASE_SHA:docs/api/openapi.json" > base.json
+          ./oasdiff breaking base.json "$GITHUB_WORKSPACE/docs/api/openapi.json" --fail-on ERR

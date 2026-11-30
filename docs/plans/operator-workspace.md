@@ -1,0 +1,14 @@
+# Shared operator workspace
+
+The existing web desk and API support first outbound mail, scoped recipient search, ticket reply drafting and idempotent sends. Extend them for a single operator who moves between projects and clients. Keep model credentials, prompts, rules and delivery in the project backend. This plan covers the public server and web work.
+
+| Phase | Backend acceptance | Web frontend acceptance |
+| --- | --- | --- |
+| M1 Contract and pairing | Advertise optional capabilities. Issue expiring single-use device challenges bound to an authorized human and instance. Race two exchanges, accept one, revoke the resulting session and reject reuse. Check generated OpenAPI against the previous supported contract. | From an authenticated session pair an additional device using a scannable QR, manual code and Mac link. Expose expiry, cancellation and device revocation. |
+| M2 Queue and attention | Return a stable, filtered next action with reason and due time. Restore deferred tickets at their deadline. Own the editable project badge/color and stale-draft threshold (24 hours by default). Unadopted AI suggestions do not become overdue. | Open the next ticket across authorized projects of the instance. Scope Send & Next to the current filter. Use a short colored project badge plus ticket number, with text/icons for urgency. Distinguish due reminders and forgotten drafts in all list/detail views. |
+| M3 Compose and intelligence | Support revisioned human drafts before and after ticket creation. Add project-scoped first-email AI and full/selected-text revision. Resolve editable project prompts and existing review/direct policy server-side. Retry across clients with the same key and prove a single mail job. | Implement a quiet editor with basic formatting, explicit sending identity, project recipients or a new address, AI preview and undo. Configure AI prompts, draft age, suggestions and badge only in web project settings. |
+| M4 Continuity and qualification | Deliver recoverable changes and device-scoped notifications with per-user permissions, deduplication and revocation. Preserve concurrent edits for resolution. Cover reversible rollout, old clients and temporary disconnection. | Resume a mobile draft in the browser, edit it offline, resolve a conflict and continue on desktop. Verify browser push opt-in, keyboard/screen-reader operation and an explicit send before selecting the next ticket. |
+
+Deliver additive backend capabilities before enabling each client. Older installations continue offering their supported operations. Use an instance-qualified project/ticket identity in clients. Keep approval drafts separate from a human's unsent composition. A project filter never substitutes for server-side authorization.
+
+Track each workstream through its epic and milestone issues. Each milestone owner records implementing PRs, test evidence and unresolved compatibility limits before acceptance.
