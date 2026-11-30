@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The updater of the Compose installation (see compose.production.yaml, profile `updater`).
 # docker:29-cli multi-arch manifest, pinned for reproducible builds.
-FROM docker:29-cli@sha256:27a51d5ab1cd38d9eeaba7b415b8c07bc10c31e1cf1ec8d78f6413fcfab3f44f
+FROM docker:29-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
 
 RUN apk add --no-cache \
       bash \

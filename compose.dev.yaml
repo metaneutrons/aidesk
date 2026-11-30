@@ -1,7 +1,7 @@
 name: aidesk-dev
 services:
   postgres:
-    image: postgres:18-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     environment:
       POSTGRES_DB: aidesk
       POSTGRES_USER: aidesk
@@ -16,7 +16,7 @@ services:
     # PGSTY Silo RELEASE.2026-09-16T00-00-00Z (S3-compatible, AGPL-3.0, separate
     # service). The S3 API stays inside the Compose network; the console is
     # published to localhost for inspecting objects.
-    image: pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
+    image: pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
     command: ["silo", "server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY}
@@ -32,7 +32,7 @@ services:
   # reaches it on localhost:8080; the app uses the same issuer URL for tokens
   # and the container name for its back channel.
   keycloak:
-    image: quay.io/keycloak/keycloak@sha256:27b3230fbabb8c9ff3c66c864cf09dcd8a41aca82e5100679d109ef0eeb05741
+    image: quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -57,7 +57,7 @@ services:
   # HTTPS entry point with a local CA, for MCP and REST clients that require
   # TLS. Browsers keep using http://localhost:3000.
   https:
-    image: caddy@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    image: caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     ports: ["127.0.0.1:8443:8443"]
     volumes:
       - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -69,21 +69,21 @@ services:
   # created on first delivery and any password is accepted. Tests deliver
   # customer mail here and the worker reads it over IMAP.
   greenmail:
-    image: greenmail/standalone@sha256:1ef95a966418cd09b7ea91d504d8c0826bbe7a2f6e679a75c601a831587c1626
+    image: greenmail/standalone@sha256:309ba544ea482e5d4265d09921cdab07c8dad2cc4481d715c9b8ff5d3f0a149f
     environment:
       GREENMAIL_OPTS: >-
         -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
         -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled
     ports: ["127.0.0.1:3025:3025", "127.0.0.1:3143:3143"]
   mailpit:
-    image: axllent/mailpit@sha256:94f6b70c1436defae6799d9ac7ff0eeff9540465b842026d5cdb018f1c0234ea
+    image: axllent/mailpit@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     environment:
       MP_MAX_MESSAGES: 500
   # Stands in for the updater (deploy/updater) so that the settings page can be worked on and tested; the paths under /__stub
   # reset it and choose how an update ends.
   updater-stub:
-    image: node:26-bookworm-slim@sha256:86f07bc9c5dce4578cf37e5a418b7bfc7f817cda25cde66e2b66e95ed86c4567
+    image: node:26-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
     command: ["node", "/stub/updater-stub.mjs"]
     restart: unless-stopped
     environment:

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sqlClient } from "../src/server/db";
 import {
@@ -423,7 +423,9 @@ describe("an agent answers only the tickets that are assigned to it, under the d
 });
 describe("the worker takes a run", () => {
   it("ends a run that may go on as needing a person when the project has not set up the task", async () => {
-    await db().delete(jobs).where(eq(jobs.type, "agent.run"));
+    await db()
+      .delete(jobs)
+      .where(and(eq(jobs.type, "agent.run"), eq(jobs.projectId, projectId)));
     const id = await ticket();
     await assignTicket(assigner, id, { userId: null, agentId: managed });
     expect(await drain()).toBe(1);
@@ -452,7 +454,9 @@ describe("the worker takes a run", () => {
     };
     let revocable = managed;
     for (const [reason, change] of Object.entries(reasons)) {
-      await db().delete(jobs).where(eq(jobs.type, "agent.run"));
+      await db()
+        .delete(jobs)
+        .where(and(eq(jobs.type, "agent.run"), eq(jobs.projectId, projectId)));
       await db().update(agents).set({ active: true }).where(eq(agents.id, managed));
       await db()
         .update(projects)

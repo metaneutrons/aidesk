@@ -44,7 +44,7 @@ export const cannedInput = z
   })
   .strict()
   .refine((value) => cannedProblems(value.body).length === 0, {
-    message: "Placeholders are {{customer_name}}, {{ticket_number}} and {{operator_name}}",
+    error: "Placeholders are {{customer_name}}, {{ticket_number}} and {{operator_name}}",
     path: ["body"],
   });
 export const cannedRemoval = z

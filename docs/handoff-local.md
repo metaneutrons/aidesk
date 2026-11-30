@@ -122,7 +122,7 @@ newly generated keys. No data transfer is performed by this handoff.
 
 ## Checks and host Git tooling
 
-Application commands run inside Docker on Node 26 with pinned pnpm 11.25.0:
+Application commands run inside Docker on Node 26 with pinned pnpm 12.23.0:
 
 ```sh
 sh scripts/dev.sh exec -T app pnpm format:check
@@ -140,12 +140,12 @@ rejection. Tests use `aidesk_test`, separate from the desk database. The 90%
 coverage floor covers domain/server code; worker orchestration is excluded and
 still needs complete failure/race qualification.
 
-For host commits/pushes, install Node 26, standalone pnpm 11.25.0 and Gitleaks.
+For host commits/pushes, install Node 26, standalone pnpm 12.23.0 and Gitleaks.
 With the correct Node version active:
 
 ```sh
 node --version
-npm install --global pnpm@11.25.0
+npm install --global pnpm@12.23.0
 pnpm install --frozen-lockfile
 gitleaks version
 ```

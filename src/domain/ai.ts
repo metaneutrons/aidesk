@@ -46,7 +46,7 @@ export const aiProfileWrite = z
   })
   .strict()
   .refine((value) => (value.fallbackConnectionId === null) === (value.fallbackModel === null), {
-    message: "Name the connection and the model of the fallback together, or neither",
+    error: "Name the connection and the model of the fallback together, or neither",
     path: ["fallbackModel"],
   });
 export type AiProfileWrite = z.infer<typeof aiProfileWrite>;

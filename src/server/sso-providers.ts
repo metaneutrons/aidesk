@@ -170,7 +170,7 @@ export async function registerSsoProvider(principal: Principal, headers: Headers
       };
   let made: { domainVerificationToken?: string };
   try {
-    made = await auth().api.registerSSOProvider({ headers, body: body as never });
+    made = await auth().api.registerSSOProvider({ headers, body });
   } catch (error) {
     refused(error);
   }
@@ -198,7 +198,7 @@ export async function updateSsoProvider(
   const values = ssoUpdateInput.parse(input);
   if ((values.clientSecret !== undefined || values.scopes !== undefined) && row.oidcConfig === null)
     throw new DomainError("invalid_input", 400);
-  const body: Config = { providerId: row.providerId };
+  const body: Config & { providerId: string } = { providerId: row.providerId };
   if (values.domain !== undefined) body.domain = values.domain;
   if (values.clientSecret !== undefined || values.scopes !== undefined)
     body.oidcConfig = {
@@ -206,7 +206,7 @@ export async function updateSsoProvider(
       ...(values.scopes !== undefined ? { scopes: values.scopes } : {}),
     };
   try {
-    await auth().api.updateSSOProvider({ headers, body: body as never });
+    await auth().api.updateSSOProvider({ headers, body });
   } catch (error) {
     refused(error);
   }
