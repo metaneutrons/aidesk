@@ -29,7 +29,7 @@ export const brandingInput = z
   })
   .strict()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), {
-    message: "Name at least one field",
+    error: "Name at least one field",
   });
 export const logoInput = z
   .object({

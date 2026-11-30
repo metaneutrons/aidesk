@@ -79,7 +79,7 @@ export const preferenceInput = z
     (input) =>
       new Set(input.preferences.map((entry) => entry.kind)).size === input.preferences.length,
     {
-      message: "A kind is named once",
+      error: "A kind is named once",
       path: ["preferences"],
     },
   );

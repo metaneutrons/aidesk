@@ -33,7 +33,7 @@ export const profileInput = z
       value.displayName !== undefined ||
       value.signature !== undefined ||
       value.timeZone !== undefined,
-    { message: "Name at least one field" },
+    { error: "Name at least one field" },
   );
 export const profileOut = z.object({
   name: z.string(),

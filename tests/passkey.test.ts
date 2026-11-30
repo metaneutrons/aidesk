@@ -203,7 +203,8 @@ describe("a passkey as the second factor", () => {
       method: "POST",
       body: { response: sign(ownerKey, await challengeOf(c), { verified: false }) },
     });
-    expect(refused.status).toBe(401);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: "AUTHENTICATION_FAILED" });
     expect(hasSession(c)).toBe(false);
   });
   it("refuses a wrong signature and a replayed challenge", async () => {

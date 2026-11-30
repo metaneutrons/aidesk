@@ -11,9 +11,9 @@ export const hostName = z
   .trim()
   .toLowerCase()
   .max(253)
-  .refine((value) => hostPattern.test(value), { message: "Not a host name" })
+  .refine((value) => hostPattern.test(value), { error: "Not a host name" })
   .refine((value) => !/\.(local|localhost|internal|invalid)$/.test(value), {
-    message: "Not a public name",
+    error: "Not a public name",
   });
 export const portalDomainInput = z.object({ host: hostName }).strict();
 // What the owner of the name puts into the DNS to prove it: a text record under this name holding this value.

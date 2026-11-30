@@ -46,7 +46,7 @@ export const ssoRegisterInput = z
   })
   .strict()
   .refine((value) => (value.oidc === undefined) !== (value.saml === undefined), {
-    message: "Give either oidc or saml",
+    error: "Give either oidc or saml",
   });
 export type SsoRegisterInput = z.infer<typeof ssoRegisterInput>;
 // What can be changed afterwards: the domain (which asks for a new proof), the secret of an OIDC client, the scopes.
@@ -58,7 +58,7 @@ export const ssoUpdateInput = z
   })
   .strict()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), {
-    message: "Name at least one field",
+    error: "Name at least one field",
   });
 export const ssoProvisioningInput = z
   .object({
