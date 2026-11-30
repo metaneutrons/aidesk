@@ -239,7 +239,7 @@ export const assignInput = z
   .object({ userId: z.string().min(1).nullable(), agentId: z.uuid().nullable() })
   .strict()
   .refine(({ userId, agentId }) => userId === null || agentId === null, {
-    message: "Name a person or an agent, not both",
+    error: "Name a person or an agent, not both",
     path: ["agentId"],
   });
 // Whom a ticket can be assigned to: the people with access to its project and its active agents.

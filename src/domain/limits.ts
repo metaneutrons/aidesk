@@ -53,7 +53,7 @@ export const limitsInput = z
   })
   .strict()
   .refine((values) => Object.values(values).some((value) => value !== undefined), {
-    message: "Name at least one limit",
+    error: "Name at least one limit",
   });
 export type LimitsInput = z.infer<typeof limitsInput>;
 // The values that the code checks, in bytes.

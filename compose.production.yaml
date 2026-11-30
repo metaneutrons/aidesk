@@ -69,7 +69,7 @@ x-environment: &environment
 services:
   postgres:
     profiles: [bundled]
-    image: postgres:18-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     restart: unless-stopped
     environment:
       POSTGRES_DB: aidesk
@@ -85,7 +85,7 @@ services:
     profiles: [bundled]
     # PGSTY Silo (S3-compatible, AGPL-3.0, a separate service). The S3 API stays inside
     # the Compose network and nothing is published.
-    image: pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
+    image: pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
     restart: unless-stopped
     command: ["silo", "server", "/data"]
     environment:
@@ -172,7 +172,7 @@ services:
       storage: { condition: service_healthy, required: false }
   proxy:
     profiles: [proxy]
-    image: caddy@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    image: caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
     restart: unless-stopped
     # Compose resolves `${SITE_ADDRESS:?}` for a service of an inactive profile too, which would
     # stop every installation without the proxy. The check is made here, where the profile is on.
@@ -205,7 +205,7 @@ services:
   # of Cloudflare" in docs/development.md. Another image than the product's, so the updater leaves it as it is.
   tunnel:
     profiles: [tunnel]
-    image: cloudflare/cloudflared:2026.10.3@sha256:faa8e0a1475f137c910be6025f43c8e4092fdd35461b31e19fd1390657a1ff39
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
     environment:

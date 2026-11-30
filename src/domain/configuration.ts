@@ -79,11 +79,11 @@ export const configDocument = z
   })
   .strict()
   .refine((config) => config.warnHours <= config.overdueHours, {
-    message: "The warning comes before the overdue limit or at the same time",
+    error: "The warning comes before the overdue limit or at the same time",
     path: ["warnHours"],
   })
   .refine((config) => parseCategories(config.categories) !== null, {
-    message: `At most ${String(maxCategories)} names, each up to ${String(maxCategoryLength)} characters, none twice`,
+    error: `At most ${String(maxCategories)} names, each up to ${String(maxCategoryLength)} characters, none twice`,
     path: ["categories"],
   })
   .refine(
@@ -98,16 +98,16 @@ export const configDocument = z
           (typeof overdue === "number" ? overdue : config.overdueHours),
       ),
     {
-      message: "For each priority the warning comes before the overdue limit or at the same time",
+      error: "For each priority the warning comes before the overdue limit or at the same time",
       path: ["warnHours"],
     },
   )
   .refine((config) => parseHolidays(config.holidays) !== null, {
-    message: "Dates like 2026-12-25, separated by commas or line breaks, at most 200",
+    error: "Dates like 2026-12-25, separated by commas or line breaks, at most 200",
     path: ["holidays"],
   })
   .refine((config) => config.businessDays === null || parseDays(config.businessDays) !== null, {
-    message: "Weekdays from 1 (Monday) to 7 (Sunday), each once",
+    error: "Weekdays from 1 (Monday) to 7 (Sunday), each once",
     path: ["businessDays"],
   })
   .refine(
@@ -115,7 +115,7 @@ export const configDocument = z
       config.businessDays === null ||
       (config.businessTimeZone !== null && isTimeZone(config.businessTimeZone)),
     {
-      message: "Business hours need a time zone such as Europe/Berlin",
+      error: "Business hours need a time zone such as Europe/Berlin",
       path: ["businessTimeZone"],
     },
   )
@@ -125,14 +125,14 @@ export const configDocument = z
       const end = minuteOf(config.businessEnd);
       return start !== null && end !== null && (config.businessDays === null || start < end);
     },
-    { message: "Times like 09:00, the end after the start", path: ["businessEnd"] },
+    { error: "Times like 09:00, the end after the start", path: ["businessEnd"] },
   )
   .refine(
     (config) =>
       config.autoResolveReminderDays === null ||
       (config.autoResolveDays !== null && config.autoResolveReminderDays < config.autoResolveDays),
     {
-      message: "A reminder needs a time to resolve, and comes before it",
+      error: "A reminder needs a time to resolve, and comes before it",
       path: ["autoResolveReminderDays"],
     },
   );

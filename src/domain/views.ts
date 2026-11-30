@@ -39,7 +39,7 @@ export const viewUpdate = z
   })
   .strict()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), {
-    message: "Name at least one field",
+    error: "Name at least one field",
   });
 export const viewStart = z.object({ start: z.boolean() }).strict();
 export const viewOut = z.object({

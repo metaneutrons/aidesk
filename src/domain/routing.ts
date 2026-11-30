@@ -43,7 +43,7 @@ export const routingRuleInput = z
   })
   .strict()
   .refine((rule) => rule.target !== null || rule.priority !== null || rule.category !== null, {
-    message: "A rule hands the ticket to someone or sets a priority or a category",
+    error: "A rule hands the ticket to someone or sets a priority or a category",
     path: ["target"],
   });
 export type RoutingRuleInput = z.infer<typeof routingRuleInput>;

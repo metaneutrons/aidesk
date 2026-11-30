@@ -27,7 +27,7 @@ export const tagMerge = z
   })
   .strict()
   .refine(({ from, into }) => !from.includes(into) && new Set(from).size === from.length, {
-    message: "The tags to merge are listed once and do not include the one they go into",
+    error: "The tags to merge are listed once and do not include the one they go into",
     path: ["from"],
   });
 export const tagColorInput = z.object({ tag, color: tagColor.nullable() }).strict();

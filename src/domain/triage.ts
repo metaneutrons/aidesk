@@ -38,7 +38,7 @@ export const triageInput = z
   })
   .strict()
   .refine((values) => values.priority !== undefined || values.category !== undefined, {
-    message: "Name a priority or a category",
+    error: "Name a priority or a category",
   });
 export const triageOut = z.object({
   priority: z.enum(priorities),

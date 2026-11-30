@@ -21,7 +21,7 @@ export const groupUpdate = z
   })
   .strict()
   .refine((value) => value.name !== undefined || value.actions !== undefined, {
-    message: "Name at least one field",
+    error: "Name at least one field",
   });
 export const groupMemberInput = z
   .object({

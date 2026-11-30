@@ -54,7 +54,7 @@ x-environment: &environment
   BETTER_AUTH_SECRET_VERSION: ${BETTER_AUTH_SECRET_VERSION:-}
 services:
   aidesk-postgres:
-    image: postgres:18-bookworm@sha256:afc7e2d441324c0388fa80c3d24f733b4194a4eb7f47dd8ee2b08eb1a24a647c
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
     restart: unless-stopped
     environment:
       POSTGRES_DB: aidesk
@@ -74,7 +74,7 @@ services:
   aidesk-storage:
     # PGSTY Silo (S3-compatible, AGPL-3.0, a separate service). The S3 API stays on the network of this
     # project and nothing is published.
-    image: pgsty/silo@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
+    image: pgsty/silo@sha256:c20d112390b9a9ce8c11b8af95ad35bcaa62f4759663c09c936cd8d2b511f329
     restart: unless-stopped
     command: ["silo", "server", "/data"]
     environment:
@@ -166,7 +166,7 @@ services:
   # Cloudflare" in docs/development.md.
   tunnel:
     profiles: [tunnel]
-    image: cloudflare/cloudflared:2026.10.3@sha256:faa8e0a1475f137c910be6025f43c8e4092fdd35461b31e19fd1390657a1ff39
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "--metrics", "0.0.0.0:2000", "run"]
     environment:
