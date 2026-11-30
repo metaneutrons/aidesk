@@ -24,6 +24,7 @@ test("shows the keys of the installation to the owner and refuses a run without 
     section.getByRole("button", { name: "Re-protect with the current keys" }),
   ).toBeVisible();
   await expect(section.getByText("Secrets of connections")).toBeVisible();
+  await expect(section.getByText("Device push credentials")).toBeVisible();
   await expect(section.getByText("Authenticator and backup codes of the owners")).toBeVisible();
   const scan = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -38,6 +39,7 @@ test("shows the keys of the installation to the owner and refuses a run without 
   expect(status.groups.map((group) => group.name)).toEqual([
     "connections",
     "webhooks",
+    "push_devices",
     "sso",
     "proposals",
     "owner_factors",
