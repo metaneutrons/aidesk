@@ -31,6 +31,7 @@ The same operations are open to people, scripts and AI agents. The web interface
 |------|--------------|
 | Shared desk | Dashboard, filtered inbox, search, tags, reminders, response clock, private notes, English and German interface |
 | Email | IMAP, Cloudflare Email Routing, an HTTPS endpoint or a built-in SMTP receiver in, SMTP or the Cloudflare Email Sending API out, threading, bounces, acknowledgements, junk handling, designed HTML and text mail |
+| New email | Start a ticket from the desk using the project’s outgoing address. Pick a previous contact or enter a new recipient. |
 | Customer portal | A private page per ticket reached through a personal link, with replies that arrive in the desk |
 | REST API | A published [OpenAPI 3.1 definition](docs/api/openapi.json) generated from one route table |
 | MCP server | Streamable HTTP with project-scoped bearer tokens; tools come from the same route table |
