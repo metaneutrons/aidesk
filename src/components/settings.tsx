@@ -320,8 +320,8 @@ export function Settings({
       case "security":
         return (
           <>
-            <SignIn locale={locale} />
             <OperatorDevicePairing />
+            <SignIn locale={locale} />
             {owner && <OwnerPasskeys locale={locale} />}
           </>
         );

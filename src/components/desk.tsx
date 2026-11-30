@@ -266,7 +266,7 @@ export function Desk({
       ? "inbox"
       : initialSettings
         ? settingsViewOf(initialSettings.topic)
-        : (start?.list ?? (workspaceEnabled ? "inbox" : "overview")),
+        : (start?.list ?? (workspaceEnabled && projects.length > 0 ? "inbox" : "overview")),
   );
   // The topic and the project that the next opening of the settings starts with: those of the address, until the
   // person has opened another view or followed the browser's back and forward buttons.
@@ -537,12 +537,21 @@ export function Desk({
       item.ticketId ? [[item.ticketId, item] as const] : [],
     ),
   );
-  const visible = plainQueue
-    ? (queue.page?.items ?? []).flatMap((item) => (item.ticket ? [item.ticket] : []))
-    : (inbox.page?.rows ?? []);
-  const visibleDrafts = plainQueue
-    ? (queue.page?.items.filter((item) => !item.ticketId) ?? [])
-    : [];
+  const queueItems = queue.page?.items ?? [];
+  const inboxRows = inbox.page?.rows ?? [];
+  const inQueue = new Set(queueItems.map((item) => item.ticketId));
+  const otherTickets =
+    plainQueue && queue.page?.next === null
+      ? inboxRows.filter(
+          (ticket) =>
+            !inQueue.has(ticket.id) && (!ticket.remindAt || Date.parse(ticket.remindAt) <= now),
+        )
+      : [];
+  const displayed = plainQueue
+    ? [...queueItems, ...otherTickets.map((ticket) => ({ ticket, draftId: null }))]
+    : inboxRows.map((ticket) => ({ ticket, draftId: null }));
+  const visible = displayed.flatMap((item) => (item.ticket ? [item.ticket] : []));
+  const visibleDrafts = plainQueue ? queueItems.filter((item) => !item.ticketId) : [];
   const localFirstEmails = plainQueue
     ? Object.entries(drafts.cache.pending).flatMap(([id, pending]) => {
         if (
@@ -560,7 +569,9 @@ export function Desk({
       })
     : [];
   const list = plainQueue ? queue : inbox;
-  const hasMore = plainQueue ? Boolean(queue.page?.next) : Boolean(inbox.page?.cursor);
+  const queueHasMore = plainQueue && Boolean(queue.page?.next);
+  const pager = queueHasMore ? queue : inbox;
+  const hasMore = queueHasMore || Boolean(inbox.page?.cursor);
 
   useEffect(() => {
     if (!plainQueue || !queue.page || autoOpened.current || selected) return;
@@ -1249,10 +1260,7 @@ export function Desk({
                         ? t("filteredSearchResults", { count: visible.length })
                         : t("ticketCount", { count: visible.length + visibleDrafts.length })}
                     </div>
-                    {(plainQueue
-                      ? (queue.page?.items ?? [])
-                      : visible.map((ticket) => ({ ticket, draftId: null }))
-                    ).map((entry) => {
+                    {displayed.map((entry) => {
                       if (!entry.ticket) {
                         if (!("draftSubject" in entry) || !entry.draftId) return null;
                         const project = projectById.get(entry.projectId);
@@ -1358,14 +1366,14 @@ export function Desk({
                       )}
                     {hasMore && (
                       <div className="list-more">
-                        {list.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
+                        {pager.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
                         <button
                           type="button"
                           className="secondary"
-                          disabled={list.loadingMore}
-                          onClick={list.loadMore}
+                          disabled={pager.loadingMore}
+                          onClick={pager.loadMore}
                         >
-                          {t(list.loadingMore ? "inboxLoading" : "showMore")}
+                          {t(pager.loadingMore ? "inboxLoading" : "showMore")}
                         </button>
                       </div>
                     )}

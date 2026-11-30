@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { z } from "zod";
 import { expect, test } from "./fixtures";
 // The overview counts over all tickets on the server; the screen must show what
@@ -15,6 +16,9 @@ const overviewSchema = z.object({
   ),
   oldest: z.array(z.object({ id: z.string(), projectId: z.string() })),
 });
+const openOverview = (page: Page) =>
+  page.getByRole("navigation").getByRole("button", { name: "Overview", exact: true }).click();
+
 test("shows the counts the server reports and narrows them by project", async ({
   page,
   desk,
@@ -30,6 +34,7 @@ test("shows the counts the server reports and narrows them by project", async ({
     key: "overdue" | "unassigned" | "remindersDue" | "waiting",
   ) => rows.reduce((total, row) => total + row[key], 0);
   await page.goto("/");
+  await openOverview(page);
   const metric = (label: string) => page.locator(".metric", { hasText: label }).locator("strong");
   // Mail jobs of earlier tests change tickets after those tests ended. The page
   // counts once when it loads and narrows those figures by the filter in the
@@ -59,6 +64,7 @@ test("shows the counts the server reports and narrows them by project", async ({
       .toBe(true);
   await agree("", async () => {
     await page.reload();
+    await openOverview(page);
     await metric("Overdue").waitFor();
   });
   // A ticket changes after the page was loaded: the figures of the page are stale
@@ -86,6 +92,7 @@ test("shows the counts the server reports and narrows them by project", async ({
     await choice.check();
     await agree(`?project=${alpha.id}`, async () => {
       await page.reload();
+      await openOverview(page);
       await metric("Overdue").waitFor();
       await page.getByRole("button", { name: "All projects" }).click();
       await choice.check();
@@ -150,6 +157,7 @@ test("counts overdue by the limit of the project", async ({ page, desk, signIn, 
     // The page shows the sum over all projects the person may read.
     const all = overviewSchema.parse(await (await page.request.get("/api/v1/overview")).json());
     await page.goto("/");
+    await openOverview(page);
     await expect(page.locator(".metric", { hasText: "Overdue" }).locator("strong")).toHaveText(
       String(all.projects.reduce((total, row) => total + row.overdue, 0)),
     );

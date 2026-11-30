@@ -37,6 +37,7 @@ test("asks for a translation, shows why there is none, and translates a draft", 
   // A draft: the button needs text, and without a model the field is left as it was.
   const field = panel.getByRole("textbox", { name: "Write your reply in Markdown…" });
   const button = panel.getByRole("button", { name: /^Translate to/ });
+  await field.fill("");
   await expect(button).toBeDisabled();
   await field.fill(
     "Hallo, wir haben den Fehler gefunden und behoben. Bitte versuche es noch einmal.",

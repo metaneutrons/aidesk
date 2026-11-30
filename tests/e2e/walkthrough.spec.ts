@@ -244,9 +244,8 @@ test("the desk and the customer page log no error in the console", async ({
   };
   watch(page);
   await signIn();
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Ticket" })).toBeVisible();
   await openTools(page);
   await page.getByText("Knowledge", { exact: true }).first().click();

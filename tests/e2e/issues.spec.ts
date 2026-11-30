@@ -27,7 +27,7 @@ test("writes a draft of an issue, reviews it and keeps it when the repository re
   await panel.getByText("Issues", { exact: true }).click();
   await expect(panel.getByText(/nothing of the ticket is added/)).toBeVisible();
   await panel.getByLabel("Title").fill("Printer prints grey pages");
-  await panel.getByLabel("Text").fill("Steps to reproduce: print a test page.");
+  await panel.getByLabel("Text", { exact: true }).fill("Steps to reproduce: print a test page.");
   await panel.getByRole("button", { name: "Save draft" }).click();
   const card = panel.locator(".issue-draft");
   await expect(card).toContainText("acme/app: Printer prints grey pages");

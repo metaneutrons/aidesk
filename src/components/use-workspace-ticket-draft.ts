@@ -80,7 +80,7 @@ export function useWorkspaceTicketDraft(
       contentMarkdown: value,
       snoozedUntil: existing?.write.snoozedUntil ?? server?.snoozedUntil ?? null,
     });
-    local.clearSent(audience, local.text);
+    local.clearSyncedText(audience);
   }
 
   return {
@@ -114,7 +114,7 @@ export function useWorkspaceTicketDraft(
       if (syncable) edit(`${text}${text && !/\s$/.test(text) ? " " : ""}@${person.name} `);
     },
     clearSent: (sentAudience: Audience, sentText: string) => {
-      local.clearSent(sentAudience, sentText);
+      local.clearSent(sentAudience, sentText, syncable);
       const slot = choices(sentAudience);
       const currentText = slot.existing?.write.contentMarkdown ?? slot.server?.contentMarkdown;
       if (syncable && slot.id && currentText === sentText) {
