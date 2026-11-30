@@ -269,14 +269,14 @@ test.describe("with a German browser", () => {
     await signIn();
     await page.goto("/");
     const title = page.getByRole("heading", { level: 1 });
-    await expect(title).toHaveText("Übersicht");
+    await expect(title).toHaveText("Posteingang");
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
     await page.getByLabel("Sprache").selectOption("en");
-    await expect(title).toHaveText("Overview");
+    await expect(title).toHaveText("Inbox");
     await page.reload();
-    await expect(title).toHaveText("Overview");
+    await expect(title).toHaveText("Inbox");
     await page.getByLabel("Language").selectOption("auto");
-    await expect(title).toHaveText("Übersicht");
+    await expect(title).toHaveText("Posteingang");
   });
 });
 test.describe("with a dark system appearance", () => {
@@ -415,7 +415,7 @@ test("an unavailable search announces an error and retries the same query", asyn
 test("requires an audience for a legacy draft", async ({ page, desk, signIn }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn();
-  const ticket = desk.projects.alpha.tickets[0];
+  const ticket = desk.projects.alpha.tickets[1];
   const response = await page.request.get("/api/auth/get-session");
   const session = z.object({ user: z.object({ id: z.string() }) }).parse(await response.json());
   await page.addInitScript((key) => {
@@ -436,7 +436,13 @@ test("opens a ticket and keeps a draft in memory when browser storage is blocked
   signIn,
 }) => {
   await signIn();
+  await page.route("**/api/v1/me/drafts/changes?*", (route) => route.abort());
   await page.addInitScript(() => {
+    Object.defineProperty(window, "indexedDB", {
+      get() {
+        throw new DOMException("Storage denied", "SecurityError");
+      },
+    });
     for (const method of ["getItem", "setItem", "removeItem"]) {
       Object.defineProperty(Storage.prototype, method, {
         configurable: true,
@@ -452,7 +458,7 @@ test("opens a ticket and keeps a draft in memory when browser storage is blocked
   const list = page.getByRole("region", { name: "Inbox" });
   await list
     .getByRole("button", { name: /request 2/ })
-    .first()
+    .filter({ hasText: desk.projects.alpha.name })
     .click();
   await expect(reply).toHaveValue("");
   await list

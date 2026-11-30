@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { draftVersion, rewriteOptions } from "./operator-assist";
 import { cleanText } from "./untrusted";
 // Draft assistance: a model writes the text of a reply or of an internal note from
 // the conversation of a ticket and what the person has typed so far. The result is
@@ -23,6 +24,8 @@ export const assistInput = z
     current: z.string().max(assistLimits.current).optional(),
     // Search the sources of knowledge of the project for the draft.
     knowledge: z.boolean().optional(),
+    rewrite: rewriteOptions.optional(),
+    draftVersion: draftVersion.optional(),
   })
   .strict();
 export type AssistInput = z.infer<typeof assistInput>;

@@ -566,6 +566,25 @@ kept are not decided.
   a long list of entity flaws is more than the task needs). `@napi-rs/canvas`, an
   optional native part of pdf.js, is excluded in `pnpm-workspace.yaml`.
 
+## Starting an email conversation
+
+**New email** in the desk starts a ticket with one recipient and queues the first message through the selected
+project’s outgoing connection. People with project read, ticket read and ticket reply access can find addresses
+from their project’s ticket history or enter a new address. The compose form shows the sender address. It uses
+the operator’s signature and the project’s default language.
+
+The ticket and queue entry are committed together. The request key makes retries safe. The first email uses the
+subject entered in the form. The normal delivery checks apply, and the ticket moves to Waiting after the transport
+accepts it. A reply that references the outgoing Message-ID is added to the same ticket after the sender check.
+
+The desk uses `GET /api/v1/projects/{projectId}/recipients?query=…` and `POST /api/v1/projects/{projectId}/outbound`.
+Agent tokens can call these routes or the corresponding MCP tools, `tickets_find_recipients` and
+`tickets_send_outbound`. To issue a token with first-email access, select **Start email conversations and reply**
+in the project's token settings. The token needs the read and reply grants above plus `ticket.outbound`.
+Under `review`, the response includes `draft: true` and the first email waits for human approval in the new ticket.
+Under `direct`, the ticket is assigned to the agent and the worker rechecks its grant and the project's sending
+controls before handoff.
+
 ## Inbound mail
 
 Adapters hand raw messages to `acceptInbound`. The original is stored first in

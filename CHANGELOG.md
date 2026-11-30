@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.1](https://github.com/metaneutrons/aidesk/compare/v0.10.0...v0.10.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **mail:** support first emails over REST and MCP ([#318](https://github.com/metaneutrons/aidesk/issues/318)) ([e579a6a](https://github.com/metaneutrons/aidesk/commit/e579a6a0c0a10d29d7a83876757bd961a01f3e98))
+
+## [0.10.0](https://github.com/metaneutrons/aidesk/compare/v0.9.0...v0.10.0) (2026-11-30)
+
+
+### Features
+
+* **mail:** start outgoing conversations from the desk ([#316](https://github.com/metaneutrons/aidesk/issues/316)) ([05f8836](https://github.com/metaneutrons/aidesk/commit/05f8836c644dfcbbb22170fca3a9b5eb7d1e512b))
+
 ## [0.9.0](https://github.com/metaneutrons/aidesk/compare/v0.8.0...v0.9.0) (2026-11-29)
 
 

@@ -105,6 +105,7 @@ test("issues a token that may read files only when that access is chosen", async
     "Read, with attachments and mail sources",
     "Read and notes",
     "Respond",
+    "Start email conversations and reply",
   ]);
   await item.getByRole("button", { name: "Revoke: Files token" }).click();
   await expect(item.getByText("Revoked")).toBeVisible();

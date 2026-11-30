@@ -27,6 +27,10 @@ import { OriginalPreview } from "./original-preview";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
 import { ticketSchema, type InboxQuery } from "../domain/inbox";
+import { readDeskQueue, useDeskQueue } from "./use-desk-queue";
+import { OperatorAttention, TicketBadge } from "./operator-attention";
+import { operatorAttention } from "../domain/operator-attention";
+import type { DeskQueueItem } from "../domain/desk-queue";
 import { useInbox } from "./use-inbox";
 import { calendarOf } from "../domain/business-hours";
 import { responseState } from "../domain/response-clock";
@@ -41,11 +45,14 @@ import { areaOf, fromLocation, Settings } from "./settings";
 import { Notifications } from "./notifications";
 import { SavedViews } from "./saved-views";
 import type { SavedView } from "../domain/views";
-import { readPreference, useTicketDraft, writePreference } from "./ticket-draft";
+import { useCompositionDrafts } from "./use-composition-drafts";
+import { useWorkspaceTicketDraft } from "./use-workspace-ticket-draft";
+import { readPreference, writePreference } from "./ticket-draft";
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
 import { Tags } from "./tags";
-import { TicketComposer } from "./ticket-composer";
+import { formatMailbox, TicketComposer } from "./ticket-composer";
+import { NewOutboundMail } from "./new-outbound-mail";
 import { EraseTicket } from "./erase-ticket";
 import { textOn } from "../domain/branding";
 import { tagStyle } from "../domain/tags";
@@ -163,6 +170,7 @@ interface Project {
   id: string;
   name: string;
   slug: string;
+  shortLabel?: string;
   color: string;
   defaultLanguage: string;
   // After how many hours without an answer a ticket of the project is overdue.
@@ -184,10 +192,13 @@ interface Overview {
     remindersDue: number;
     waiting: number;
   }[];
-  oldest: Ticket[];
+  oldest: (Ticket & { attention: z.infer<typeof operatorAttention> | null })[];
 }
 interface Props {
+  workspaceEnabled: boolean;
   projects: Project[];
+  outboundProjects: { id: string; name: string; from: string }[];
+  draftProjects: { id: string; name: string }[];
   overview: Overview;
   operator: { id: string; name: string; owner: boolean };
   initialTicketId: string | null;
@@ -222,7 +233,10 @@ type View =
   // The account of the person (profile, notifications, sign-in): behind their entry at the bottom of the menu.
   | "account";
 export function Desk({
+  workspaceEnabled,
   projects,
+  outboundProjects,
+  draftProjects,
   overview,
   operator,
   initialTicketId,
@@ -252,7 +266,7 @@ export function Desk({
       ? "inbox"
       : initialSettings
         ? settingsViewOf(initialSettings.topic)
-        : (start?.list ?? "overview"),
+        : (start?.list ?? (workspaceEnabled && projects.length > 0 ? "inbox" : "overview")),
   );
   // The topic and the project that the next opening of the settings starts with: those of the address, until the
   // person has opened another view or followed the browser's back and forward buttons.
@@ -330,12 +344,28 @@ export function Desk({
   const [priorityFilter, setPriorityFilter] = useState<Priority | "">(start?.priority ?? "");
   const [categoryFilter, setCategoryFilter] = useState(start?.category ?? "");
   const [selected, setSelected] = useState(initialTicketId);
+  const [openDraft, setOpenDraft] = useState<{ id: string; stamp: number } | null>(null);
+  const autoOpened = useRef(
+    Boolean(initialTicketId ?? initialSettings ?? (start && start.list !== "inbox")),
+  );
+  const [queueError, setQueueError] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
+  const [selectedAttention, setSelectedAttention] = useState<{
+    id: string;
+    value: z.infer<typeof operatorAttention> | null;
+  }>();
   const [conversation, setConversation] = useState<z.infer<typeof conversationSchema> | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // How long the provider asked to wait, for the message of the key that came with it.
   const [errorWait, setErrorWait] = useState<{ key: string; seconds: number } | null>(null);
-  const composer = useTicketDraft(operator.id, selected);
+  const drafts = useCompositionDrafts(operator.id, workspaceEnabled);
+  const composer = useWorkspaceTicketDraft(
+    operator.id,
+    selected,
+    conversation?.ticket ?? null,
+    drafts,
+  );
   const [ticketRetry, retryTicket] = useState(0);
   const [theme, setTheme] = useState<Theme>("system");
   const [now, setNow] = useState(serverTime);
@@ -394,6 +424,22 @@ export function Desk({
       controller.abort();
     };
   }, [selected, ticketRetry]);
+  useEffect(() => {
+    if (!workspaceEnabled || !selected) return;
+    const controller = new AbortController();
+    void fetch(`/api/desk/attention?ticket=${encodeURIComponent(selected)}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const value = operatorAttention.nullable().parse(await response.json());
+        if (!controller.signal.aborted) setSelectedAttention({ id: selected, value });
+      })
+      .catch(() => undefined);
+    return () => {
+      controller.abort();
+    };
+  }, [workspaceEnabled, selected, now, serverTime]);
   const messageCount = conversation?.messages.length ?? 0;
   useEffect(() => {
     const list = messageList.current;
@@ -471,7 +517,72 @@ export function Desk({
     search,
     serverTime,
   );
-  const visible = inbox.page?.rows ?? [];
+  const plainQueue =
+    workspaceEnabled &&
+    view === "inbox" &&
+    !search.trim() &&
+    !tagFilter &&
+    !priorityFilter &&
+    !categoryFilter;
+  const draftStamp = Object.values(drafts.cache.remote)
+    .map((draft) => (draft ? `${draft.id}:${String(draft.version)}` : ""))
+    .join(",");
+  const queue = useDeskQueue(
+    workspaceEnabled && listView,
+    filters,
+    `${String(serverTime)}:${String(now)}:${draftStamp}`,
+  );
+  const attention = new Map(
+    (queue.page?.items ?? []).flatMap((item) =>
+      item.ticketId ? [[item.ticketId, item] as const] : [],
+    ),
+  );
+  const queueItems = queue.page?.items ?? [];
+  const inboxRows = inbox.page?.rows ?? [];
+  const inQueue = new Set(queueItems.map((item) => item.ticketId));
+  const otherTickets =
+    plainQueue && queue.page?.next === null
+      ? inboxRows.filter(
+          (ticket) =>
+            !inQueue.has(ticket.id) && (!ticket.remindAt || Date.parse(ticket.remindAt) <= now),
+        )
+      : [];
+  const displayed = plainQueue
+    ? [...queueItems, ...otherTickets.map((ticket) => ({ ticket, draftId: null }))]
+    : inboxRows.map((ticket) => ({ ticket, draftId: null }));
+  const visible = displayed.flatMap((item) => (item.ticket ? [item.ticket] : []));
+  const visibleDrafts = plainQueue ? queueItems.filter((item) => !item.ticketId) : [];
+  const localFirstEmails = plainQueue
+    ? Object.entries(drafts.cache.pending).flatMap(([id, pending]) => {
+        if (
+          pending?.write.kind !== "firstEmail" ||
+          pending.discarded ||
+          visibleDrafts.some((entry) => entry.draftId === id)
+        )
+          return [];
+        const { projectId, subject, recipientName, recipientEmail } = pending.write;
+        const project = draftProjects.find((entry) => entry.id === projectId);
+        if (!project || (filters.length > 0 && !filters.includes(projectId))) return [];
+        return [
+          { id, project: projectById.get(projectId), subject, recipientName, recipientEmail },
+        ];
+      })
+    : [];
+  const list = plainQueue ? queue : inbox;
+  const queueHasMore = plainQueue && Boolean(queue.page?.next);
+  const pager = queueHasMore ? queue : inbox;
+  const hasMore = queueHasMore || Boolean(inbox.page?.cursor);
+
+  useEffect(() => {
+    if (!plainQueue || !queue.page || autoOpened.current || selected) return;
+    autoOpened.current = true;
+    const first = queue.page.items[0];
+    if (first?.ticketId) {
+      setSelected(first.ticketId);
+    } else if (first?.draftId) {
+      setOpenDraft({ id: first.draftId, stamp: Date.now() });
+    }
+  }, [plainQueue, queue.page, selected]);
   const overdue = (ticket: Ticket) =>
     ticket.pendingSince !== null &&
     responseState(
@@ -542,9 +653,37 @@ export function Desk({
     setView(next);
   }
   function select(ticketId: string) {
+    autoOpened.current = true;
     setSelected(ticketId);
     if (!listView) setView("inbox");
     window.history.replaceState(null, "", `/?ticket=${ticketId}`);
+  }
+  function selectWork(item: DeskQueueItem) {
+    if (item.ticketId) select(item.ticketId);
+    else if (item.draftId) setOpenDraft({ id: item.draftId, stamp: Date.now() });
+  }
+  async function nextWork(excluding: string | null) {
+    if (advancing) return;
+    setAdvancing(true);
+    setQueueError(false);
+    try {
+      let cursor: string | undefined;
+      do {
+        const page = await readDeskQueue(queue.query, cursor);
+        const item = page.items.find((candidate) => !excluding || candidate.ticketId !== excluding);
+        if (item) {
+          selectWork(item);
+          return;
+        }
+        cursor = page.next ?? undefined;
+      } while (cursor);
+      setSelected(null);
+      window.history.replaceState(null, "", "/");
+    } catch {
+      setQueueError(true);
+    } finally {
+      setAdvancing(false);
+    }
   }
   async function moveToJunk(): Promise<void> {
     if (!selected) return;
@@ -759,6 +898,39 @@ export function Desk({
               <h1>{t(view)}</h1>
             </div>
             <div className="topbar-actions">
+              {workspaceEnabled && listView && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={advancing}
+                  onClick={() => {
+                    void nextWork(currentTicket.current);
+                  }}
+                >
+                  {t("operatorNextTicket")}
+                </button>
+              )}
+              {queueError && (
+                <p role="alert" className="error">
+                  {t("inboxLoadFailed")}
+                </p>
+              )}
+              {(listView || view === "overview") && (
+                <NewOutboundMail
+                  projects={outboundProjects}
+                  draftProjects={draftProjects}
+                  resume={openDraft}
+                  drafts={drafts}
+                  operatorId={operator.id}
+                  onQueued={(ticketId) => {
+                    setView("inbox");
+                    select(ticketId);
+                    transition(() => {
+                      router.refresh();
+                    });
+                  }}
+                />
+              )}
               {view !== "settings" && view !== "account" && view !== "notifications" && (
                 <>
                   <div className="project-filter">
@@ -856,6 +1028,7 @@ export function Desk({
               locale={initialLocale}
               initialTopic={entry?.topic ?? null}
               initialProject={entry?.project ?? null}
+              workspaceEnabled={workspaceEnabled}
             />
           ) : view === "overview" ? (
             <section className="overview">
@@ -939,9 +1112,12 @@ export function Desk({
                     <span className="avatar">{ticket.requesterName.slice(0, 1)}</span>
                     <span className="row-subject">
                       <strong>{ticket.subject}</strong>
-                      <small>
-                        {ticket.requesterName} · {projectById.get(ticket.projectId)?.name}
-                      </small>
+                      <small>{ticket.requesterName}</small>
+                      <TicketBadge
+                        project={projectById.get(ticket.projectId)}
+                        number={ticket.number}
+                      />
+                      <OperatorAttention item={ticket.attention ?? undefined} />
                     </span>
                     <span className={`age-badge ${overdue(ticket) ? "urgent" : ""}`}>
                       <Clock3 size={13} />
@@ -1043,14 +1219,37 @@ export function Desk({
                     </label>
                   )}
                 </div>
-                {inbox.state === "loading" ? (
+                {localFirstEmails.map((draft) => (
+                  <button
+                    key={draft.id}
+                    className="ticket-row"
+                    type="button"
+                    onClick={() => {
+                      setOpenDraft({ id: draft.id, stamp: Date.now() });
+                    }}
+                  >
+                    <span className="ticket-row-top">
+                      <strong>
+                        {draft.recipientName || draft.recipientEmail || t("newOutboundMail")}
+                      </strong>
+                    </span>
+                    <span className="ticket-row-subject">
+                      {draft.subject || t("outboundMailTitle")}
+                    </span>
+                    <span className="ticket-row-meta">
+                      <TicketBadge project={draft.project} />
+                      {t("operatorDraftWaitingForSync")}
+                    </span>
+                  </button>
+                ))}
+                {list.state === "loading" ? (
                   <p className="muted" role="status">
                     {t("inboxLoading")}
                   </p>
-                ) : inbox.state === "error" ? (
+                ) : list.state === "error" ? (
                   <div className="empty">
                     <p role="alert">{t("inboxLoadFailed")}</p>
-                    <button type="button" className="secondary" onClick={inbox.retry}>
+                    <button type="button" className="secondary" onClick={list.retry}>
                       {t("retryLoad")}
                     </button>
                   </div>
@@ -1059,89 +1258,122 @@ export function Desk({
                     <div className="list-heading" role={searching ? "status" : undefined}>
                       {searching && !inbox.page?.cursor
                         ? t("filteredSearchResults", { count: visible.length })
-                        : t("ticketCount", { count: visible.length })}
+                        : t("ticketCount", { count: visible.length + visibleDrafts.length })}
                     </div>
-                    {visible.map((ticket) => (
-                      <button
-                        key={ticket.id}
-                        className={`ticket-row ${selected === ticket.id ? "selected" : ""}`}
-                        aria-current={selected === ticket.id ? "true" : undefined}
-                        onClick={() => {
-                          select(ticket.id);
-                        }}
-                      >
-                        <span className="ticket-row-top">
-                          <strong>{ticket.requesterName}</strong>
-                          <span className={overdue(ticket) ? "urgent-text" : "muted"}>
-                            {age(ticket)}
+                    {displayed.map((entry) => {
+                      if (!entry.ticket) {
+                        if (!("draftSubject" in entry) || !entry.draftId) return null;
+                        const project = projectById.get(entry.projectId);
+                        return (
+                          <button
+                            key={entry.draftId}
+                            className="ticket-row"
+                            type="button"
+                            onClick={() => {
+                              selectWork(entry);
+                            }}
+                          >
+                            <span className="ticket-row-top">
+                              <strong>{entry.draftRecipient ?? t("newOutboundMail")}</strong>
+                            </span>
+                            <span className="ticket-row-subject">
+                              {entry.draftSubject ?? t("outboundMailTitle")}
+                            </span>
+                            <OperatorAttention item={entry} />
+                            <span className="ticket-row-meta">
+                              <TicketBadge project={project} />
+                            </span>
+                          </button>
+                        );
+                      }
+                      const ticket = entry.ticket;
+                      return (
+                        <button
+                          key={ticket.id}
+                          className={`ticket-row ${selected === ticket.id ? "selected" : ""}`}
+                          aria-current={selected === ticket.id ? "true" : undefined}
+                          onClick={() => {
+                            select(ticket.id);
+                          }}
+                        >
+                          <span className="ticket-row-top">
+                            <strong>{ticket.requesterName}</strong>
+                            <span className={overdue(ticket) ? "urgent-text" : "muted"}>
+                              {age(ticket)}
+                            </span>
                           </span>
-                        </span>
-                        <span className="ticket-row-subject">{ticket.subject}</span>
-                        {ticket.snippet && (
-                          <span className="ticket-row-snippet">{ticket.snippet}</span>
-                        )}
-                        {ticket.remindAt && (
-                          <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
-                            {t(reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort", {
-                              date: new Intl.DateTimeFormat(initialLocale, {
-                                ...zone,
-                                dateStyle: "medium",
-                                timeStyle: "short",
-                              }).format(new Date(ticket.remindAt)),
-                            })}
+                          <span className="ticket-row-subject">{ticket.subject}</span>
+                          {ticket.snippet && (
+                            <span className="ticket-row-snippet">{ticket.snippet}</span>
+                          )}
+                          {ticket.remindAt && (
+                            <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
+                              {t(reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort", {
+                                date: new Intl.DateTimeFormat(initialLocale, {
+                                  ...zone,
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                }).format(new Date(ticket.remindAt)),
+                              })}
+                            </span>
+                          )}
+                          {(priorityOf(ticket.priority) !== "normal" ||
+                            ticket.category !== null) && (
+                            <span className="ticket-row-triage">
+                              {priorityOf(ticket.priority) !== "normal" && (
+                                <span className={`priority-badge ${priorityOf(ticket.priority)}`}>
+                                  {t(priorityKey(priorityOf(ticket.priority)))}
+                                </span>
+                              )}
+                              {ticket.category !== null && (
+                                <span className="tag-chip">{ticket.category}</span>
+                              )}
+                            </span>
+                          )}
+                          {ticket.tags.length > 0 && (
+                            <span className="ticket-row-tags">
+                              {ticket.tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="tag-chip"
+                                  style={tagStyle(
+                                    projectById.get(ticket.projectId)?.tagColors[tag],
+                                    textOn,
+                                  )}
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </span>
+                          )}
+                          <OperatorAttention item={ticket.attention ?? attention.get(ticket.id)} />
+                          <span className="ticket-row-meta">
+                            <TicketBadge
+                              project={projectById.get(ticket.projectId)}
+                              number={ticket.number}
+                            />
                           </span>
-                        )}
-                        {(priorityOf(ticket.priority) !== "normal" || ticket.category !== null) && (
-                          <span className="ticket-row-triage">
-                            {priorityOf(ticket.priority) !== "normal" && (
-                              <span className={`priority-badge ${priorityOf(ticket.priority)}`}>
-                                {t(priorityKey(priorityOf(ticket.priority)))}
-                              </span>
-                            )}
-                            {ticket.category !== null && (
-                              <span className="tag-chip">{ticket.category}</span>
-                            )}
-                          </span>
-                        )}
-                        {ticket.tags.length > 0 && (
-                          <span className="ticket-row-tags">
-                            {ticket.tags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="tag-chip"
-                                style={tagStyle(
-                                  projectById.get(ticket.projectId)?.tagColors[tag],
-                                  textOn,
-                                )}
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                        <span className="ticket-row-meta">
-                          <i style={{ background: projectById.get(ticket.projectId)?.color }} />
-                          {projectById.get(ticket.projectId)?.name}
-                          <span>#{ticket.number}</span>
-                        </span>
-                      </button>
-                    ))}
-                    {visible.length === 0 && (
-                      <div className="empty">
-                        <Inbox size={24} />
-                        <h3>{t(searching ? "noSearchResults" : "noTickets")}</h3>
-                      </div>
-                    )}
-                    {inbox.page?.cursor && (
+                        </button>
+                      );
+                    })}
+                    {visible.length === 0 &&
+                      visibleDrafts.length === 0 &&
+                      localFirstEmails.length === 0 && (
+                        <div className="empty">
+                          <Inbox size={24} />
+                          <h3>{t(searching ? "noSearchResults" : "noTickets")}</h3>
+                        </div>
+                      )}
+                    {hasMore && (
                       <div className="list-more">
-                        {inbox.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
+                        {pager.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
                         <button
                           type="button"
                           className="secondary"
-                          disabled={inbox.loadingMore}
-                          onClick={inbox.loadMore}
+                          disabled={pager.loadingMore}
+                          onClick={pager.loadMore}
                         >
-                          {t(inbox.loadingMore ? "inboxLoading" : "showMore")}
+                          {t(pager.loadingMore ? "inboxLoading" : "showMore")}
                         </button>
                       </div>
                     )}
@@ -1175,13 +1407,24 @@ export function Desk({
                       </button>
                       <div>
                         <div className="eyebrow">
-                          {projectById.get(conversation.ticket.projectId)?.name} · #
-                          {conversation.ticket.number}
+                          <TicketBadge
+                            project={projectById.get(conversation.ticket.projectId)}
+                            number={conversation.ticket.number}
+                          />
+                          <OperatorAttention
+                            item={
+                              selectedAttention?.id === conversation.ticket.id
+                                ? (selectedAttention.value ?? undefined)
+                                : attention.get(conversation.ticket.id)
+                            }
+                          />
                         </div>
                         <h2>{conversation.ticket.subject}</h2>
                         <p>
-                          {conversation.ticket.requesterName} &lt;
-                          {conversation.ticket.requesterEmail}&gt;
+                          {formatMailbox({
+                            name: conversation.ticket.requesterName,
+                            address: conversation.ticket.requesterEmail,
+                          })}
                         </p>
                       </div>
                       <span className="status-badge">
@@ -1506,6 +1749,7 @@ export function Desk({
                         key={conversation.ticket.id}
                         conversation={conversation}
                         composer={composer}
+                        workspaceEnabled={workspaceEnabled}
                         operatorId={operator.id}
                         initialLocale={initialLocale}
                         onError={(key, seconds) => {
@@ -1513,6 +1757,13 @@ export function Desk({
                           setErrorWait(key && seconds ? { key, seconds } : null);
                         }}
                         onAccepted={refreshTicket}
+                        onSendNext={
+                          workspaceEnabled
+                            ? () => {
+                                void nextWork(conversation.ticket.id);
+                              }
+                            : undefined
+                        }
                       />
                     )}
                   </>

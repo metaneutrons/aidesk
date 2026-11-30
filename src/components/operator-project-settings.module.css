@@ -1,0 +1,22 @@
+.operatorSettings {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+}
+
+.form {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+}
+
+.prompt {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 8rem;
+    resize: vertical;
+}
+
+.loadState {
+    margin: 0;
+}

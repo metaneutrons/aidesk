@@ -4,7 +4,15 @@ import { useTranslations } from "next-intl";
 import { Languages, Send, Sparkles, Undo2 } from "lucide-react";
 import { z } from "zod";
 import type { Action } from "../domain/permissions";
-import type { useTicketDraft } from "./ticket-draft";
+import type { useWorkspaceTicketDraft } from "./use-workspace-ticket-draft";
+import {
+  CompositionTools,
+  DraftSuggestion,
+  readDraftSelection,
+  type CompositionSuggestion,
+} from "./compose-editing";
+import { beginDelivery, forgetDelivery } from "./delivery-attempt";
+import { OperatorDraftConflict } from "./operator-draft-conflict";
 import { MentionPicker } from "./mention-picker";
 import { CannedPicker } from "./canned-picker";
 
@@ -12,7 +20,9 @@ interface Address {
   name: string;
   address: string;
 }
-const mailbox = (entry: Address) => `${entry.name} <${entry.address}>`;
+export function formatMailbox({ name, address }: Address): string {
+  return name && name.toLowerCase() !== address.toLowerCase() ? `${name} <${address}>` : address;
+}
 
 // What a failed draft says, by the code of the answer.
 const assistErrors: Record<
@@ -45,11 +55,13 @@ interface Props {
     sender: Address | null;
     recipients: Address[];
   };
-  composer: ReturnType<typeof useTicketDraft>;
+  composer: ReturnType<typeof useWorkspaceTicketDraft>;
   operatorId: string;
   initialLocale: string;
   onError: (key: string | null, seconds?: number) => void;
   onAccepted: () => void;
+  onSendNext?: (() => void) | undefined;
+  workspaceEnabled: boolean;
 }
 
 export function TicketComposer({
@@ -59,11 +71,38 @@ export function TicketComposer({
   initialLocale,
   onError,
   onAccepted,
+  onSendNext,
+  workspaceEnabled,
 }: Props) {
   const t = useTranslations();
   const selected = conversation.ticket.id;
   const { internal, text: draft, mentions, edit: editDraft } = composer;
-  const place = useRef({ active: false, internal });
+  const place = useRef({ active: false, internal, revision: conversation.ticket.revision, draft });
+  place.current.revision = conversation.ticket.revision;
+  place.current.draft = draft;
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [suggestion, setSuggestion] = useState<
+    (CompositionSuggestion & { revision: number; internal: boolean; truncated?: boolean }) | null
+  >(null);
+  const [prepared, setPrepared] = useState<string | null>(null);
+  useEffect(() => {
+    if (!workspaceEnabled || internal || !conversation.actions.includes("ticket.reply")) return;
+    const controller = new AbortController();
+    void fetch(`/api/v1/tickets/${selected}/operator-suggestion`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = z
+          .object({ markdown: z.string() })
+          .nullable()
+          .parse(await response.json());
+        if (!controller.signal.aborted) setPrepared(result?.markdown ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      controller.abort();
+    };
+  }, [workspaceEnabled, selected, internal, conversation.actions, conversation.ticket.revision]);
   place.current.internal = internal;
   useEffect(() => {
     const state = place.current;
@@ -77,6 +116,8 @@ export function TicketComposer({
     canWrite &&
     composer.ready &&
     !composer.needsAudience &&
+    !composer.conflict &&
+    composer.status !== "offline" &&
     (internal || conversation.sender !== null);
   function showError(key: string | null, seconds?: number) {
     if (place.current.active) onError(key, seconds);
@@ -89,6 +130,7 @@ export function TicketComposer({
     showError(key, Number.isFinite(seconds) && seconds > 0 ? seconds : undefined);
   }
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   // A draft that a model wrote: running, the instruction for the next one, what the
   // field held before (to undo it) and what to tell the person about it.
   const [assisting, setAssisting] = useState(false);
@@ -100,13 +142,17 @@ export function TicketComposer({
   const [translating, setTranslating] = useState(false);
   const [useKnowledge, setUseKnowledge] = useState(false);
   const [assistSources, setAssistSources] = useState(0);
-  // A first version of the reply or the note, from the AI task of the project. It
-  // replaces the field as text to edit, keeps what was there for an undo, and is not
-  // sent.
-  async function assist(): Promise<void> {
+  // Ask the project's AI task to draft a reply, note or selected-text rewrite.
+  async function assist(rewrite = false): Promise<void> {
     if (!canWrite || !composer.ready || composer.needsAudience) return;
     const asked = internal;
     const before = draft;
+    const baseRevision = conversation.ticket.revision;
+    const selection = rewrite ? readDraftSelection(editor.current) : undefined;
+    if (rewrite && before.length > 8000) {
+      showError("operatorAssistTooLong");
+      return;
+    }
     setAssisting(true);
     showError(null);
     setUndo(null);
@@ -120,6 +166,8 @@ export function TicketComposer({
           ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
           ...(draft.trim() ? { current: draft.slice(0, 8000) } : {}),
           ...(useKnowledge ? { knowledge: true } : {}),
+          ...(workspaceEnabled ? { draftVersion: composer.version } : {}),
+          ...(rewrite ? { rewrite: selection ? { selection } : {} } : {}),
         }),
       });
       if (!response.ok) {
@@ -133,11 +181,27 @@ export function TicketComposer({
           knowledgePassages: z.number().default(0),
         })
         .parse(await response.json());
-      if (!place.current.active || place.current.internal !== asked) return;
-      setUndo(before);
-      editDraft(result.text);
+      if (
+        !place.current.active ||
+        place.current.internal !== asked ||
+        place.current.revision !== baseRevision
+      )
+        return;
+      if (workspaceEnabled) {
+        setSuggestion({
+          original: before,
+          replacement: result.text,
+          revision: baseRevision,
+          internal: asked,
+          truncated: result.truncated,
+          ...(selection ? { selection } : {}),
+        });
+      } else {
+        setUndo(before);
+        editDraft(result.text);
+        setAssistNote(result.truncated ? "assistTruncated" : "assistDone");
+      }
       setAssistSources(result.knowledgePassages);
-      setAssistNote(result.truncated ? "assistTruncated" : "assistDone");
     } catch {
       showError("assistFailed");
     } finally {
@@ -149,6 +213,7 @@ export function TicketComposer({
     if (!canWrite || !composer.ready || !draft.trim() || composer.needsAudience) return;
     const asked = internal;
     const before = draft;
+    const baseRevision = conversation.ticket.revision;
     setTranslating(true);
     showError(null);
     setUndo(null);
@@ -167,7 +232,13 @@ export function TicketComposer({
         return;
       }
       const result = z.object({ text: z.string() }).parse(await response.json());
-      if (!place.current.active || place.current.internal !== asked) return;
+      if (
+        !place.current.active ||
+        place.current.internal !== asked ||
+        place.current.revision !== baseRevision ||
+        place.current.draft !== before
+      )
+        return;
       setUndo(before);
       editDraft(result.text);
       setAssistNote("translateDone");
@@ -177,45 +248,53 @@ export function TicketComposer({
       setTranslating(false);
     }
   }
-  async function send(): Promise<void> {
-    if (!canSend || !draft.trim() || sending) return;
+  async function send(advance = false): Promise<void> {
+    if (!canSend || !draft.trim() || sendingRef.current || !navigator.onLine) return;
     const audience = internal ? "note" : "reply";
+    const scope = `${operatorId}:${selected}:${audience}`;
+    const content = {
+      markdown: draft,
+      internal,
+      ...(internal && mentions.length > 0 ? { mentions: mentions.map((entry) => entry.id) } : {}),
+      language: conversation.ticket.language,
+    };
+    sendingRef.current = true;
     setSending(true);
     showError(null);
     try {
+      const attempt = await beginDelivery(scope, content, conversation.ticket.revision);
       const response = await fetch(`/api/v1/tickets/${selected}/reply`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          markdown: draft,
-          internal,
-          ...(internal && mentions.length > 0
-            ? { mentions: mentions.map((entry) => entry.id) }
-            : {}),
-          language: conversation.ticket.language,
-          expectedRevision: conversation.ticket.revision,
-          idempotencyKey: crypto.randomUUID(),
+          ...content,
+          expectedRevision: attempt.expectedRevision ?? conversation.ticket.revision,
+          idempotencyKey: attempt.idempotencyKey,
         }),
       });
       if (!response.ok) {
+        if (response.status < 500) forgetDelivery(scope);
         showError(response.status === 409 ? "conflict" : "error");
         return;
       }
+      forgetDelivery(scope);
       composer.clearSent(audience, draft);
       if (place.current.active) {
         setUndo(null);
         setAssistNote(null);
       }
+      if (advance && place.current.active) onSendNext?.();
       onAccepted();
     } catch {
       showError("error");
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
   return (
     <form
-      className={`composer ${internal ? "private-composer" : ""}`}
+      className={`composer ${internal ? "private-composer" : ""} ${focused ? "operator-compose-focused" : ""}`}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -231,6 +310,7 @@ export function TicketComposer({
               composer.setAudience("reply");
               setUndo(null);
               setAssistNote(null);
+              setSuggestion(null);
             }}
           >
             {t("reply")}
@@ -245,6 +325,7 @@ export function TicketComposer({
               composer.setAudience("note");
               setUndo(null);
               setAssistNote(null);
+              setSuggestion(null);
             }}
           >
             {t("note")}
@@ -252,7 +333,49 @@ export function TicketComposer({
         )}
       </div>
       {composer.needsAudience && <p role="status">{t("draftChooseAudience")}</p>}
+      {composer.status === "offline" && <p role="status">{t("operatorDraftOffline")}</p>}
+      {composer.storageUnavailable && <p role="status">{t("operatorDraftStorageUnavailable")}</p>}
+      {composer.copies.length > 1 && (
+        <label className="operator-draft-picker">
+          {t("operatorDraftCopy")}
+          <select
+            value={composer.activeDraft ?? ""}
+            disabled={sending || assisting || translating}
+            onChange={(event) => {
+              composer.chooseCopy(event.target.value);
+              setUndo(null);
+              setAssistNote(null);
+              setSuggestion(null);
+            }}
+          >
+            {composer.copies.map((copy, index) => (
+              <option key={copy.id} value={copy.id}>
+                {t("operatorDraftCopyOption", {
+                  number: index + 1,
+                  text: copy.text.trim().replace(/\s+/g, " ").slice(0, 60) || "—",
+                })}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {composer.conflict && composer.resolve && (
+        <OperatorDraftConflict remote={composer.conflict} resolve={composer.resolve} />
+      )}
+      {workspaceEnabled && (
+        <CompositionTools
+          input={editor}
+          text={draft}
+          disabled={!canWrite || sending || assisting || !composer.ready || composer.needsAudience}
+          focused={focused}
+          onFocusMode={() => {
+            setFocused(!focused);
+          }}
+          edit={editDraft}
+        />
+      )}
       <textarea
+        ref={editor}
         aria-label={t(internal ? "composeNote" : "compose")}
         placeholder={t(internal ? "composeNote" : "compose")}
         value={draft}
@@ -260,7 +383,7 @@ export function TicketComposer({
           editDraft(event.target.value);
         }}
         rows={4}
-        readOnly={!composer.ready || composer.needsAudience || assisting || translating}
+        readOnly={!composer.ready || composer.needsAudience || assisting || translating || sending}
       />
       {internal && (
         <MentionPicker
@@ -273,6 +396,22 @@ export function TicketComposer({
           onRemove={composer.removeMention}
         />
       )}
+      {suggestion?.revision === conversation.ticket.revision &&
+        suggestion.internal === internal && (
+          <DraftSuggestion
+            suggestion={suggestion}
+            text={draft}
+            onDismiss={() => {
+              setSuggestion(null);
+            }}
+            onApply={(value) => {
+              setUndo(draft);
+              editDraft(value);
+              setAssistNote(suggestion.truncated ? "assistTruncated" : "assistDone");
+              setSuggestion(null);
+            }}
+          />
+        )}
       <div className="assist-row">
         {!internal && conversation.actions.includes("ticket.reply") && (
           <CannedPicker
@@ -306,6 +445,34 @@ export function TicketComposer({
           <Sparkles size={14} />
           {t(assisting ? "assistWorking" : "assistButton")}
         </button>
+        {workspaceEnabled && draft.trim() && (
+          <button
+            type="button"
+            disabled={assisting || translating || sending || !canWrite}
+            onClick={() => {
+              void assist(true);
+            }}
+          >
+            <Sparkles size={14} aria-hidden />
+            {t("operatorRewrite")}
+          </button>
+        )}
+        {!internal && prepared && (
+          <button
+            type="button"
+            disabled={!canWrite || assisting || sending}
+            onClick={() => {
+              setSuggestion({
+                original: draft,
+                replacement: prepared,
+                revision: conversation.ticket.revision,
+                internal,
+              });
+            }}
+          >
+            {t("operatorPreparedSuggestion")}
+          </button>
+        )}
         <button
           type="button"
           disabled={
@@ -369,10 +536,10 @@ export function TicketComposer({
             t("privateNote")
           ) : conversation.sender ? (
             <>
-              <span>{t("fromSender", { sender: mailbox(conversation.sender) })}</span>
+              <span>{t("fromSender", { sender: formatMailbox(conversation.sender) })}</span>
               <span>
                 {t("toRecipients", {
-                  recipients: conversation.recipients.map(mailbox).join(", "),
+                  recipients: conversation.recipients.map(formatMailbox).join(", "),
                 })}
               </span>
             </>
@@ -381,6 +548,18 @@ export function TicketComposer({
           )}
           <span>{conversation.ticket.language.toUpperCase()}</span>
         </small>
+        {onSendNext && !internal && (
+          <button
+            className="secondary"
+            type="button"
+            disabled={sending || !canSend || !draft.trim()}
+            onClick={() => {
+              void send(true);
+            }}
+          >
+            {t("operatorSendNext")}
+          </button>
+        )}
         <button className="primary" disabled={sending || !canSend || !draft.trim()}>
           <Send size={15} />
           {t(sending ? "sending" : internal ? "saveNote" : "send")}

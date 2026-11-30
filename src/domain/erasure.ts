@@ -20,6 +20,7 @@ export const erasureCounts = z.object({
   jobs: z.number().int().min(0),
   // Mails of the requester that no ticket holds (junk, delivery reports) and mail that was read for the tickets.
   ingress: z.number().int().min(0),
+  compositionDrafts: z.number().int().min(1).optional(),
 });
 export type ErasureCounts = z.infer<typeof erasureCounts>;
 // What the system cannot reach: copies that were handed on before.

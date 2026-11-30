@@ -96,9 +96,12 @@ export function useTicketDraft(operator: string, ticket: string | null) {
         mentions: before.mentions.filter((person) => person.id !== id),
       }));
     },
-    clearSent: (audience: Draft["audience"], text: string) => {
+    clearSyncedText: (audience: Draft["audience"]) => {
+      update((before) => ({ ...before, [audience]: "" }));
+    },
+    clearSent: (audience: Draft["audience"], text: string, synced = false) => {
       update((before) =>
-        before[audience] === text
+        before[audience] === text || (synced && before[audience] === "")
           ? { ...before, [audience]: "", ...(audience === "note" ? { mentions: [] } : {}) }
           : before,
       );

@@ -9,19 +9,22 @@ import {
   assistTask,
   type AssistMessage,
 } from "../domain/assist";
+import { rewriteSource } from "../domain/operator-assist";
+import { operatorWorkspaceEnabled } from "./env";
+import { operatorProjectSettings } from "./operator-project-settings";
 import type { AiFailure } from "../domain/ai";
 import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { effectiveText } from "../domain/texts";
 import { cleanText } from "../domain/untrusted";
 import { runAiTask, type AiDeps } from "./ai-run";
 import { db } from "./db";
-import { audit, messages, tickets } from "./db/schema";
+import { audit, messages, projects, tickets } from "./db/schema";
 import { DomainError } from "./errors";
 import { searchKnowledge, type KnowledgeDeps } from "./knowledge";
 import { cannedForTicket } from "./canned";
 import { activeTexts } from "./texts";
 // How a run that ended without an answer is shown to the caller.
-const statusOf: Record<AiFailure, number> = {
+export const assistFailureStatus: Record<AiFailure, number> = {
   ai_not_configured: 409,
   ai_disabled: 409,
   ai_budget_exceeded: 429,
@@ -46,8 +49,12 @@ export async function assistDraft(
   input: unknown,
   deps: AiDeps = {},
   knowledgeDeps: KnowledgeDeps = {},
+  actorKind: Principal["kind"] | "system" = principal.kind,
 ) {
   const request = assistInput.parse(input);
+  const workspace = operatorWorkspaceEnabled();
+  if (!workspace && (request.rewrite || request.draftVersion !== undefined))
+    throw new DomainError("not_found", 404);
   const readable = allowedProjectIds(principal, "ticket.read");
   if (!readable.length) throw new DomainError("not_found", 404);
   const id = z.uuid().parse(ticketId);
@@ -59,6 +66,12 @@ export async function assistDraft(
     throw new DomainError("forbidden", 403);
   // A ticket in junk gets no public reply, so no draft of one.
   if (request.mode === "reply" && ticket.junkAt) throw new DomainError("conflict", 409);
+  const current = rewriteSource(request.current, request.rewrite, 8000);
+  if (request.rewrite && current === undefined) throw new DomainError("invalid_input", 400);
+  const [project] = await db().select().from(projects).where(eq(projects.id, ticket.projectId));
+  if (!project) throw new DomainError("not_found", 404);
+  if (project.archivedAt) throw new DomainError("project_archived", 409);
+  const settings = operatorProjectSettings(project);
   const rows = await db()
     .select()
     .from(messages)
@@ -89,16 +102,33 @@ export async function assistDraft(
       ? (await cannedForTicket(principal, ticket.id).catch(() => [])).slice(0, 20)
       : [];
   const boundary = `ticket-data-${randomUUID()}`;
-  const standard = effectiveText(
-    assistKey[request.mode],
-    ticket.language,
-    await activeTexts(ticket.projectId, ticket.language),
-  );
+  const override = !workspace
+    ? null
+    : request.rewrite
+      ? settings.prompts.rewrite
+      : request.mode === "reply"
+        ? settings.prompts.reply
+        : null;
+  const standard =
+    override ??
+    (request.rewrite
+      ? "Revise the text supplied by the operator. Preserve its meaning and tone unless the operator asks for a change."
+      : effectiveText(
+          assistKey[request.mode],
+          ticket.language,
+          await activeTexts(ticket.projectId, ticket.language),
+        ));
   const outcome = await runAiTask(
     {
       projectId: ticket.projectId,
       task: assistTask[request.mode],
-      system: assistSystem({ standard, instruction: request.instruction, boundary }),
+      system: assistSystem({
+        standard: request.rewrite?.selection
+          ? standard + " Return only the replacement for the selected text."
+          : standard,
+        instruction: request.instruction,
+        boundary,
+      }),
       prompt: assistPrompt({
         boundary,
         number: ticket.number,
@@ -106,19 +136,23 @@ export async function assistDraft(
         customer: ticket.requesterName,
         language: ticket.language,
         messages: conversation,
-        current: request.current,
+        current,
         ...(canned.length ? { canned: canned.map(({ name, text }) => ({ name, text })) } : {}),
         ...(found ? { knowledge: found.passages } : {}),
       }),
-      actor: { id: principal.id, kind: principal.kind },
+      actor: { id: principal.id, kind: actorKind },
     },
     deps,
   );
   if (!outcome.ok)
-    throw new DomainError(outcome.code, statusOf[outcome.code], outcome.retryAfterSeconds);
+    throw new DomainError(
+      outcome.code,
+      assistFailureStatus[outcome.code],
+      outcome.retryAfterSeconds,
+    );
   // What a model returns is cleaned of invisible characters like any text from outside.
   const text = cleanText(outcome.text).text.trim();
-  if (!text) throw new DomainError("ai_provider_error", statusOf.ai_provider_error);
+  if (!text) throw new DomainError("ai_provider_error", assistFailureStatus.ai_provider_error);
   await db()
     .insert(audit)
     .values({
@@ -129,7 +163,7 @@ export async function assistDraft(
       detail: {
         mode: request.mode,
         runId: outcome.runId,
-        actorKind: principal.kind,
+        actorKind,
         withInstruction: Boolean(request.instruction),
         withText: Boolean(request.current),
         knowledgePassages: found?.passages.length ?? 0,
@@ -137,5 +171,17 @@ export async function assistDraft(
         truncated: outcome.truncated,
       },
     });
-  return { text, truncated: outcome.truncated, knowledgePassages: found?.passages.length ?? 0 };
+  return {
+    text,
+    truncated: outcome.truncated,
+    knowledgePassages: found?.passages.length ?? 0,
+    ...(request.rewrite || request.draftVersion !== undefined
+      ? {
+          ticketRevision: ticket.revision,
+          promptVersion: project.configVersion,
+          draftVersion: request.draftVersion,
+          selection: request.rewrite?.selection,
+        }
+      : {}),
+  };
 }

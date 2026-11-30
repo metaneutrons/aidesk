@@ -1,3 +1,4 @@
+import { operatorAttention } from "./operator-attention";
 import { z } from "zod";
 import { priorities } from "./triage";
 import { viewLists } from "./views";
@@ -41,7 +42,12 @@ export const ticketSchema = z.object({
 });
 
 export const inboxPage = z.object({
-  rows: z.array(ticketSchema.extend({ snippet: z.string().nullable() })),
+  rows: z.array(
+    ticketSchema.extend({
+      snippet: z.string().nullable(),
+      attention: operatorAttention.nullable().optional(),
+    }),
+  ),
   cursor: inboxQuery.shape.cursor.unwrap().nullable(),
   tags: z.array(z.object({ tag: z.string(), count: z.number() })),
   categories: z.array(z.string()),

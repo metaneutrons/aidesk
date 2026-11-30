@@ -1,3 +1,5 @@
+import { queueOperatorPushWakeups } from "./operator-push";
+import { operatorPushConfig } from "./operator-push-config";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
@@ -131,10 +133,18 @@ export async function notifyKind(
   const prefer = new Map(chosen.map((entry) => [entry.userId, entry]));
   const ticketId = text(data.ticketId);
   const wanted = people.filter((userId) => prefer.get(userId)?.desk ?? preferenceDefaults.desk);
-  if (wanted.length > 0)
-    await tx
+  if (wanted.length > 0) {
+    const written = await tx
       .insert(notifications)
-      .values(wanted.map((userId) => ({ userId, projectId: project, kind, ticketId })));
+      .values(wanted.map((userId) => ({ userId, projectId: project, kind, ticketId })))
+      .returning({ id: notifications.id });
+    const push = operatorPushConfig();
+    if (push.apns || push.webPush)
+      await queueOperatorPushWakeups(
+        tx,
+        written.map(({ id }) => id),
+      );
+  }
   // Mail goes to those who want it, when the project has an outgoing connection that is ready and does not pause it.
   const byMail =
     ticketId && (await canMail(tx, row.settings))

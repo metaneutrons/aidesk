@@ -5,12 +5,21 @@ import { eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { z } from "zod";
 import { db, sqlClient } from "../src/server/db";
-import { agents, audit, configChanges, projects, tickets } from "../src/server/db/schema";
+import {
+  agents,
+  audit,
+  configChanges,
+  connections,
+  jobs,
+  projects,
+  tickets,
+} from "../src/server/db/schema";
 import { mcpRequest } from "../src/server/mcp";
 import { dispatch } from "../src/server/api/router";
 import { tokenHash } from "../src/server/principal";
 import { routes } from "../src/server/api/routes";
 import { agentGuide } from "../src/server/api/guide";
+import { agentOutboundMailActions, outboundMailActions } from "../src/domain/outbound-mail";
 import type { Action } from "../src/domain/permissions";
 const projectId = randomUUID();
 const ticketId = randomUUID();
@@ -98,6 +107,7 @@ afterAll(async () => {
   await db()
     .delete(audit)
     .where(inArray(audit.projectId, [projectId]));
+  await db().delete(jobs).where(eq(jobs.projectId, projectId));
   await db().delete(agents).where(eq(agents.projectId, projectId));
   await db().delete(tickets).where(eq(tickets.projectId, projectId));
   await db().delete(projects).where(eq(projects.id, projectId));
@@ -403,4 +413,66 @@ describe("the tools of an agent", () => {
     expect(legacyDefault.body).toHaveLength(250);
     expect(legacyDefault.body).toEqual(await restDefault.json());
   });
+});
+
+it("shares first-email and recipient operations between MCP and bearer REST", async () => {
+  const replying = await token("reply only", [...outboundMailActions]);
+  const outbound = await token("first emails", [...agentOutboundMailActions]);
+  expect(await names(replying.value)).not.toContain("tickets_send_outbound");
+  expect(await names(replying.value)).not.toContain("tickets_find_recipients");
+  expect(await names(outbound.value)).toEqual(
+    expect.arrayContaining(["tickets_send_outbound", "tickets_find_recipients"]),
+  );
+  expect(
+    await call(outbound.value, "tickets_find_recipients", { projectId, query: "Kim" }),
+  ).toEqual({
+    isError: false,
+    body: { recipients: [{ email: "kim@example.test", name: "Kim" }] },
+  });
+  expect(
+    await call(outbound.value, "tickets_find_recipients", {
+      projectId: randomUUID(),
+      query: "Kim",
+    }),
+  ).toMatchObject({
+    isError: true,
+    body: { error: "forbidden" },
+  });
+
+  const connectionId = randomUUID();
+  await db()
+    .insert(connections)
+    .values({
+      id: connectionId,
+      projectId,
+      kind: "smtp",
+      direction: "outbound",
+      name: "MCP test",
+      status: "ready",
+      config: { from: "desk@example.test" },
+    });
+  await db()
+    .update(projects)
+    .set({ settings: { outboundConnectionId: connectionId } })
+    .where(eq(projects.id, projectId));
+  const input = {
+    email: "new@example.test",
+    subject: "First email via MCP",
+    markdown: "Hello",
+    idempotencyKey: randomUUID(),
+  };
+  const send = (bearer: string) =>
+    dispatch(
+      new Request(`http://localhost:3000/api/v1/projects/${projectId}/outbound`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+    );
+  expect((await send(replying.value)).status).toBe(403);
+  const opened = await call(outbound.value, "tickets_send_outbound", { projectId, ...input });
+  expect(opened).toMatchObject({ isError: false, body: { draft: true, duplicate: false } });
+  const retried = await send(outbound.value);
+  expect(retried.status).toBe(202);
+  expect(await retried.json()).toEqual({ ...opened.body, duplicate: true });
 });

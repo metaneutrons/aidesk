@@ -32,6 +32,7 @@ export const projectSummary = z
   .object({
     id: z.uuid(),
     slug: z.string(),
+    shortLabel: z.string().optional(),
     name: z.string(),
     color: z.string(),
     defaultLanguage: z.string(),

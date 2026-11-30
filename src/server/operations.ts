@@ -1,3 +1,9 @@
+import { operatorProjectSettings } from "./operator-project-settings";
+import {
+  mayGrantOutboundMail,
+  outboundMailActions,
+  outboundStartKind,
+} from "../domain/outbound-mail";
 import { cancelAgentRuns, cancelRunsOfAgent, queueAgentRun, takeOver } from "./agent-runs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { signed } from "../domain/profile";
@@ -26,6 +32,8 @@ import {
   operatorGroupMembers,
   operatorGroups,
   messages,
+  pairedDevices,
+  operatorPushDevices,
   projects,
   projectTags,
   session,
@@ -101,6 +109,7 @@ export async function listProjects(principal: Principal, archived: ArchivedFilte
   return Promise.all(
     rows.map(async ({ settings, ...row }) => ({
       ...row,
+      shortLabel: operatorProjectSettings({ ...row, settings }).shortLabel,
       tagColors: colours.get(row.id) ?? {},
       clock: businessSettingsOf(settings),
       limits: priorityLimitsOf(settings),
@@ -1061,49 +1070,12 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
   if (values.resolve && values.internal) throw new DomainError("invalid_input", 400);
   // Only a note can name somebody; a reply goes to the customer.
   if (values.mentions.length > 0 && !values.internal) throw new DomainError("invalid_input", 400);
-  // A ticket in junk gets no public reply until a person restores it.
-  if (!values.internal && ticket.junkAt) throw new DomainError("conflict", 409);
-  const project = await db()
-    .select()
-    .from(projects)
-    .where(eq(projects.id, ticket.projectId))
-    .then((rows) => rows[0]);
-  const outgoingId = project?.settings.outboundConnectionId;
-  if (!values.internal && typeof outgoingId !== "string")
-    throw new DomainError("invalid_input", 400);
-  if (!values.internal && values.language !== ticket.language)
-    throw new DomainError("invalid_input", 400);
-  const [operator] =
-    principal.kind === "human"
-      ? await db()
-          .select({ name: user.name, displayName: user.displayName, signature: user.signature })
-          .from(user)
-          .where(eq(user.id, principal.id))
-      : [];
-  // A person's reply carries the name and the signature that they set; a note and the draft of an agent do not.
-  const writtenAs = operator?.displayName ?? operator?.name ?? "Agent";
-  const body =
-    principal.kind === "human" && !values.internal
-      ? signed(values.markdown, operator?.signature)
-      : values.markdown;
-  // Under the review policy an agent's reply to a customer is a draft: it is
-  // stored, not queued, and a person with ticket.reply sends or discards it.
-  const draft =
-    !values.internal && principal.kind === "agent" && project?.settings.approvalPolicy !== "direct";
-  // Under direct an agent answers only the tickets assigned to it, and says so when it
-  // tries, not only when the worker would refuse to send.
-  if (
-    !values.internal &&
-    principal.kind === "agent" &&
-    !draft &&
-    ticket.assigneeAgentId !== principal.id
-  )
-    throw new DomainError("forbidden", 403);
   return db().transaction(async (tx) => {
     const dedupKey = `reply:${principal.id}:${values.idempotencyKey}`;
     const fingerprint = createHash("sha256")
       .update(JSON.stringify({ ticketId: ticket.id, ...values }))
       .digest("hex");
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${dedupKey}, 0))`);
     const [existing] = await tx.select().from(jobs).where(eq(jobs.dedupKey, dedupKey)).limit(1);
     if (existing) {
       if (existing.payload.fingerprint !== fingerprint) throw new DomainError("conflict", 409);
@@ -1113,6 +1085,46 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
         draft: existing.type === "draft.recorded",
       };
     }
+    // A ticket in junk gets no public reply until a person restores it.
+    if (!values.internal && ticket.junkAt) throw new DomainError("conflict", 409);
+    const project = await tx
+      .select()
+      .from(projects)
+      .where(eq(projects.id, ticket.projectId))
+      .then((rows) => rows[0]);
+    const outgoingId = project?.settings.outboundConnectionId;
+    if (!values.internal && typeof outgoingId !== "string")
+      throw new DomainError("invalid_input", 400);
+    if (!values.internal && values.language !== ticket.language)
+      throw new DomainError("invalid_input", 400);
+    const [operator] =
+      principal.kind === "human"
+        ? await tx
+            .select({ name: user.name, displayName: user.displayName, signature: user.signature })
+            .from(user)
+            .where(eq(user.id, principal.id))
+        : [];
+    // A person's reply carries the name and the signature that they set; a note and the draft of an agent do not.
+    const writtenAs = operator?.displayName ?? operator?.name ?? "Agent";
+    const body =
+      principal.kind === "human" && !values.internal
+        ? signed(values.markdown, operator?.signature)
+        : values.markdown;
+    // Under the review policy an agent's reply to a customer is a draft: it is
+    // stored, not queued, and a person with ticket.reply sends or discards it.
+    const draft =
+      !values.internal &&
+      principal.kind === "agent" &&
+      project?.settings.approvalPolicy !== "direct";
+    // Under direct an agent answers only the tickets assigned to it, and says so when it
+    // tries, not only when the worker would refuse to send.
+    if (
+      !values.internal &&
+      principal.kind === "agent" &&
+      !draft &&
+      ticket.assigneeAgentId !== principal.id
+    )
+      throw new DomainError("forbidden", 403);
     if (draft) {
       // A draft leaves the conversation as it is, so the revision stays; the
       // revision that was read has to be the current one, and the draft keeps it.
@@ -1240,7 +1252,11 @@ async function draftOf(principal: Principal, messageId: string) {
 // it is refused and has to be written again.
 export async function sendDraft(principal: Principal, messageId: string) {
   const { message, ticket, draft } = await draftOf(principal, messageId);
-  if (draft.resolve && !permits(principal, ticket.projectId, "ticket.resolve"))
+  if (
+    (draft.resolve && !permits(principal, ticket.projectId, "ticket.resolve")) ||
+    (message.source.kind === outboundStartKind &&
+      !outboundMailActions.every((action) => permits(principal, ticket.projectId, action)))
+  )
     throw new DomainError("forbidden", 403);
   if (ticket.junkAt !== null || ticket.revision !== draft.baseRevision)
     throw new DomainError("conflict", 409);
@@ -1350,7 +1366,7 @@ export async function issueAgentToken(principal: Principal, projectId: string, i
       !isAction(action) ||
       action === "agent.manage" ||
       action === "config.approve" ||
-      !held.includes(action)
+      (action === "ticket.outbound" ? !mayGrantOutboundMail(held) : !held.includes(action))
     )
       throw new DomainError("forbidden", 403);
     requested.push(action);
@@ -1439,6 +1455,7 @@ export async function createManagedAgent(principal: Principal, projectId: string
       !isAction(action) ||
       action === "agent.manage" ||
       action === "config.approve" ||
+      action === "ticket.outbound" ||
       !held.includes(action)
     )
       throw new DomainError("forbidden", 403);
@@ -1643,7 +1660,15 @@ export async function setOperatorActive(principal: Principal, operatorId: string
   if (person.owner) throw new DomainError("forbidden", 403);
   await db().transaction(async (tx) => {
     await tx.update(user).set({ active, updatedAt: new Date() }).where(eq(user.id, target));
-    if (!active) await tx.delete(session).where(eq(session.userId, target));
+    if (!active) {
+      await tx.delete(session).where(eq(session.userId, target));
+      const revokedAt = new Date();
+      await tx
+        .update(pairedDevices)
+        .set({ revokedAt })
+        .where(and(eq(pairedDevices.userId, target), isNull(pairedDevices.revokedAt)));
+      await tx.delete(operatorPushDevices).where(eq(operatorPushDevices.userId, target));
+    }
     await tx.insert(audit).values({
       actorId: principal.id,
       action: active ? "operator.enable" : "operator.disable",

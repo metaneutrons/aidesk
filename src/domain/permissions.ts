@@ -4,6 +4,7 @@ export const actions = [
   "ticket.read",
   "ticket.read_files",
   "ticket.reply",
+  "ticket.outbound",
   "ticket.note",
   "ticket.assign",
   "ticket.resolve",
@@ -29,6 +30,7 @@ export interface Grant {
 export interface Principal {
   id: string;
   kind: "human" | "agent";
+  deviceId?: string;
   active: boolean;
   owner: boolean;
   grants: readonly Grant[];
@@ -55,3 +57,7 @@ export function allowedProjectIds(principal: Principal, action: Action = "projec
 export function isAction(value: string): value is Action {
   return actions.some((action) => action === value);
 }
+
+// The key of the text of an action: `ticket.read_files` is `actionTicketReadFiles`.
+export const actionKey = (value: Action) =>
+  `action${value.replace(/(^|[._])(\w)/g, (_, __, letter: string) => letter.toUpperCase())}`;

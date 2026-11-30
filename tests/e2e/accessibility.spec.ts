@@ -37,6 +37,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     }) => {
       await signIn();
       await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inbox");
+      expect(await audit(page)).toEqual([]);
+      await page.getByRole("navigation").getByRole("button", { name: "Overview" }).click();
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
       expect(await audit(page)).toEqual([]);
       await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);

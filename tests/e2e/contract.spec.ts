@@ -16,7 +16,7 @@ const documentSchema = z.object({
   components: z.looseObject({}),
 });
 type Document = z.infer<typeof documentSchema>;
-const methods = ["get", "post", "put"];
+const methods = ["get", "post", "put", "delete"];
 // The validator takes the document as it is: references into `components` resolve
 // against the schema's own root, so every schema is compiled with them attached.
 function validator(document: Document) {
@@ -79,6 +79,9 @@ const notCalled: Record<string, string> = {
   "attachments.read": "needs a stored attachment; covered by the attachments test",
   "junk.get": "needs a mail in the junk folder",
   "junk.restore": "needs a mail in the junk folder",
+  "tickets.outbound_assist":
+    "uses a configured model provider; covered in the composition integration tests",
+  "tickets.outbound": "queues outbound mail; covered by the outbound mail integration test",
   "tickets.junk": "moves a ticket of the fixture; covered by the desk test",
   "tickets.restore": "needs a ticket in the junk folder",
   "audit.export":
@@ -128,6 +131,7 @@ test("answers every documented route in the published shape, with real data", as
   desk,
   signIn,
   baseURL,
+  request,
 }) => {
   const headers = { origin: baseURL ?? "" };
   const { operations, check } = validator(await publishedDefinition(page.request));
@@ -144,25 +148,92 @@ test("answers every documented route in the published shape, with real data", as
       query?: Record<string, string>;
       data?: unknown;
       status?: number[];
+      client?: APIRequestContext;
+      bearer?: string;
     } = {},
   ): Promise<Json> {
     const found = operations.filter((entry) => entry.operation.operationId === id);
     expect(found, `${id} is in the definition once`).toHaveLength(1);
     const { path, method, operation } = found[0] ?? { path: "", method: "", operation: {} };
     const url = path.replace(/\{(\w+)\}/g, (_, name: string) => options.params?.[name] ?? "");
-    const response = await page.request.fetch(`/api/v1${url}`, {
+    const response = await (options.client ?? page.request).fetch(`/api/v1${url}`, {
       method,
-      headers,
+      headers: options.bearer ? { ...headers, Authorization: "Bearer " + options.bearer } : headers,
       params: options.query ?? {},
       ...(options.data === undefined ? {} : { data: options.data }),
     });
     const text = await response.text();
-    expect(options.status ?? [200, 201, 202], `${id}: ${text}`).toContain(response.status());
+    const diagnostic = id.startsWith("device_pairing.") ? id : `${id}: ${text}`;
+    expect(options.status ?? [200, 201, 202], diagnostic).toContain(response.status());
     const body = (text ? JSON.parse(text) : {}) as Json;
-    expect(check(operation, response.status(), body), `${id} answered ${text}`).toEqual([]);
+    expect(check(operation, response.status(), body), diagnostic).toEqual([]);
     covered.add(id);
     return body;
   }
+  // Native negotiation and pairing use a request context without browser cookies.
+  await call("operator.client_capabilities", { client: request });
+  const disposable = await call("device_pairing.create");
+  await call("device_pairing.cancel", { params: { pairingId: String(disposable.pairingId) } });
+  const challenge = await call("device_pairing.create");
+  const device = await call("device_pairing.redeem", {
+    client: request,
+    data: { code: challenge.code, deviceName: "Contract device" },
+  });
+  const native = { client: request, bearer: String(device.token) };
+  const deviceId = String((device.device as Json).id);
+  const operatorId = String((device.operator as Json).id);
+  await call("device_pairing.list", native);
+  await call("tickets.queue", { ...native, query: { project, limit: "1" } });
+  await call("tickets.composer_context", { ...native, params: { projectId: project } });
+  await call("operator.inbound_suggestion", { ...native, params: { ticketId: ticket } });
+
+  const savedDraftId = randomUUID();
+  const draftParams = { draftId: savedDraftId };
+  const draft = await call("operator.drafts_put", {
+    ...native,
+    params: draftParams,
+    data: {
+      kind: "firstEmail",
+      projectId: project,
+      subject: "First email contract",
+      recipientEmail: "",
+      recipientName: "",
+      contentMarkdown: "Saved on a paired device",
+      snoozedUntil: null,
+      expectedVersion: null,
+    },
+  });
+  await call("operator.drafts_list");
+  await call("operator.drafts_sync");
+  await call("operator.drafts_discard", {
+    params: draftParams,
+    data: { expectedVersion: draft.version },
+  });
+  const projectParams = { projectId: project };
+  const { version: expectedVersion, ...projectWorkspace } = await call(
+    "operator.project_settings_get",
+    { params: projectParams },
+  );
+  await call("operator.project_settings_put", {
+    params: projectParams,
+    data: { ...projectWorkspace, expectedVersion },
+  });
+
+  const registration = await call("operator.push_devices_register", {
+    ...native,
+    data: {
+      platform: "apns",
+      label: "Contract device",
+      deviceToken: randomUUID().replaceAll("-", "").repeat(2),
+    },
+  });
+  const pushId = String(registration.id);
+  await call("operator.push_devices_list", native);
+  await call("operator.push_devices_revoke", { ...native, params: { deviceId: pushId } });
+  await call("operator.push_devices_owner_list", { params: { operatorId } });
+  await call("operator.push_devices_owner_revoke", { params: { operatorId, deviceId: pushId } });
+  await call("device_pairing.revoke", { params: { deviceId } });
+
   // Reads.
   await call("projects.list");
   await call("projects.list", { query: { archived: "include" } });
@@ -170,6 +241,10 @@ test("answers every documented route in the published shape, with real data", as
   await call("tags.list");
   await call("tickets.list", { query: { limit: "5" } });
   await call("tickets.search", { query: { q: "request" } });
+  await call("tickets.recipients", {
+    params: { projectId: project },
+    query: { query: "Customer" },
+  });
   await call("overview.get");
   await call("junk.list");
   await call("agents.list", { params: { projectId: project } });
@@ -581,6 +656,7 @@ test("answers a call that is not valid, or not allowed, in the documented error 
   const { operations, check } = validator(await publishedDefinition(page.request));
   // Without a login every route is refused in the same shape.
   for (const { path, method, operation } of operations) {
+    if (Array.isArray(operation.security) && operation.security.length === 0) continue;
     if (path === "/openapi.json") continue;
     const response = await request.fetch(`/api/v1${path.replace(/\{\w+\}/g, randomUUID())}`, {
       method,

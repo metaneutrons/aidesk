@@ -1,3 +1,4 @@
+import { assistMetadata } from "../../../domain/operator-assist";
 import { z } from "zod";
 import {
   assignInput,
@@ -283,6 +284,7 @@ export const TicketsRoutes: Route[] = [
     body: assistInput,
     response: z.object({
       text: z.string(),
+      ...assistMetadata,
       truncated: z.boolean().describe("The provider cut the draft at the cap of the task"),
       knowledgePassages: z
         .number()

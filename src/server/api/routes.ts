@@ -1,14 +1,20 @@
 import type { Route } from "./route-types";
 export type { Access, BinaryRoute, JsonRoute, McpOffer, Route, RouteContext } from "./route-types";
 import { AgentsRoutes } from "./route-lists/agents";
+import { ClientCapabilityRoutes } from "./route-lists/client-capabilities";
 import { AuditRoutes } from "./route-lists/audit";
 import { ConfigurationRoutes } from "./route-lists/configuration";
 import { ConnectionsRoutes } from "./route-lists/connections";
+import { DevicePairingRoutes } from "./route-lists/device-pairing";
 import { EmailDesignsRoutes } from "./route-lists/email-designs";
 import { IntakeRoutes } from "./route-lists/intake";
 import { IssuesRoutes } from "./route-lists/issues";
 import { KnowledgeRoutes } from "./route-lists/knowledge";
+import { OperatorDraftRoutes } from "./route-lists/operator-drafts";
+import { OperatorPushRoutes } from "./route-lists/operator-push";
+import { OperatorQueueRoutes } from "./route-lists/operator-queue";
 import { OperatorsRoutes } from "./route-lists/operators";
+import { OutboundMailRoutes } from "./route-lists/outbound-mail";
 import { PortalRoutes } from "./route-lists/portal";
 import { PrivacyRoutes } from "./route-lists/privacy";
 import { ProjectsRoutes } from "./route-lists/projects";
@@ -22,16 +28,30 @@ import { WorkspaceRoutes } from "./route-lists/workspace";
 export const routes: Route[] = [
   ...AgentsRoutes,
   ...AuditRoutes,
+  ...ClientCapabilityRoutes,
   ...ConfigurationRoutes,
   ...ConnectionsRoutes,
+  ...DevicePairingRoutes.map((route) =>
+    route.id === "device_pairing.create" || route.id === "device_pairing.redeem"
+      ? { ...route, operatorWorkspace: true as const }
+      : route,
+  ),
   ...EmailDesignsRoutes,
   ...IntakeRoutes,
   ...IssuesRoutes,
   ...KnowledgeRoutes,
+  ...OperatorDraftRoutes,
+  ...OperatorPushRoutes.map((route) =>
+    route.id === "operator.push_devices_register"
+      ? { ...route, operatorWorkspace: true as const }
+      : route,
+  ),
   ...OperatorsRoutes,
+  ...OutboundMailRoutes,
   ...PortalRoutes,
   ...PrivacyRoutes,
   ...ProjectsRoutes,
+  ...OperatorQueueRoutes.map((route) => ({ ...route, operatorWorkspace: true as const })),
   ...TicketsRoutes,
   ...TranslationsRoutes,
   ...WebhooksRoutes,

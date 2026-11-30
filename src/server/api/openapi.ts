@@ -71,11 +71,15 @@ export function openApiDocument() {
       summary: route.summary,
       "x-required-access": route.access,
       ...("tool" in route.mcp
-        ? { "x-mcp-tool": route.mcp.tool }
+        ? {
+            "x-mcp-tool": route.mcp.tool,
+            ...(route.mcp.requires ? { "x-agent-required-actions": route.mcp.requires } : {}),
+          }
         : "legacy" in route.mcp
           ? { "x-mcp-tool": route.mcp.legacy }
           : {}),
       parameters: parameters(route),
+      ...(route.public ? { security: [] } : {}),
       ...(route.body
         ? {
             requestBody: {
@@ -95,6 +99,32 @@ export function openApiDocument() {
         ...Object.fromEntries(
           problems.map(([code]) => [code, { $ref: `#/components/responses/Problem${code}` }]),
         ),
+        ...(!route.binary && route.rateLimited
+          ? {
+              429: {
+                description: "Too many attempts",
+                headers: { "Retry-After": { schema: { type: "integer", minimum: 1 } } },
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+              },
+            }
+          : {}),
+        ...(!route.binary && route.conflict
+          ? {
+              409: {
+                description: "A newer draft version is available",
+                content: {
+                  "application/json": {
+                    schema: {
+                      anyOf: [
+                        { $ref: "#/components/schemas/Error" },
+                        schemaOnly(json(route.conflict, "output")),
+                      ],
+                    },
+                  },
+                },
+              },
+            }
+          : {}),
       },
     };
     (paths[route.path] ??= {})[route.method.toLowerCase()] = operation;
@@ -119,7 +149,7 @@ export function openApiDocument() {
         bearer: {
           type: "http",
           scheme: "bearer",
-          description: "An agent token issued for a project.",
+          description: "A project agent token or a paired human device credential.",
         },
         session: {
           type: "apiKey",
