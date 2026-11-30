@@ -255,6 +255,22 @@ export const capabilities = {
     api: "src/server/api/routes.ts",
     mcp: "src/server/mcp.ts",
   },
+  "tickets.recipients": {
+    operation: "findRecipients",
+    action: "ticket.reply",
+    ui: "src/components/new-outbound-mail.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "tickets.outbound": {
+    operation: "queueOutboundMail",
+    action: "ticket.reply",
+    ui: "src/components/new-outbound-mail.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "tickets.note": {
     operation: "reply",
     action: "ticket.note",

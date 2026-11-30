@@ -12,7 +12,9 @@ interface Address {
   name: string;
   address: string;
 }
-const mailbox = (entry: Address) => `${entry.name} <${entry.address}>`;
+export function formatMailbox({ name, address }: Address): string {
+  return name && name.toLowerCase() !== address.toLowerCase() ? `${name} <${address}>` : address;
+}
 
 // What a failed draft says, by the code of the answer.
 const assistErrors: Record<
@@ -369,10 +371,10 @@ export function TicketComposer({
             t("privateNote")
           ) : conversation.sender ? (
             <>
-              <span>{t("fromSender", { sender: mailbox(conversation.sender) })}</span>
+              <span>{t("fromSender", { sender: formatMailbox(conversation.sender) })}</span>
               <span>
                 {t("toRecipients", {
-                  recipients: conversation.recipients.map(mailbox).join(", "),
+                  recipients: conversation.recipients.map(formatMailbox).join(", "),
                 })}
               </span>
             </>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { identify } from "../server/principal";
 import { getOverview, listProjects, operatorInfo } from "../server/operations";
+import { listOutboundProjects } from "../server/outbound-mail";
 import { listNotifications } from "../server/notifications";
 import { listViews } from "../server/views";
 import { TimeZone } from "../components/time-zone";
@@ -30,12 +31,13 @@ export default async function Home({
       );
     throw error;
   }
-  const [projectList, overview, operator, notified, saved] = await Promise.all([
+  const [projectList, overview, operator, notified, saved, outboundProjects] = await Promise.all([
     listProjects(principal),
     getOverview(principal),
     operatorInfo(principal),
     listNotifications(principal, { limit: "1" }),
     listViews(principal),
+    listOutboundProjects(principal),
   ]);
   const locale = effectiveLocale(operator.locale, requestHeaders.get("accept-language"));
   const serialize = (ticket: (typeof overview.oldest)[number]) => ({
@@ -60,6 +62,7 @@ export default async function Home({
       <TimeZone zone={operator.timeZone}>
         <Desk
           projects={projectList}
+          outboundProjects={outboundProjects}
           overview={overviewData}
           operator={{ ...operator, id: principal.id }}
           initialTicketId={parameters.ticket ?? null}

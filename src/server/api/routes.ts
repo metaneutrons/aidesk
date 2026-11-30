@@ -9,6 +9,7 @@ import { IntakeRoutes } from "./route-lists/intake";
 import { IssuesRoutes } from "./route-lists/issues";
 import { KnowledgeRoutes } from "./route-lists/knowledge";
 import { OperatorsRoutes } from "./route-lists/operators";
+import { OutboundMailRoutes } from "./route-lists/outbound-mail";
 import { PortalRoutes } from "./route-lists/portal";
 import { PrivacyRoutes } from "./route-lists/privacy";
 import { ProjectsRoutes } from "./route-lists/projects";
@@ -29,6 +30,7 @@ export const routes: Route[] = [
   ...IssuesRoutes,
   ...KnowledgeRoutes,
   ...OperatorsRoutes,
+  ...OutboundMailRoutes,
   ...PortalRoutes,
   ...PrivacyRoutes,
   ...ProjectsRoutes,

@@ -45,7 +45,8 @@ import { readPreference, useTicketDraft, writePreference } from "./ticket-draft"
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
 import { Tags } from "./tags";
-import { TicketComposer } from "./ticket-composer";
+import { formatMailbox, TicketComposer } from "./ticket-composer";
+import { NewOutboundMail } from "./new-outbound-mail";
 import { EraseTicket } from "./erase-ticket";
 import { textOn } from "../domain/branding";
 import { tagStyle } from "../domain/tags";
@@ -188,6 +189,7 @@ interface Overview {
 }
 interface Props {
   projects: Project[];
+  outboundProjects: { id: string; name: string; from: string }[];
   overview: Overview;
   operator: { id: string; name: string; owner: boolean };
   initialTicketId: string | null;
@@ -223,6 +225,7 @@ type View =
   | "account";
 export function Desk({
   projects,
+  outboundProjects,
   overview,
   operator,
   initialTicketId,
@@ -759,6 +762,18 @@ export function Desk({
               <h1>{t(view)}</h1>
             </div>
             <div className="topbar-actions">
+              {(listView || view === "overview") && (
+                <NewOutboundMail
+                  projects={outboundProjects}
+                  onQueued={(ticketId) => {
+                    setView("inbox");
+                    select(ticketId);
+                    transition(() => {
+                      router.refresh();
+                    });
+                  }}
+                />
+              )}
               {view !== "settings" && view !== "account" && view !== "notifications" && (
                 <>
                   <div className="project-filter">
@@ -1180,8 +1195,10 @@ export function Desk({
                         </div>
                         <h2>{conversation.ticket.subject}</h2>
                         <p>
-                          {conversation.ticket.requesterName} &lt;
-                          {conversation.ticket.requesterEmail}&gt;
+                          {formatMailbox({
+                            name: conversation.ticket.requesterName,
+                            address: conversation.ticket.requesterEmail,
+                          })}
                         </p>
                       </div>
                       <span className="status-badge">

@@ -1,3 +1,4 @@
+import { outboundMailActions, outboundStartKind } from "../domain/outbound-mail";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -154,6 +155,8 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
       if (
         !operator?.active ||
         !held?.includes("ticket.reply") ||
+        (message.source.kind === outboundStartKind &&
+          !outboundMailActions.every((action) => held.includes(action))) ||
         (payload.resolve && !held.includes("ticket.resolve"))
       )
         throw new Error("dispatch_grant_revoked");
@@ -260,7 +263,8 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
             },
       ),
     );
-    const subject = `Re: ${ticket.subject}`;
+    const subject =
+      message.source.kind === outboundStartKind ? ticket.subject : `Re: ${ticket.subject}`;
     const { outgoingId, providerId, sender } = await deliver({
       jobId: job.id,
       project,

@@ -79,6 +79,7 @@ const notCalled: Record<string, string> = {
   "attachments.read": "needs a stored attachment; covered by the attachments test",
   "junk.get": "needs a mail in the junk folder",
   "junk.restore": "needs a mail in the junk folder",
+  "tickets.outbound": "queues outbound mail; covered by the outbound mail integration test",
   "tickets.junk": "moves a ticket of the fixture; covered by the desk test",
   "tickets.restore": "needs a ticket in the junk folder",
   "audit.export":
@@ -170,6 +171,10 @@ test("answers every documented route in the published shape, with real data", as
   await call("tags.list");
   await call("tickets.list", { query: { limit: "5" } });
   await call("tickets.search", { query: { q: "request" } });
+  await call("tickets.recipients", {
+    params: { projectId: project },
+    query: { query: "Customer" },
+  });
   await call("overview.get");
   await call("junk.list");
   await call("agents.list", { params: { projectId: project } });
