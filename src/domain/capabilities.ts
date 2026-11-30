@@ -260,16 +260,14 @@ export const capabilities = {
     action: "ticket.reply",
     ui: "src/components/new-outbound-mail.tsx",
     api: "src/server/api/routes.ts",
-    mcp: null,
-    difference: "docs/capabilities.md",
+    mcp: "src/server/mcp.ts",
   },
   "tickets.outbound": {
     operation: "queueOutboundMail",
     action: "ticket.reply",
     ui: "src/components/new-outbound-mail.tsx",
     api: "src/server/api/routes.ts",
-    mcp: null,
-    difference: "docs/capabilities.md",
+    mcp: "src/server/mcp.ts",
   },
   "tickets.note": {
     operation: "reply",

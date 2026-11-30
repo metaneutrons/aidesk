@@ -4,6 +4,7 @@ export const actions = [
   "ticket.read",
   "ticket.read_files",
   "ticket.reply",
+  "ticket.outbound",
   "ticket.note",
   "ticket.assign",
   "ticket.resolve",

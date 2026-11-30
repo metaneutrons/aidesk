@@ -10077,7 +10077,7 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "actions": {
-                    "maxItems": 19,
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -10184,7 +10184,7 @@
                     "maxLength": 100
                   },
                   "actions": {
-                    "maxItems": 19,
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -10194,6 +10194,7 @@
                         "ticket.read",
                         "ticket.read_files",
                         "ticket.reply",
+                        "ticket.outbound",
                         "ticket.note",
                         "ticket.assign",
                         "ticket.resolve",
@@ -10458,7 +10459,7 @@
                     "maxLength": 60
                   },
                   "actions": {
-                    "maxItems": 19,
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -10468,6 +10469,7 @@
                         "ticket.read",
                         "ticket.read_files",
                         "ticket.reply",
+                        "ticket.outbound",
                         "ticket.note",
                         "ticket.assign",
                         "ticket.resolve",
@@ -10624,7 +10626,7 @@
                     "maxLength": 60
                   },
                   "actions": {
-                    "maxItems": 19,
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -10634,6 +10636,7 @@
                         "ticket.read",
                         "ticket.read_files",
                         "ticket.reply",
+                        "ticket.outbound",
                         "ticket.note",
                         "ticket.assign",
                         "ticket.resolve",
@@ -12872,6 +12875,13 @@
         ],
         "summary": "Suggest recipients from tickets in this project",
         "x-required-access": "ticket.reply",
+        "x-mcp-tool": "tickets_find_recipients",
+        "x-agent-required-actions": [
+          "project.read",
+          "ticket.read",
+          "ticket.reply",
+          "ticket.outbound"
+        ],
         "parameters": [
           {
             "name": "projectId",
@@ -12956,8 +12966,15 @@
         "tags": [
           "Tickets"
         ],
-        "summary": "Create a ticket and queue the first outbound email",
+        "summary": "Start an email conversation. Under review, the first email from an agent is saved as a draft",
         "x-required-access": "ticket.reply",
+        "x-mcp-tool": "tickets_send_outbound",
+        "x-agent-required-actions": [
+          "project.read",
+          "ticket.read",
+          "ticket.reply",
+          "ticket.outbound"
+        ],
         "parameters": [
           {
             "name": "projectId",
@@ -13028,6 +13045,10 @@
                     },
                     "duplicate": {
                       "type": "boolean"
+                    },
+                    "draft": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -17574,6 +17595,7 @@
                           "ticket.read",
                           "ticket.read_files",
                           "ticket.reply",
+                          "ticket.outbound",
                           "ticket.note",
                           "ticket.assign",
                           "ticket.resolve",

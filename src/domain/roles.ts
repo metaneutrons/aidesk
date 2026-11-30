@@ -1,3 +1,4 @@
+import { agentOutboundMailActions } from "./outbound-mail";
 import { actions, type Action } from "./permissions";
 // Presets that keep the settings UI simple. The API still takes explicit
 // actions; the server limits every grant to what the caller holds.
@@ -14,9 +15,10 @@ export const operatorRoles = {
   none: [],
   read,
   respond,
-  // Everything but the erasure and the export of the data of a requester, which no preset holds: they are granted as
-  // single actions or through a group.
-  manage: actions.filter((action) => action !== "data.erase" && action !== "data.export"),
+  // Erasure and export are granted explicitly; first-email access is an opt-in for tokens.
+  manage: actions.filter(
+    (action) => action !== "data.erase" && action !== "data.export" && action !== "ticket.outbound",
+  ),
 } as const satisfies Record<string, readonly Action[]>;
 export type OperatorRole = keyof typeof operatorRoles;
 export const tokenRoles = {
@@ -26,6 +28,7 @@ export const tokenRoles = {
   readFiles: [...read, "ticket.read_files"],
   notes: [...read, "ticket.note"],
   respond: [...read, "ticket.reply", "ticket.note"],
+  outbound: agentOutboundMailActions,
 } as const satisfies Record<string, readonly Action[]>;
 export type TokenRole = keyof typeof tokenRoles;
 // The preset whose actions equal the given set, or "custom".

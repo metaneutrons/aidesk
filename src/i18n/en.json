@@ -205,6 +205,7 @@
   "tokenRoleReadFiles": "Read, with attachments and mail sources",
   "tokenRoleNotes": "Read and notes",
   "tokenRoleRespond": "Respond",
+  "tokenRoleOutbound": "Start email conversations and reply",
   "tokenExpiry": "Valid for",
   "tokenIssue": "Issue token",
   "tokenShownOnce": "Copy this token now. It is not shown again.",

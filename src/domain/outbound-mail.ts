@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Action } from "./permissions";
 
 export const outboundMailLimits = {
   email: 254,
@@ -7,6 +8,14 @@ export const outboundMailLimits = {
   markdown: 100_000,
 } as const;
 export const outboundMailActions = ["project.read", "ticket.read", "ticket.reply"] as const;
+export const agentOutboundMailActions = [...outboundMailActions, "ticket.outbound"] as const;
+
+// An agent manager who can compose can explicitly delegate first-email access to a token.
+export function mayGrantOutboundMail(held: readonly Action[]): boolean {
+  return (
+    held.includes("agent.manage") && outboundMailActions.every((action) => held.includes(action))
+  );
+}
 
 // Mail headers must be single-line and contain no ASCII control characters.
 // eslint-disable-next-line no-control-regex
@@ -25,6 +34,7 @@ export const outboundMailInput = z
 export const outboundMailResult = z.object({
   ticketId: z.uuid(),
   duplicate: z.boolean(),
+  draft: z.literal(true).optional(),
 });
 
 export const recipientQuery = z.object({
