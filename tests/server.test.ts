@@ -306,7 +306,13 @@ describe("durable replies and private notes", () => {
       idempotencyKey: randomUUID(),
       language: "en",
     };
-    const response = await reply(principal, ticketId, responseInput);
+    const responses = await Promise.all([
+      reply(principal, ticketId, responseInput),
+      reply({ ...principal, deviceId: randomUUID() }, ticketId, responseInput),
+    ]);
+    expect(responses.map((response) => response.duplicate).sort()).toEqual([false, true]);
+    const response = responses[0];
+    expect(responses[1].id).toBe(response.id);
     expect((await getTicket(principal, ticketId)).ticket.pendingSince).toEqual(start);
     const records = await db().select().from(jobs).where(eq(jobs.projectId, projectId));
     expect(records.filter((record) => record.type === "mail.send")).toHaveLength(1);
@@ -583,7 +589,9 @@ describe("persistence and private storage", () => {
     expect(tables.length).toBeGreaterThan(10);
     for (const table of tables) {
       const config = getTableConfig(table);
-      expect(config.columns.some((column) => column.primary)).toBe(true);
+      expect(config.primaryKeys.length > 0 || config.columns.some((column) => column.primary)).toBe(
+        true,
+      );
       for (const foreignKey of config.foreignKeys)
         expect(foreignKey.reference().foreignColumns.every((column) => column.primary)).toBe(true);
     }

@@ -14,6 +14,7 @@ const keys = [
   "runs",
   "jobs",
   "ingress",
+  "compositionDrafts",
 ] as const;
 export function ErasureSummary({
   counts,
@@ -28,9 +29,9 @@ export function ErasureSummary({
       <p>{t("eraseRemoves")}</p>
       <ul>
         {keys
-          .filter((key) => counts[key] > 0)
+          .filter((key) => (counts[key] ?? 0) > 0)
           .map((key) => (
-            <li key={key}>{t(`eraseCount_${key}`, { count: counts[key] })}</li>
+            <li key={key}>{t(`eraseCount_${key}`, { count: counts[key] ?? 0 })}</li>
           ))}
       </ul>
       <p>{t("eraseOutOfReach")}</p>

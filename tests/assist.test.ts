@@ -1,3 +1,9 @@
+import { assistFirstEmail } from "../src/server/first-email-assist";
+import {
+  inboundSuggestion,
+  prepareInboundSuggestion,
+  queueInboundSuggestion,
+} from "../src/server/operator-suggestions";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { APICallError } from "ai";
@@ -11,7 +17,9 @@ import {
   audit,
   cannedReplies,
   connections,
+  jobs,
   messages,
+  operatorSuggestions,
   projectTexts,
   projects,
   tickets,
@@ -142,6 +150,7 @@ beforeAll(async () => {
   germanTicketId = await make("de", "Wo ist meine Bestellung?");
 }, 60_000);
 afterAll(async () => {
+  await db().delete(audit).where(eq(audit.projectId, projectId));
   await db().delete(tickets).where(eq(tickets.projectId, projectId));
   await db().delete(projects).where(eq(projects.id, projectId));
   await db().delete(projects).where(eq(projects.id, otherProject));
@@ -630,5 +639,148 @@ describe("who may ask, and what a failure says", () => {
     });
     expect(ok.calls).toHaveLength(0);
     expect(await auditOf()).toHaveLength(0);
+  });
+});
+
+describe("operator workspace composition", () => {
+  const prompts = {
+    firstEmail: "Introduce the project",
+    reply: "Answer from the case",
+    rewrite: "Make the wording concise",
+  };
+
+  it("uses the current project prompt for the original message and limits rewrites to the selected text", async () => {
+    await profile("reply.draft");
+    await db()
+      .update(projects)
+      .set({
+        settings: {
+          operatorWorkspace: {
+            shortLabel: "Desk",
+            draftThresholdHours: 24,
+            autoPrepareInbound: false,
+            prompts,
+          },
+        },
+      })
+      .where(eq(projects.id, projectId));
+    try {
+      const first = fake(answer("Initial draft"));
+      await expect(
+        assistFirstEmail(replyOnly, projectId, { subject: "Hello", draftVersion: 0 }, first.deps),
+      ).resolves.toMatchObject({ ticketRevision: null, text: "Initial draft", draftVersion: 0 });
+      expect(first.calls[0]?.system).toContain(prompts.firstEmail);
+      const revised = fake(answer("Replacement"));
+      await expect(
+        assistDraft(
+          replyOnly,
+          ticketId,
+          {
+            mode: "reply",
+            current: "keep modify keep",
+            rewrite: { selection: { start: 5, end: 11 } },
+            draftVersion: 4,
+          },
+          revised.deps,
+        ),
+      ).resolves.toMatchObject({
+        text: "Replacement",
+        selection: { start: 5, end: 11 },
+        draftVersion: 4,
+        ticketRevision: expect.any(Number),
+      });
+      expect(revised.calls[0]?.system).toContain(prompts.rewrite);
+      expect(revised.calls[0]?.prompt).toContain("modify");
+      expect(revised.calls[0]?.prompt).not.toContain("keep modify keep");
+      await expect(
+        assistDraft(
+          replyOnly,
+          ticketId,
+          {
+            mode: "reply",
+            current: "🍏",
+            rewrite: { selection: { start: 1, end: 2 } },
+          },
+          revised.deps,
+        ),
+      ).rejects.toMatchObject({ code: "invalid_input" });
+      await expect(
+        assistFirstEmail(
+          readOnly,
+          projectId,
+          { subject: "Forbidden", draftVersion: 0 },
+          first.deps,
+        ),
+      ).rejects.toMatchObject({ code: "forbidden" });
+      expect(await db().select().from(jobs).where(eq(jobs.projectId, projectId))).toEqual([]);
+    } finally {
+      await db().update(projects).set({ settings: {} }).where(eq(projects.id, projectId));
+    }
+  });
+
+  it("prepares at most one inbound preview, preserves the ticket and hides obsolete results", async () => {
+    await profile("reply.draft");
+    const id = randomUUID();
+    const settings = {
+      shortLabel: "Desk",
+      draftThresholdHours: 24,
+      autoPrepareInbound: true,
+      prompts,
+    };
+    await db()
+      .update(projects)
+      .set({ settings: { operatorWorkspace: settings } })
+      .where(eq(projects.id, projectId));
+    await db().insert(tickets).values({
+      id,
+      projectId,
+      subject: "New inbound message",
+      requesterEmail: "customer@example.test",
+      requesterName: "Customer",
+      pendingSince: new Date(),
+    });
+    try {
+      await db().transaction(async (tx) => {
+        await queueInboundSuggestion(
+          tx,
+          {
+            id: projectId,
+            slug: "desk",
+            color: "#112233",
+            settings: { operatorWorkspace: settings },
+          },
+          id,
+        );
+        await queueInboundSuggestion(
+          tx,
+          {
+            id: projectId,
+            slug: "desk",
+            color: "#112233",
+            settings: { operatorWorkspace: settings },
+          },
+          id,
+        );
+      });
+      expect(await db().select().from(jobs).where(eq(jobs.projectId, projectId))).toHaveLength(1);
+      const prepared = fake(answer("Proposed response"));
+      expect(await prepareInboundSuggestion(projectId, id, prepared.deps)).toBe("prepared");
+      expect(await prepareInboundSuggestion(projectId, id, prepared.deps)).toBe("skipped");
+      expect(prepared.calls).toHaveLength(1);
+      expect(prepared.calls[0]?.system).toContain(prompts.reply);
+      expect(await inboundSuggestion(replyOnly, id)).toMatchObject({
+        markdown: "Proposed response",
+        ticketRevision: 1,
+      });
+      expect(await inboundSuggestion(readOnly, id)).toBeNull();
+      await db().update(tickets).set({ revision: 2 }).where(eq(tickets.id, id));
+      expect(await inboundSuggestion(replyOnly, id)).toBeNull();
+      expect(await db().select().from(messages).where(eq(messages.ticketId, id))).toEqual([]);
+    } finally {
+      await db().delete(jobs).where(eq(jobs.projectId, projectId));
+      await db().delete(operatorSuggestions).where(eq(operatorSuggestions.ticketId, id));
+      await db().delete(tickets).where(eq(tickets.id, id));
+      await db().update(projects).set({ settings: {} }).where(eq(projects.id, projectId));
+    }
   });
 });

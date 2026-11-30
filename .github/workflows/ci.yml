@@ -359,10 +359,14 @@ jobs:
             fi
           done
 
+  api-compatibility:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/api-compatibility.yml
+
   ci-success:
     name: CI Success
     if: always()
-    needs: [quality, security, commit-hygiene, browser, image, updater]
+    needs: [quality, security, commit-hygiene, browser, image, updater, api-compatibility]
     runs-on: ubuntu-24.04
     steps:
       - name: Every preceding job must have succeeded or been skipped

@@ -16,8 +16,10 @@ export type McpOffer =
 export type Access = Action | "owner" | "human" | "any";
 interface Base {
   id: string;
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
+  public?: true;
+  operatorWorkspace?: true;
   tag: string;
   summary: string;
   access: Access;
@@ -28,6 +30,8 @@ export interface JsonRoute extends Base {
   binary?: false;
   body?: z.ZodType;
   response: z.ZodType;
+  conflict?: z.ZodType;
+  rateLimited?: true;
   status?: number;
   alsoStatus?: number[];
   headers?: Record<string, string>;

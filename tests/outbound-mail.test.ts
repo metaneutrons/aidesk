@@ -20,6 +20,7 @@ import {
 } from "../src/server/db/schema";
 import { acceptInbound, processIngress } from "../src/server/inbound";
 import {
+  composerContext,
   findRecipients,
   listOutboundProjects,
   queueOutboundMail,
@@ -170,10 +171,15 @@ describe("starting a conversation by email", () => {
   });
 
   it("queues one mail for a new address, sends it without a reply prefix and threads a response", async () => {
+    expect(await composerContext(principal, projectId)).toMatchObject({
+      from: { address: from, name: "Outbound" },
+      canSend: true,
+      defaultLanguage: "en",
+    });
     const input = newMail();
     const results = await Promise.all([
       queueOutboundMail(principal, projectId, input),
-      queueOutboundMail(principal, projectId, input),
+      queueOutboundMail({ ...principal, deviceId: randomUUID() }, projectId, input),
     ]);
     expect(results[1].ticketId).toBe(results[0].ticketId);
     expect(results.map((result) => result.duplicate).sort()).toEqual([false, true]);

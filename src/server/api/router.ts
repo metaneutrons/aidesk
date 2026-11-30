@@ -1,3 +1,4 @@
+import { operatorWorkspaceEnabled } from "../env";
 import { ZodError } from "zod";
 import { identify, requireMutationOrigin } from "../principal";
 import type { Principal } from "../../domain/permissions";
@@ -41,6 +42,50 @@ export function matchRoute(method: string, path: string) {
   return null;
 }
 const prefix = "/api/v1";
+const anonymous: Principal = { id: "", kind: "human", active: false, owner: false, grants: [] };
+// A native device is a personal workspace credential. Administration and sign-in
+// management continue to require the browser session, even for the same operator.
+const nativeOperations = new Set([
+  "projects.list",
+  "tags.list",
+  "tickets.list",
+  "tickets.search",
+  "tickets.queue",
+  "tickets.get",
+  "tickets.reply",
+  "tickets.recipients",
+  "tickets.outbound",
+  "tickets.status",
+  "tickets.assign",
+  "tickets.assignees",
+  "tickets.triage",
+  "tickets.reminder",
+  "tickets.tags",
+  "tickets.assist_draft",
+  "tickets.translate_draft",
+  "attachments.get",
+  "attachments.read",
+  "messages.original_text",
+  "messages.original_preview",
+  "overview.get",
+  "operator.profile_get",
+  "notifications.list",
+  "notifications.read",
+  "notifications.preferences_get",
+  "operator.drafts_list",
+  "operator.drafts_sync",
+  "operator.drafts_put",
+  "operator.drafts_discard",
+  "operator.inbound_suggestion",
+  "tickets.composer_context",
+  "tickets.outbound_assist",
+  "operator.push_devices_list",
+  "operator.push_devices_register",
+  "operator.push_devices_revoke",
+  "device_pairing.list",
+  "device_pairing.revoke",
+]);
+
 export async function dispatch(request: Request): Promise<Response> {
   try {
     // The definition is public: it describes the API, not data.
@@ -55,7 +100,13 @@ export async function dispatch(request: Request): Promise<Response> {
           "Cache-Control": "public, max-age=300",
         },
       });
-    return await handle(request, await identify(request.headers));
+    const path = new URL(request.url).pathname;
+    if (!path.startsWith(prefix + "/")) return failure(new DomainError("not_found", 404));
+    const route = matchRoute(request.method, path.slice(prefix.length))?.route;
+    return await handle(
+      request,
+      route?.public ? anonymous : await identify(request.headers, { pairedDevices: true }),
+    );
   } catch (error) {
     return failure(error);
   }
@@ -105,16 +156,20 @@ export async function handle(request: Request, principal: Principal): Promise<Re
   try {
     const url = new URL(request.url);
     const path = url.pathname.slice(prefix.length);
+    const matched = matchRoute(request.method, path);
+    if (!matched) return Response.json({ error: "not_found" }, { status: 404 });
+    const { route, params } = matched;
+    if (principal.deviceId && !nativeOperations.has(route.id))
+      throw new DomainError("forbidden", 403);
+    if (route.operatorWorkspace && !operatorWorkspaceEnabled())
+      throw new DomainError("not_found", 404);
     let input: unknown = {};
-    if (request.method === "POST" || request.method === "PUT") {
-      requireMutationOrigin(request);
+    if (request.method !== "GET") {
+      if (!route.public) requireMutationOrigin(request);
       // Commands such as revoke carry no body.
       const text = await request.text();
       input = text ? JSON.parse(text) : {};
     }
-    const matched = matchRoute(request.method, path);
-    if (!matched) return Response.json({ error: "not_found" }, { status: 404 });
-    const { route, params } = matched;
     const result = await route.run({ principal, params, query: url.searchParams, input, request });
     if (route.binary) return result as Response;
     const status = result instanceof Reply ? result.status : (route.status ?? 200);
@@ -122,7 +177,8 @@ export async function handle(request: Request, principal: Principal): Promise<Re
     // Outside production a response that differs from its published schema is
     // an error, so the definition cannot drift unnoticed.
     if (process.env.NODE_ENV !== "production") {
-      const checked = route.response.safeParse(JSON.parse(JSON.stringify(value)));
+      const schema = status === 409 ? (route.conflict ?? route.response) : route.response;
+      const checked = schema.safeParse(JSON.parse(JSON.stringify(value)));
       if (!checked.success)
         return Response.json(
           { error: "response_mismatch", route: route.id, issues: checked.error.issues.slice(0, 5) },
