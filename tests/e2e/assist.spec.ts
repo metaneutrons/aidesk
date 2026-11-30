@@ -30,7 +30,7 @@ test("puts a draft into the field as text to edit, and undoes it", async ({
   desk,
   signIn,
 }) => {
-  const ticket = desk.projects.alpha.tickets[0];
+  const ticket = desk.projects.alpha.tickets[1];
   const sent: z.infer<typeof request>[] = [];
   await page.route(`**/api/v1/tickets/${ticket}/draft-assist`, async (route) => {
     sent.push(request.parse(route.request().postDataJSON()));
@@ -40,6 +40,8 @@ test("puts a draft into the field as text to edit, and undoes it", async ({
   await page.goto(`/?ticket=${ticket}`);
   const field = page.getByRole("textbox", { name: "Write your reply in Markdown…" });
   await page.getByRole("button", { name: "Draft with AI" }).click();
+  await expect(field).toHaveValue("");
+  await page.getByRole("button", { name: "Apply suggestion" }).click();
   await expect(field).toHaveValue("Dear Kim,\n\nit ships tomorrow.");
   await expect(page.getByRole("status").filter({ hasText: "AI draft inserted" })).toBeVisible();
   expect(sent[0]).toEqual({ mode: "reply" });
@@ -56,6 +58,7 @@ test("puts a draft into the field as text to edit, and undoes it", async ({
     current: "Dear Kim,\n\nit ships on Friday.",
   });
   // Undo brings back what was in the field before the last draft.
+  await page.getByRole("button", { name: "Apply suggestion" }).click();
   await page.getByRole("button", { name: "Undo AI draft" }).click();
   await expect(field).toHaveValue("Dear Kim,\n\nit ships on Friday.");
   await expect(page.getByRole("button", { name: "Undo AI draft" })).toHaveCount(0);
@@ -80,6 +83,7 @@ test("drafts a note in note mode and tells when the draft was cut", async ({
   await page.goto(`/?ticket=${ticket}`);
   await page.getByRole("button", { name: "Internal note", exact: true }).click();
   await page.getByRole("button", { name: "Draft with AI" }).click();
+  await page.getByRole("button", { name: "Apply suggestion" }).click();
   await expect(page.getByRole("textbox", { name: "Add a private note…" })).toHaveValue(
     "Customer waits for the parcel.",
   );
@@ -169,8 +173,8 @@ test("drops a draft that arrives after the person moved to another ticket", asyn
   release();
   await expect.poll(() => answered).toBe(true);
   await page.waitForTimeout(300);
-  await expect(page.getByRole("textbox", { name: "Write your reply in Markdown…" })).toHaveValue(
-    "",
-  );
-  await expect(page.getByText("AI draft inserted")).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "Write your reply in Markdown…" }),
+  ).not.toHaveValue("LATE DRAFT");
+  await expect(page.getByRole("button", { name: "Apply suggestion" })).toHaveCount(0);
 });

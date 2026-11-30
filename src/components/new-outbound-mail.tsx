@@ -2,6 +2,17 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Dialog } from "@base-ui/react/dialog";
+import { z } from "zod";
+import { beginDelivery, forgetDelivery } from "./delivery-attempt";
+import { draftWriteFrom, type CompositionDrafts } from "./use-composition-drafts";
+import { OperatorDraftConflict } from "./operator-draft-conflict";
+import {
+  CompositionTools,
+  DraftSuggestion,
+  DraftUndo,
+  readDraftSelection,
+  type CompositionSuggestion,
+} from "./compose-editing";
 import { X } from "lucide-react";
 import {
   outboundMailLimits,
@@ -27,10 +38,18 @@ type SubmissionError = "error" | "conflict";
 // offers known addresses but does not restrict the address that can be entered.
 export function NewOutboundMail({
   projects,
+  draftProjects,
   onQueued,
+  resume,
+  drafts,
+  operatorId,
 }: {
   projects: readonly Project[];
+  draftProjects: readonly Project[];
   onQueued: (ticketId: string) => void;
+  resume?: { id: string; stamp: number } | null;
+  drafts: CompositionDrafts;
+  operatorId: string;
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
@@ -49,19 +68,129 @@ export function NewOutboundMail({
   const recipientInput = useRef<HTMLInputElement>(null);
   const subjectInput = useRef<HTMLInputElement>(null);
   const selectedSuggestion = useRef<Recipient | null>(null);
-  const idempotency = useRef<{ identity: string; key: string } | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const localDraftId = useRef<string | null>(null);
+  const visibleVersion = useRef<number | null>(null);
+  const lastResume = useRef<number | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [suggestion, setSuggestion] = useState<CompositionSuggestion | null>(null);
+  const [undo, setUndo] = useState<string | null>(null);
+  const [assisting, setAssisting] = useState(false);
+  const [assistFailed, setAssistFailed] = useState(false);
+  const [snooze, setSnooze] = useState<string | null>(null);
+  const [sender, setSender] = useState<{
+    projectId: string;
+    from: { name: string; address: string } | null;
+    canSend: boolean;
+  } | null>(null);
+  const [senderFailed, setSenderFailed] = useState(false);
 
-  const selectedProject =
-    projects.find((project) => project.id === projectId) ??
-    (projects.length === 1 ? projects[0] : undefined);
+  const draftProject = editing ? draftProjects.find((project) => project.id === projectId) : null;
+  const availableProjects =
+    draftProject && !projects.some((project) => project.id === draftProject.id)
+      ? [...projects, draftProject]
+      : projects;
+  const selectedProject = availableProjects.find((project) => project.id === projectId);
   const selectedProjectId = selectedProject?.id ?? "";
 
+  const pending = editing ? drafts.cache.pending[editing] : undefined;
+  const remote = editing ? drafts.cache.remote[editing] : undefined;
+
+  function loadFields(saved: ReturnType<typeof draftWriteFrom>) {
+    if (saved.kind !== "firstEmail") return;
+    visibleVersion.current = saved.expectedVersion;
+    setProjectId(saved.projectId);
+    setEmail(saved.recipientEmail);
+    setName(saved.recipientName);
+    setSubject(saved.subject);
+    setMarkdown(saved.contentMarkdown);
+    setSnooze(saved.snoozedUntil);
+    setSuggestion(null);
+    setUndo(null);
+    selectedSuggestion.current = null;
+  }
+
   useEffect(() => {
-    if (projectId !== selectedProjectId) {
-      idempotency.current = null;
-      setProjectId(selectedProjectId);
-    }
-  }, [projectId, selectedProjectId]);
+    if (!resume || lastResume.current === resume.stamp || !drafts.ready) return;
+    const stored = drafts.cache.remote[resume.id];
+    const saved =
+      drafts.cache.pending[resume.id]?.write ?? (stored ? draftWriteFrom(stored) : undefined);
+    if (saved?.kind !== "firstEmail") return;
+    lastResume.current = resume.stamp;
+    localDraftId.current = resume.id;
+    setEditing(resume.id);
+    loadFields(saved);
+    setOpen(true);
+  }, [resume, drafts.ready, drafts.cache]);
+
+  useEffect(() => {
+    if (!pending && remote?.kind === "firstEmail" && remote.version !== visibleVersion.current)
+      loadFields(draftWriteFrom(remote));
+  }, [pending, remote]);
+
+  useEffect(() => {
+    if (!open || !drafts.enabled || !selectedProjectId) return;
+    const controller = new AbortController();
+    setSenderFailed(false);
+    const schema = z.object({
+      from: z.object({ name: z.string(), address: z.string() }).nullable(),
+      canSend: z.boolean(),
+    });
+    void fetch(`/api/v1/projects/${selectedProjectId}/composer-context`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("composer_context_unavailable");
+        const data = schema.parse(await response.json());
+        if (!controller.signal.aborted) setSender({ projectId: selectedProjectId, ...data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setSender(null);
+          setSenderFailed(true);
+        }
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [open, drafts.enabled, selectedProjectId]);
+
+  function save(
+    fields: Partial<{
+      projectId: string;
+      email: string;
+      name: string;
+      subject: string;
+      markdown: string;
+      snooze: string | null;
+    }>,
+  ) {
+    if (!drafts.enabled || !drafts.ready) return;
+    const destination = fields.projectId ?? selectedProjectId;
+    if (!destination) return;
+    const content = {
+      kind: "firstEmail" as const,
+      projectId: destination,
+      expectedVersion: visibleVersion.current,
+      recipientEmail: fields.email ?? email,
+      recipientName: fields.name ?? name,
+      subject: fields.subject ?? subject,
+      contentMarkdown: fields.markdown ?? markdown,
+      snoozedUntil: fields.snooze === undefined ? snooze : fields.snooze,
+    };
+    if (
+      !localDraftId.current &&
+      !content.recipientEmail &&
+      !content.subject &&
+      !content.contentMarkdown
+    )
+      return;
+    const id = localDraftId.current ?? crypto.randomUUID();
+    localDraftId.current = id;
+    setEditing(id);
+    drafts.edit(id, content);
+  }
 
   useEffect(() => {
     const query = recipientQuery.safeParse({ query: email });
@@ -109,42 +238,108 @@ export function NewOutboundMail({
     };
   }, [email, open, selectedProjectId]);
 
-  function edit(setter: (value: string) => void, value: string): void {
-    idempotency.current = null;
+  function edit(field: "name" | "subject" | "markdown", value: string) {
     setSubmissionError(null);
-    setter(value);
+    const set = { name: setName, subject: setSubject, markdown: setMarkdown };
+    set[field](value);
+    save({ [field]: value });
   }
 
   function selectRecipient(recipient: Recipient): void {
-    idempotency.current = null;
     setSubmissionError(null);
     selectedSuggestion.current = recipient;
     setEmail(recipient.email);
     setName(recipient.name);
+    save({ email: recipient.email, name: recipient.name });
     setRecipients([]);
     setLookupStatus("idle");
     subjectInput.current?.focus();
   }
 
   function editEmail(value: string): void {
+    setSubmissionError(null);
     const normalized = value.trim().toLowerCase();
     const selected = selectedSuggestion.current;
-    if (selected && normalized !== selected.email.trim().toLowerCase()) {
-      if (name === selected.name) setName("");
+    const clearName = Boolean(
+      selected && normalized !== selected.email.trim().toLowerCase() && name === selected.name,
+    );
+    if (clearName) setName("");
+    if (selected && normalized !== selected.email.trim().toLowerCase())
       selectedSuggestion.current = null;
-    }
-    edit(setEmail, value);
+    setEmail(value);
+    save({ email: value, ...(clearName ? { name: "" } : {}) });
   }
 
   function editProject(value: string): void {
     const selected = selectedSuggestion.current;
-    if (selected?.name === name) setName("");
+    const clearName = selected?.name === name;
+    if (clearName) setName("");
+    if (value !== selectedProjectId) {
+      localDraftId.current = null;
+      visibleVersion.current = null;
+      setEditing(null);
+      setSnooze(null);
+    }
     selectedSuggestion.current = null;
-    edit(setProjectId, value);
+    setSuggestion(null);
+    setProjectId(value);
+    save({ projectId: value, snooze: null, ...(clearName ? { name: "" } : {}) });
+  }
+
+  async function assist(rewrite: boolean) {
+    if (!selectedProjectId || assisting || markdown.length > 8000 || !navigator.onLine) return;
+    const selection = rewrite ? readDraftSelection(editor.current) : undefined;
+    setAssisting(true);
+    setAssistFailed(false);
+    setSuggestion(null);
+    try {
+      const response = await fetch(`/api/v1/projects/${selectedProjectId}/outbound/draft-assist`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          subject,
+          recipientName: name,
+          current: markdown,
+          draftVersion: remote?.version ?? 0,
+          ...(rewrite ? { rewrite: selection ? { selection } : {} } : {}),
+        }),
+      });
+      if (!response.ok) throw new Error("draft_assist_unavailable");
+      const result = z.object({ text: z.string() }).parse(await response.json());
+      setSuggestion({
+        original: markdown,
+        replacement: result.text,
+        ...(selection ? { selection } : {}),
+      });
+    } catch {
+      setAssistFailed(true);
+    } finally {
+      setAssisting(false);
+    }
+  }
+
+  function resolve(choice: "local" | "server") {
+    if (!editing || !pending?.conflict) return;
+    const saved = pending.conflict;
+    const resolvedId = drafts.resolve(editing, choice) ?? null;
+    localDraftId.current = resolvedId;
+    setEditing(resolvedId);
+    visibleVersion.current = saved.discardedAt ? null : saved.version;
+    if (choice === "server") {
+      if (saved.discardedAt) setOpen(false);
+      else loadFields(draftWriteFrom(saved));
+    }
   }
 
   async function queue(): Promise<void> {
-    if (!selectedProjectId || sendingRef.current) return;
+    if (
+      !selectedProjectId ||
+      sendingRef.current ||
+      pending?.conflict ||
+      !navigator.onLine ||
+      (drafts.enabled && !canSend)
+    )
+      return;
     setSubmissionError(null);
     const draft = outboundMailInput.omit({ idempotencyKey: true }).safeParse({
       email,
@@ -157,16 +352,16 @@ export function NewOutboundMail({
       return;
     }
 
-    const identity = JSON.stringify(draft.data);
-    const key =
-      idempotency.current?.identity === identity ? idempotency.current.key : crypto.randomUUID();
-    idempotency.current = { identity, key };
-    const body = outboundMailInput.parse({ ...draft.data, idempotencyKey: key });
-
     sendingRef.current = true;
     setSending(true);
+    const scope = `${operatorId}:${selectedProjectId}:${editing ?? "outbound"}`;
     let ticketId: string | null = null;
     try {
+      const attempt = await beginDelivery(scope, draft.data);
+      const body = outboundMailInput.parse({
+        ...draft.data,
+        idempotencyKey: attempt.idempotencyKey,
+      });
       const response = await fetch(
         `/api/v1/projects/${encodeURIComponent(selectedProjectId)}/outbound`,
         {
@@ -176,6 +371,7 @@ export function NewOutboundMail({
         },
       );
       if (!response.ok) {
+        if (response.status < 500) forgetDelivery(scope);
         setSubmissionError(response.status === 409 ? "conflict" : "error");
       } else {
         const result = outboundMailResult.safeParse(await response.json());
@@ -190,7 +386,14 @@ export function NewOutboundMail({
     }
 
     if (!ticketId) return;
-    idempotency.current = null;
+    forgetDelivery(scope);
+    if (editing) drafts.discard(editing);
+    localDraftId.current = null;
+    visibleVersion.current = null;
+    setEditing(null);
+    setSnooze(null);
+    setUndo(null);
+    setSuggestion(null);
     selectedSuggestion.current = null;
     setEmail("");
     setName("");
@@ -201,30 +404,39 @@ export function NewOutboundMail({
     onQueued(ticketId);
   }
 
-  if (projects.length === 0) return null;
+  const effective = sender?.projectId === selectedProjectId ? sender : null;
+  const canSend = !drafts.enabled || Boolean(effective?.canSend);
+  const from = effective?.from
+    ? `${effective.from.name} <${effective.from.address}>`
+    : selectedProject?.from;
+  const busy = sending || assisting;
+  const disabled = busy || (drafts.enabled && !drafts.ready);
+  if (availableProjects.length === 0) return null;
 
   return (
     <Dialog.Root
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && sendingRef.current) return;
+        if (!nextOpen && (sendingRef.current || assisting)) return;
         setOpen(nextOpen);
       }}
     >
-      <Dialog.Trigger className="primary new-outbound-mail-trigger">
-        {t("newOutboundMail")}
-      </Dialog.Trigger>
+      {projects.length > 0 && (
+        <Dialog.Trigger className="primary new-outbound-mail-trigger">
+          {t("newOutboundMail")}
+        </Dialog.Trigger>
+      )}
       <Dialog.Portal>
         <Dialog.Backdrop className="modal-backdrop" />
         <Dialog.Popup
-          className="modal outbound-mail-modal"
+          className={`modal outbound-mail-modal ${focused ? "operator-compose-focused" : ""}`}
           aria-labelledby={titleId}
-          initialFocus={projects.length > 1 ? projectInput : recipientInput}
+          initialFocus={availableProjects.length > 1 ? projectInput : recipientInput}
         >
           <Dialog.Close
             className="icon-button modal-close"
             aria-label={t("close")}
-            disabled={sending}
+            disabled={disabled}
           >
             <X size={18} aria-hidden="true" />
           </Dialog.Close>
@@ -244,21 +456,31 @@ export function NewOutboundMail({
                 onChange={(event) => {
                   editProject(event.target.value);
                 }}
-                disabled={sending}
+                disabled={disabled}
                 required
               >
-                {projects.length > 1 && <option value="">{t("outboundMailChooseProject")}</option>}
-                {projects.map((project) => (
+                {availableProjects.length > 1 && (
+                  <option value="">{t("outboundMailChooseProject")}</option>
+                )}
+                {availableProjects.map((project) => (
                   <option key={project.id} value={project.id}>
                     {project.name}
                   </option>
                 ))}
               </select>
             </label>
-            {selectedProject?.from && (
+            {from && (
               <p className="muted">
-                {t("outboundMailFrom")}: {selectedProject.from}
+                {t("outboundMailFrom")}: {from}
               </p>
+            )}
+            {senderFailed && <p role="status">{t("operatorSenderUnavailable")}</p>}
+            {drafts.status === "offline" && <p role="status">{t("operatorDraftOffline")}</p>}
+            {drafts.storageUnavailable && (
+              <p role="status">{t("operatorDraftStorageUnavailable")}</p>
+            )}
+            {pending?.conflict && (
+              <OperatorDraftConflict remote={pending.conflict} resolve={resolve} />
             )}
             <label>
               {t("outboundMailRecipient")}
@@ -273,7 +495,7 @@ export function NewOutboundMail({
                 placeholder={t("outboundMailRecipientPlaceholder")}
                 maxLength={outboundMailLimits.email}
                 required
-                disabled={sending}
+                disabled={disabled}
               />
             </label>
             {lookupStatus === "searching" && (
@@ -301,7 +523,7 @@ export function NewOutboundMail({
                       onClick={() => {
                         selectRecipient(recipient);
                       }}
-                      disabled={sending}
+                      disabled={disabled}
                     >
                       {recipient.name ? `${recipient.name} · ${recipient.email}` : recipient.email}
                     </button>
@@ -316,10 +538,10 @@ export function NewOutboundMail({
                 value={name}
                 onChange={(event) => {
                   selectedSuggestion.current = null;
-                  edit(setName, event.target.value);
+                  edit("name", event.target.value);
                 }}
                 maxLength={outboundMailLimits.name}
-                disabled={sending}
+                disabled={disabled}
               />
             </label>
             <label>
@@ -328,26 +550,111 @@ export function NewOutboundMail({
                 ref={subjectInput}
                 value={subject}
                 onChange={(event) => {
-                  edit(setSubject, event.target.value);
+                  edit("subject", event.target.value);
                 }}
                 maxLength={outboundMailLimits.subject}
                 required
-                disabled={sending}
+                disabled={disabled}
               />
             </label>
+            {drafts.enabled && (
+              <CompositionTools
+                input={editor}
+                text={markdown}
+                disabled={disabled}
+                focused={focused}
+                onFocusMode={() => {
+                  setFocused(!focused);
+                }}
+                edit={(value) => {
+                  edit("markdown", value);
+                }}
+              />
+            )}
             <label>
               {t("outboundMailMarkdown")}
               <textarea
+                ref={editor}
                 value={markdown}
                 onChange={(event) => {
-                  edit(setMarkdown, event.target.value);
+                  edit("markdown", event.target.value);
                 }}
                 rows={10}
                 maxLength={outboundMailLimits.markdown}
                 required
-                disabled={sending}
+                disabled={disabled}
               />
             </label>
+            {drafts.enabled && (
+              <div className="composition-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={disabled || !selectedProjectId}
+                  onClick={() => {
+                    void assist(false);
+                  }}
+                >
+                  {t(assisting ? "assistWorking" : "assistButton")}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={disabled || !selectedProjectId || !markdown.trim()}
+                  onClick={() => {
+                    void assist(true);
+                  }}
+                >
+                  {t("operatorRewrite")}
+                </button>
+                {undo !== null && (
+                  <DraftUndo
+                    onUndo={() => {
+                      edit("markdown", undo);
+                      setUndo(null);
+                    }}
+                  />
+                )}
+              </div>
+            )}
+            {assistFailed && (
+              <p role="alert" className="error">
+                {t("assistFailed")}
+              </p>
+            )}
+            {suggestion && (
+              <DraftSuggestion
+                suggestion={suggestion}
+                text={markdown}
+                onDismiss={() => {
+                  setSuggestion(null);
+                }}
+                onApply={(value) => {
+                  setUndo(markdown);
+                  edit("markdown", value);
+                  setSuggestion(null);
+                }}
+              />
+            )}
+            {drafts.enabled && editing && (
+              <details>
+                <summary>{t("operatorSnoozeDraft")}</summary>
+                <label>
+                  {t("operatorSnoozeDraft")}
+                  <input
+                    type="datetime-local"
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      const date = value ? new Date(value) : null;
+                      if (date && Number.isNaN(date.getTime())) return;
+                      const next = date?.toISOString() ?? null;
+                      setSnooze(next);
+                      save({ snooze: next });
+                    }}
+                  />
+                </label>
+              </details>
+            )}
             {submissionError && (
               <p className="error" role="alert">
                 {t(submissionError === "conflict" ? "outboundMailConflict" : "outboundMailError")}
@@ -359,10 +666,14 @@ export function NewOutboundMail({
               </p>
             )}
             <div className="modal-actions">
-              <Dialog.Close className="secondary" disabled={sending}>
+              <Dialog.Close className="secondary" disabled={disabled}>
                 {t("cancel")}
               </Dialog.Close>
-              <button className="primary" type="submit" disabled={sending}>
+              <button
+                className="primary"
+                type="submit"
+                disabled={disabled || !canSend || Boolean(pending?.conflict)}
+              >
                 {t(sending ? "outboundMailQueuing" : "outboundMailQueue")}
               </button>
             </div>

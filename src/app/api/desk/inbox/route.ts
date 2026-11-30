@@ -1,3 +1,5 @@
+import { operatorWorkspaceEnabled } from "../../../../server/env";
+import { ticketAttention } from "../../../../server/desk-attention";
 import { inboxQuery } from "../../../../domain/inbox";
 import { failure } from "../../../../server/api/router";
 import { identify } from "../../../../server/principal";
@@ -20,7 +22,18 @@ export async function GET(request: Request) {
         cursor: cursor ? (JSON.parse(cursor) as unknown) : undefined,
       }),
     );
-    return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
+    if (!operatorWorkspaceEnabled())
+      return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
+    const attention = await ticketAttention(
+      principal,
+      result.rows.map((row) => row.id),
+      new Date(),
+    );
+    const rows = result.rows.map((row) => ({ ...row, attention: attention.get(row.id) ?? null }));
+    return Response.json(
+      { ...result, rows },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error) {
     return failure(error);
   }

@@ -77,7 +77,7 @@ test("keeps the addresses of the topics, and the back button leads from one area
   await page.goto("/?settings=account");
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
 test("opens the same topics through the helper of the other specs", async ({ page, signIn }) => {

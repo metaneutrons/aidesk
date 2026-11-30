@@ -21,7 +21,9 @@ test("starts new email conversations with a known contact and a new address", as
       .getByRole("combobox", { name: "Project", exact: true })
       .selectOption({ label: desk.projects.alpha.name });
     await expect(
-      dialog.getByText(`From: ${desk.prefix}-alpha@support.local`, { exact: true }),
+      dialog.getByText(`From: ${desk.projects.alpha.name} <${desk.prefix}-alpha@support.local>`, {
+        exact: true,
+      }),
     ).toBeVisible();
   }
   async function queue(subject: string, body: string) {

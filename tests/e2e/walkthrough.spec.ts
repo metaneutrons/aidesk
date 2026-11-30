@@ -61,6 +61,7 @@ test.describe("operator in German with a dark system", () => {
   }) => {
     await signIn();
     await page.goto("/");
+    await page.getByRole("navigation").getByRole("button", { name: "Übersicht" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Übersicht");
     expect(await audit(page)).toEqual([]);
     await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
@@ -171,7 +172,7 @@ test("the desk can be used with the keyboard alone", async ({
   test.skip(browserName === "webkit", "Tab does not reach buttons in Safari by default.");
   await signIn();
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inbox");
   // The first Tab lands on something that can be seen, and the navigation is reached in order.
   await page.keyboard.press("Tab");
   expect(await focusShown(page)).toBe(true);
@@ -187,7 +188,7 @@ test("the desk can be used with the keyboard alone", async ({
   }
   for (const wanted of ["Inbox", "Settings", "Sign out"])
     expect(reached.join("|")).toContain(wanted);
-  // Open a ticket with Enter and write a note with the keyboard.
+  // Open a ticket with Enter and edit the reply from the keyboard.
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).focus();
   await page.keyboard.press("Enter");
   const row = page
@@ -199,9 +200,10 @@ test("the desk can be used with the keyboard alone", async ({
   await page.keyboard.press("Enter");
   const field = page.getByRole("textbox", { name: "Write your reply in Markdown…" });
   await expect(field).toBeVisible();
-  await field.focus();
-  await page.keyboard.type("A note written with the keyboard");
-  await expect(field).toHaveValue("A note written with the keyboard");
+  await expect(field).toBeEditable();
+  await field.press("ControlOrMeta+a");
+  await page.keyboard.type("A reply written with the keyboard");
+  await expect(field).toHaveValue("A reply written with the keyboard");
   // The dialog of a new project (in the settings) traps the focus and gives it back.
   await openSettings(page, "Projects");
   await page.getByRole("button", { name: "New project" }).focus();

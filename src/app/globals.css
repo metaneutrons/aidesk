@@ -3726,3 +3726,70 @@ section.notifications {
     overflow-wrap: anywhere;
     text-align: left;
 }
+
+.operator-project-badge {
+    display: inline-flex;
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 0.3rem;
+    padding: 0.12rem 0.4rem;
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
+.operator-attention,
+.operator-attention > span {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.operator-attention {
+    gap: 0.65rem;
+    color: var(--text);
+    font-size: 0.75rem;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 650;
+}
+
+.conversation-header .operator-attention {
+    margin-inline-start: 0.55rem;
+}
+
+.operator-draft-picker {
+    margin: 0.35rem 0.85rem;
+}
+
+.operator-draft-conflict {
+    border: 1px solid var(--line);
+    border-radius: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    margin-block: 0.45rem;
+}
+
+.operator-draft-conflict pre {
+    max-height: 12rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.composition-tools {
+    display: flex;
+    gap: 0.3rem;
+    align-items: center;
+}
+
+.conversation:has(> .operator-compose-focused) > .message-list,
+.conversation:has(> .operator-compose-focused) .ticket-tools,
+.inbox-layout:has(.operator-compose-focused) > :is(.ticket-list, [role="separator"]) {
+    display: none;
+}
+
+.operator-compose-focused textarea {
+    min-height: min(45dvh, 28rem);
+}

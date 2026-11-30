@@ -1,4 +1,7 @@
 "use client";
+import { OperatorDevicePairing } from "./operator-device-pairing";
+import { OperatorBrowserPush } from "./operator-browser-push";
+import { OperatorProjectSettings } from "./operator-project-settings";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -138,6 +141,7 @@ export function Settings({
   locale,
   initialTopic,
   initialProject,
+  workspaceEnabled,
 }: {
   // The account of the person, or the settings of the workspace and the projects.
   area: SettingsArea;
@@ -148,6 +152,7 @@ export function Settings({
   // The topic and the project that the address named, when the settings were opened by an address.
   initialTopic: string | null;
   initialProject: string | null;
+  workspaceEnabled: boolean;
 }) {
   const t = useTranslations();
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -291,11 +296,32 @@ export function Settings({
       case "profile":
         return <Profile />;
       case "notifications":
-        return <NotificationPreferences />;
+        return (
+          <>
+            <NotificationPreferences />
+            <OperatorBrowserPush
+              accountId={viewerId}
+              labels={{
+                title: t("operatorPushTitle"),
+                hint: t("operatorPushHint"),
+                enable: t("operatorPushEnable"),
+                disable: t("operatorPushDisable"),
+                loading: t("operatorPushLoading"),
+                enabled: t("operatorPushEnabled"),
+                disabled: t("operatorPushDisabled"),
+                unsupported: t("operatorPushUnsupported"),
+                denied: t("operatorPushDenied"),
+                unavailable: t("operatorPushUnavailable"),
+                error: t("operatorPushError"),
+              }}
+            />
+          </>
+        );
       case "security":
         return (
           <>
             <SignIn locale={locale} />
+            <OperatorDevicePairing />
             {owner && <OwnerPasskeys locale={locale} />}
           </>
         );
@@ -346,14 +372,24 @@ export function Settings({
     switch (active) {
       case "general":
         return (
-          <Configuration
-            key={p}
-            projectId={p}
-            name={name}
-            canWrite={a.includes("config.write")}
-            canApprove={a.includes("config.approve")}
-            connectionsStamp={connectionsStamp}
-          />
+          <>
+            <Configuration
+              key={p}
+              projectId={p}
+              name={name}
+              canWrite={a.includes("config.write")}
+              canApprove={a.includes("config.approve")}
+              connectionsStamp={connectionsStamp}
+            />
+            {workspaceEnabled && (
+              <OperatorProjectSettings
+                key={`operator-${p}`}
+                projectId={p}
+                canWrite={a.includes("config.write")}
+                canApprove={a.includes("config.approve")}
+              />
+            )}
+          </>
         );
       case "connections":
         return (

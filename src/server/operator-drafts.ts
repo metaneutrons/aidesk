@@ -1,3 +1,8 @@
+import {
+  operatorDraftDiscard,
+  operatorDraftSyncQuery,
+  operatorDraftWrite,
+} from "../domain/operator-drafts";
 import { createHash } from "node:crypto";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -5,50 +10,8 @@ import { allowedProjectIds, permits, type Action, type Principal } from "../doma
 import { db } from "./db";
 import { operatorDrafts, projects, tickets } from "./db/schema";
 import { DomainError } from "./errors";
-import { outboundMailActions, outboundMailLimits } from "../domain/outbound-mail";
+import { outboundMailActions } from "../domain/outbound-mail";
 import type { Tx } from "./changes";
-
-const revision = z.number().int().min(1).max(2_147_483_647);
-const timestamp = z.iso.datetime({ offset: true });
-const draftContent = {
-  contentMarkdown: z.string().max(outboundMailLimits.markdown),
-  snoozedUntil: timestamp.nullable(),
-};
-const ticketDraft = {
-  ...draftContent,
-  kind: z.enum(["reply", "note"]),
-  ticketId: z.uuid(),
-  baseTicketRevision: revision,
-};
-const firstEmail = {
-  ...draftContent,
-  kind: z.literal("firstEmail"),
-  subject: z.string().max(outboundMailLimits.subject),
-  recipientEmail: z.union([z.email().max(254), z.literal("")]),
-  recipientName: z.string().max(outboundMailLimits.name),
-};
-const writeFields = { projectId: z.uuid(), expectedVersion: revision.nullable() };
-export const operatorDraftWrite = z.discriminatedUnion("kind", [
-  z.strictObject({ ...writeFields, ...ticketDraft }),
-  z.strictObject({ ...writeFields, ...firstEmail }),
-]);
-export const operatorDraftDiscard = z.strictObject({ expectedVersion: revision });
-export const operatorDraftResponse = z.object({
-  id: z.uuid(),
-  projectId: z.uuid(),
-  kind: z.enum(["reply", "note", "firstEmail"]),
-  ticketId: z.uuid().nullable(),
-  baseTicketRevision: revision.nullable(),
-  contentMarkdown: draftContent.contentMarkdown,
-  subject: firstEmail.subject.nullable(),
-  recipientEmail: firstEmail.recipientEmail.nullable(),
-  recipientName: firstEmail.recipientName.nullable(),
-  snoozedUntil: timestamp.nullable(),
-  version: revision,
-  createdAt: timestamp,
-  lastHumanEditAt: timestamp,
-  discardedAt: timestamp.nullable(),
-});
 
 type Draft = typeof operatorDrafts.$inferSelect;
 
@@ -102,20 +65,6 @@ export async function listOperatorDrafts(principal: Principal) {
     .orderBy(operatorDrafts.createdAt, operatorDrafts.id);
   return rows.filter((draft) => canReadOperatorDraft(principal, draft)).map(draftView);
 }
-
-export const operatorDraftSyncQuery = z.object({
-  cursor: z
-    .string()
-    .regex(/^[a-zA-Z0-9_-]{43}\.[0-9]{1,16}$/)
-    .optional(),
-});
-
-export const operatorDraftSyncResponse = z.object({
-  cursor: z.string(),
-  reset: z.boolean(),
-  activeIds: z.array(z.uuid()),
-  changes: z.array(operatorDraftResponse),
-});
 
 export async function syncOperatorDrafts(principal: Principal, rawCursor: string | undefined) {
   requireOperator(principal);
