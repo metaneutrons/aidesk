@@ -1,6 +1,22 @@
 import { z } from "zod";
+const optionalSetting = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.string().min(1).optional(),
+);
 const schema = z.object({
   APP_URL: z.url().default("http://localhost:3000"),
+  OPERATOR_WORKSPACE_ENABLED: z.enum(["true", "false"]).default("true"),
+  APNS_TEAM_ID: optionalSetting,
+  APNS_KEY_ID: optionalSetting,
+  APNS_PRIVATE_KEY: optionalSetting,
+  APNS_TOPIC: optionalSetting,
+  APNS_ENVIRONMENT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["production", "sandbox"]).default("production"),
+  ),
+  VAPID_SUBJECT: optionalSetting,
+  VAPID_PUBLIC_KEY: optionalSetting,
+  VAPID_PRIVATE_KEY: optionalSetting,
   DATABASE_URL: z.string().min(1),
   // A platform that starts many short-lived instances needs few connections for each, and a pooler
   // in transaction mode does not keep prepared statements: DATABASE_POOL_MAX=1 and
@@ -79,3 +95,5 @@ export function env(): z.infer<typeof schema> {
   cached ??= schema.parse(process.env);
   return cached;
 }
+
+export const operatorWorkspaceEnabled = () => env().OPERATOR_WORKSPACE_ENABLED === "true";

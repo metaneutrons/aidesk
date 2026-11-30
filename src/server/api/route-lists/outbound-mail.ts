@@ -1,14 +1,54 @@
 import {
+  assistFirstEmail,
+  firstEmailAssistInput,
+  firstEmailAssistOutput,
+} from "../../first-email-assist";
+import { z } from "zod";
+import {
   agentOutboundMailActions,
   outboundMailInput,
   outboundMailResult,
   recipientQuery,
   recipientResults,
 } from "../../../domain/outbound-mail";
-import { findRecipients, queueOutboundMail } from "../../outbound-mail";
+import { composerContext, findRecipients, queueOutboundMail } from "../../outbound-mail";
 import type { Route } from "../route-types";
 
 export const OutboundMailRoutes: Route[] = [
+  {
+    id: "tickets.outbound_assist",
+    operatorWorkspace: true,
+    method: "POST",
+    path: "/projects/{projectId}/outbound/draft-assist",
+    tag: "Operator workspace",
+    summary: "Generate a preview or rewrite for a first email without queuing delivery",
+    access: "ticket.reply",
+    mcp: { not: "Human composition workspace" },
+    body: firstEmailAssistInput,
+    response: firstEmailAssistOutput,
+    run: ({ principal, params, input }) =>
+      assistFirstEmail(principal, params.projectId ?? "", input),
+  },
+  {
+    id: "tickets.composer_context",
+    operatorWorkspace: true,
+    method: "GET",
+    path: "/projects/{projectId}/composer-context",
+    tag: "Operator workspace",
+    summary: "Resolve the effective sender and availability of first-email composition",
+    access: "ticket.reply",
+    mcp: { not: "Human composition workspace" },
+    response: z.object({
+      projectId: z.uuid(),
+      shortLabel: z.string(),
+      color: z.string(),
+      defaultLanguage: z.string(),
+      from: z.object({ address: z.string(), name: z.string() }).nullable(),
+      archived: z.boolean(),
+      canSend: z.boolean(),
+    }),
+    run: ({ principal, params }) => composerContext(principal, params.projectId ?? ""),
+  },
   {
     id: "tickets.recipients",
     method: "GET",

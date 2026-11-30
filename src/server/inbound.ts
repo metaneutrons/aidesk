@@ -1,3 +1,4 @@
+import { queueInboundSuggestion } from "./operator-suggestions";
 import { assertProjectOpen } from "./archive";
 import { createHash } from "node:crypto";
 import { and, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
@@ -566,6 +567,8 @@ export async function processIngress(
     const [project] = await tx
       .select({
         name: projects.name,
+        slug: projects.slug,
+        color: projects.color,
         defaultLanguage: projects.defaultLanguage,
         settings: projects.settings,
       })
@@ -688,6 +691,8 @@ export async function processIngress(
         subject,
       },
     );
+    if (project && (ai.junk === null || ai.junk.state === "support"))
+      await queueInboundSuggestion(tx, { ...project, id: entry.projectId }, ticket.id);
     return finish(ticket.id, "processed", target ? "follow_up" : "created");
   });
 }

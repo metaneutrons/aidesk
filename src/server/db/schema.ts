@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   customType,
   index,
   integer,
   jsonb,
   pgEnum,
+  pgSequence,
   pgTable,
   text,
   timestamp,
@@ -1023,3 +1025,54 @@ export const issueDrafts = pgTable("issue_draft", {
   createdAt: created(),
   updatedAt: updated(),
 });
+
+export const operatorDraftChange = pgSequence("operator_draft_change");
+export const operatorDrafts = pgTable(
+  "operator_draft",
+  {
+    id: uuid("id").primaryKey(),
+    change: bigint("change", { mode: "number" })
+      .notNull()
+      .default(sql`nextval('operator_draft_change')`),
+    operatorId: text("operator_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"reply" | "note" | "firstEmail">().notNull(),
+    contentMarkdown: text("content_markdown").notNull(),
+    subject: text("subject"),
+    recipientEmail: text("recipient_email"),
+    recipientName: text("recipient_name"),
+    baseTicketRevision: integer("base_ticket_revision"),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: created(),
+    lastHumanEditAt: timestamp("last_human_edit_at", { withTimezone: true }).notNull().defaultNow(),
+    discardedAt: timestamp("discarded_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("operator_draft_operator_project_idx").on(table.operatorId, table.projectId),
+    index("operator_draft_operator_change_idx").on(table.operatorId, table.change),
+    index("operator_draft_ticket_idx").on(table.ticketId),
+  ],
+);
+
+export { devicePairingAttempts, devicePairingChallenges, pairedDevices } from "./device-schema";
+
+export const operatorSuggestions = pgTable("operator_suggestion", {
+  ticketId: uuid("ticket_id")
+    .primaryKey()
+    .references(() => tickets.id, { onDelete: "cascade" }),
+  ticketRevision: integer("ticket_revision").notNull(),
+  promptVersion: integer("prompt_version").notNull(),
+  markdown: text("markdown").notNull(),
+  truncated: boolean("truncated").notNull(),
+  preparedAt: timestamp("prepared_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export { operatorQueueSnapshots, operatorQueueSnapshotItems } from "./operator-queue-schema";
+
+export { operatorPushDevices } from "./operator-push-schema";

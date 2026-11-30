@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { auth } from "./auth";
 import { db } from "./db";
+import { pairedDevices } from "./db/device-schema";
 import { agents, projects, user } from "./db/schema";
 import { grantsOf } from "./grants";
 import { DomainError } from "./errors";
@@ -35,16 +36,65 @@ async function readOnlyWhenArchived(grants: Grant[]): Promise<Grant[]> {
       : grant,
   );
 }
-export async function identify(headers: Headers): Promise<Principal> {
+export async function identify(
+  headers: Headers,
+  options: { pairedDevices?: boolean } = {},
+): Promise<Principal> {
   const bearer = headers.get("authorization");
   if (bearer) {
     if (!bearer.startsWith("Bearer ")) throw new DomainError("unauthenticated", 401);
+    const credential = bearer.slice(7);
+    if (credential.startsWith("aidesk_device_")) {
+      if (!options.pairedDevices) throw new DomainError("unauthenticated", 401);
+      const [device] = await db()
+        .select({
+          id: pairedDevices.id,
+          userId: user.id,
+          active: user.active,
+          owner: user.owner,
+        })
+        .from(pairedDevices)
+        .innerJoin(user, eq(pairedDevices.userId, user.id))
+        .where(
+          and(
+            eq(pairedDevices.tokenHash, tokenHash(credential)),
+            isNull(pairedDevices.revokedAt),
+            eq(user.active, true),
+          ),
+        )
+        .limit(1);
+      if (!device) throw new DomainError("unauthenticated", 401);
+
+      const now = new Date();
+      await db()
+        .update(pairedDevices)
+        .set({ lastUsedAt: now })
+        .where(
+          and(
+            eq(pairedDevices.id, device.id),
+            isNull(pairedDevices.revokedAt),
+            or(
+              isNull(pairedDevices.lastUsedAt),
+              lt(pairedDevices.lastUsedAt, new Date(now.getTime() - 5 * 60_000)),
+            ),
+          ),
+        );
+
+      return {
+        id: device.userId,
+        deviceId: device.id,
+        kind: "human",
+        active: device.active,
+        owner: device.owner,
+        grants: await readOnlyWhenArchived(await grantsOf(device.userId)),
+      };
+    }
     const [agent] = await db()
       .select()
       .from(agents)
       .where(
         and(
-          eq(agents.tokenHash, tokenHash(bearer.slice(7))),
+          eq(agents.tokenHash, tokenHash(credential)),
           eq(agents.active, true),
           gt(agents.expiresAt, new Date()),
         ),

@@ -34,6 +34,7 @@ The same operations are open to people, scripts and AI agents. The web interface
 | New email | Start a ticket from the desk using the project’s outgoing address. Pick a previous contact or enter a new recipient. |
 | Customer portal | A private page per ticket reached through a personal link, with replies that arrive in the desk |
 | REST API | A published [OpenAPI 3.1 definition](docs/api/openapi.json) generated from one route table |
+| Operator workspace API | [Device pairing, cross-project queue, synchronized drafts and optional push](docs/plans/operator-workspace.md) |
 | MCP server | Streamable HTTP with project-scoped bearer tokens; tools come from the same route table |
 | Operations | Versioned configuration, texts and connections that people and agents can edit under the approval policy |
 | Webhooks | Signed events (new ticket, received message, status change, agent draft, proposed change) delivered to endpoints of a project, with retries |

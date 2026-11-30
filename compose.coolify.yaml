@@ -31,6 +31,15 @@ x-environment: &environment
   # where Docker resolves a bare `postgres` to the database of Coolify itself.
   DATABASE_URL: postgresql://aidesk:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@aidesk-postgres:5432/aidesk
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?32 characters or more}
+  OPERATOR_WORKSPACE_ENABLED: ${OPERATOR_WORKSPACE_ENABLED:-true}
+  APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+  APNS_KEY_ID: ${APNS_KEY_ID:-}
+  APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
+  APNS_TOPIC: ${APNS_TOPIC:-}
+  APNS_ENVIRONMENT: ${APNS_ENVIRONMENT:-production}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?64 hexadecimal characters}
   # The storage of this file, fixed for the same reason as the database address.
   S3_ENDPOINT: http://aidesk-storage:9000

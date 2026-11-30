@@ -30,6 +30,7 @@ export interface Grant {
 export interface Principal {
   id: string;
   kind: "human" | "agent";
+  deviceId?: string;
   active: boolean;
   owner: boolean;
   grants: readonly Grant[];

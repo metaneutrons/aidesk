@@ -3,7 +3,14 @@ import { and, eq, gt, isNotNull, like, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
 import { db } from "./db";
-import { audit, connections, twoFactor, verification, webhooks } from "./db/schema";
+import {
+  audit,
+  connections,
+  operatorPushDevices,
+  twoFactor,
+  verification,
+  webhooks,
+} from "./db/schema";
 import { DomainError } from "./errors";
 import { env } from "./env";
 import { authSecrets, sealSecret, sealState, unsealSecret } from "./secrets";
@@ -65,6 +72,8 @@ async function groups(): Promise<{ name: string; key: KeyGroup["key"]; rows: Row
   const webhookRows = await db()
     .select({ id: webhooks.id, value: webhooks.secretCiphertext })
     .from(webhooks);
+  const pushDevices = await db().execute<{ id: string; value: string }>(sql`
+    select id, credentials as value from ${operatorPushDevices}`);
   const sso = await db().execute<{ id: string; oidc: string | null; saml: string | null }>(
     sql`select id, oidc_config as oidc, saml_config as saml from sso_provider`,
   );
@@ -130,6 +139,18 @@ async function groups(): Promise<{ name: string; key: KeyGroup["key"]; rows: Row
                 .where(and(eq(webhooks.id, row.id), eq(webhooks.secretCiphertext, old)))
                 .returning({ id: webhooks.id })
             ).length,
+        ),
+      ),
+    },
+    {
+      name: "push_devices",
+      key: "encryption",
+      rows: [...pushDevices].map((row) =>
+        sealedRow(row.value, async (next, old) =>
+          db().execute(sql`
+            update ${operatorPushDevices}
+            set credentials = ${next}
+            where id = ${row.id} and credentials = ${old}`),
         ),
       ),
     },

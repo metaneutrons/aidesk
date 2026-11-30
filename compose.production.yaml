@@ -44,6 +44,15 @@ x-environment: &environment
   APP_URL: ${APP_URL:?The address the product is reached at, for example https://desk.example.org}
   DATABASE_URL: ${DATABASE_URL:-postgresql://aidesk:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD or DATABASE_URL}@postgres:5432/aidesk}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?32 characters or more}
+  OPERATOR_WORKSPACE_ENABLED: ${OPERATOR_WORKSPACE_ENABLED:-true}
+  APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+  APNS_KEY_ID: ${APNS_KEY_ID:-}
+  APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
+  APNS_TOPIC: ${APNS_TOPIC:-}
+  APNS_ENVIRONMENT: ${APNS_ENVIRONMENT:-production}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?64 hexadecimal characters}
   S3_ENDPOINT: ${S3_ENDPOINT:-http://storage:9000}
   S3_REGION: ${S3_REGION:-us-east-1}

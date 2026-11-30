@@ -17,6 +17,7 @@ import {
   issueDrafts,
   jobs,
   messages,
+  operatorDrafts,
   participants,
   portalBranding,
   projectExports,
@@ -140,6 +141,21 @@ async function measure(tx: Reader, scope: Scope) {
       ${messageIds.length ? sql`or payload->>'messageId' = any(${list(messageIds)})` : sql``}
       ${ingressRows.length ? sql`or payload->>'ingressId' = any(${list(ingressRows.map((row) => row.id))})` : sql``}
     )`);
+  const draftIds =
+    ids.length || email
+      ? await tx
+          .select({ id: operatorDrafts.id })
+          .from(operatorDrafts)
+          .where(
+            and(
+              eq(operatorDrafts.projectId, project),
+              or(
+                ids.length ? inArray(operatorDrafts.ticketId, ids) : undefined,
+                email ? sql`lower(${operatorDrafts.recipientEmail}) = ${email}` : undefined,
+              ),
+            ),
+          )
+      : [];
   const counts: ErasureCounts = {
     tickets: ids.length,
     messages: messageIds.length,
@@ -155,6 +171,7 @@ async function measure(tx: Reader, scope: Scope) {
     runs,
     jobs: jobRows.length,
     ingress: ingressRows.length,
+    ...(draftIds.length ? { compositionDrafts: draftIds.length } : {}),
   };
   const delivered = jobRows.filter(
     (row) => row.type === "webhook.deliver" && row.status === "succeeded",
@@ -177,6 +194,7 @@ async function measure(tx: Reader, scope: Scope) {
     counts,
     outOfReach: { webhookEvents: delivered, issuesCreated: created, exports },
     messageIds,
+    draftIds: draftIds.map((draft) => draft.id),
     attachmentKeys: attachmentRows.flatMap((row) => (row.objectKey ? [row.objectKey] : [])),
     originalKeys: [
       ...messageRows.flatMap((row) => (row.rawObjectKey ? [row.rawObjectKey] : [])),
@@ -308,6 +326,8 @@ async function run(
         );
     if (measured.ingressIds.length)
       await tx.delete(ingress).where(inArray(ingress.id, measured.ingressIds));
+    if (measured.draftIds.length)
+      await tx.delete(operatorDrafts).where(inArray(operatorDrafts.id, measured.draftIds));
     // The rest follows the tickets: messages with their files and translations, links to issues, participants, runs.
     if (scope.ticketIds.length)
       await tx.delete(tickets).where(inArray(tickets.id, scope.ticketIds));

@@ -1,0 +1,65 @@
+import { operatorPushConfig } from "../../operator-push-config";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { env, operatorWorkspaceEnabled } from "../../env";
+import type { Route } from "../route-types";
+
+export function operatorInstance() {
+  const origin = new URL(env().APP_URL).origin;
+  const id = createHash("sha256").update(origin).digest("hex");
+  return { origin, id };
+}
+
+export const ClientCapabilityRoutes: Route[] = [
+  {
+    id: "operator.client_capabilities",
+    method: "GET",
+    path: "/client-capabilities",
+    public: true,
+    tag: "Operator workspace",
+    summary: "Discover the installation and negotiate the operator workspace protocol",
+    access: "any",
+    mcp: { not: "Client protocol discovery" },
+    response: z.object({
+      instance: z.object({ origin: z.url(), id: z.string() }),
+      contractVersion: z.string(),
+      clientProtocol: z.object({ min: z.number().int(), max: z.number().int() }),
+      features: z.object({
+        pairing: z.boolean(),
+        queue: z.boolean(),
+        drafts: z.boolean(),
+        draftRecovery: z.boolean(),
+        composerContext: z.boolean(),
+        firstEmailAssist: z.boolean(),
+        rewrite: z.boolean(),
+        inboundSuggestions: z.boolean(),
+        webPush: z.boolean(),
+        apns: z.boolean(),
+      }),
+      webPushPublicKey: z.string().nullable(),
+    }),
+    headers: { "Cache-Control": "no-store" },
+    run: () => {
+      const enabled = operatorWorkspaceEnabled();
+      const push = operatorPushConfig();
+      return Promise.resolve({
+        instance: operatorInstance(),
+        contractVersion: "0.1.0",
+        clientProtocol: { min: 1, max: 1 },
+        features: {
+          pairing: enabled,
+          queue: enabled,
+          drafts: enabled,
+          draftRecovery: enabled,
+          composerContext: enabled,
+          firstEmailAssist: enabled,
+          rewrite: enabled,
+          inboundSuggestions: enabled,
+          webPush: Boolean(push.webPush),
+          apns: Boolean(push.apns),
+        },
+        webPushPublicKey: push.webPush?.publicKey ?? null,
+      });
+    },
+  },
+];

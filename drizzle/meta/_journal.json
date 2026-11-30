@@ -344,6 +344,13 @@
       "when": 1795940426719,
       "tag": "0048_project_export_eligibility",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796063117425,
+      "tag": "0049_operator_workspace",
+      "breakpoints": true
     }
   ]
 }

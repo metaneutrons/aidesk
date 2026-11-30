@@ -14,9 +14,10 @@ import { workspaceControls } from "./controls";
 import { db } from "./db";
 import { agents, audit, connections, jobs, messages, projects, tickets, user } from "./db/schema";
 import { DomainError } from "./errors";
+import { operatorProjectSettings } from "./operator-project-settings";
 import { emitEvent } from "./webhooks";
 
-function mayCompose(principal: Principal, projectId: string): boolean {
+export function mayCompose(principal: Principal, projectId: string): boolean {
   const actions = principal.kind === "agent" ? agentOutboundMailActions : outboundMailActions;
   return actions.every((action) => permits(principal, projectId, action));
 }
@@ -49,6 +50,30 @@ export async function listOutboundProjects(principal: Principal) {
     .innerJoin(connections, composeConnection)
     .where(and(inArray(projects.id, allowed), composeProject))
     .orderBy(projects.name, projects.id);
+}
+
+export async function composerContext(principal: Principal, rawId: string) {
+  const projectId = z.uuid().parse(rawId);
+  requireCompose(principal, projectId);
+  const [entry] = await db()
+    .select({ project: projects, from: senderAddress })
+    .from(projects)
+    .leftJoin(connections, composeConnection)
+    .where(eq(projects.id, projectId));
+  if (!entry) throw new DomainError("not_found", 404);
+  const { project, from } = entry;
+  const { shortLabel, color } = operatorProjectSettings(project);
+  const paused =
+    project.settings.pauseOutgoing === true || (await workspaceControls()).pauseOutgoing;
+  return {
+    projectId,
+    shortLabel,
+    color,
+    defaultLanguage: project.defaultLanguage,
+    from: from ? { address: from, name: project.name } : null,
+    archived: project.archivedAt !== null,
+    canSend: Boolean(from && !paused && !project.archivedAt),
+  };
 }
 
 export async function findRecipients(principal: Principal, project: string, query: unknown) {
