@@ -5,7 +5,7 @@ const index = z.number().int().min(0).max(100_000);
 export const rewriteSelection = z
   .object({ start: index, end: index })
   .strict()
-  .refine(({ start, end }) => start < end, { message: "Select at least one character" });
+  .refine(({ start, end }) => start < end, { error: "Select at least one character" });
 export const rewriteOptions = z.strictObject({
   selection: rewriteSelection.optional().describe("Half-open UTF-16 range in the original draft"),
 });
