@@ -3370,6 +3370,9 @@ section.notifications {
     .topbar-actions {
         display: contents;
     }
+    .topbar-actions > .new-outbound-mail-trigger {
+        order: 2;
+    }
     .topbar-actions > .project-filter {
         order: 3;
     }
@@ -3687,4 +3690,39 @@ section.notifications {
     padding: 8px 16px;
     border-radius: 9px;
     font-size: 13px;
+}
+
+.outbound-mail-modal {
+    width: min(540px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: clamp(16px, 4vw, 32px);
+}
+.outbound-mail-modal label {
+    display: grid;
+    gap: 5px;
+}
+.outbound-mail-modal input,
+.outbound-mail-modal select,
+.outbound-mail-modal textarea {
+    box-sizing: border-box;
+    width: 100%;
+}
+.outbound-mail-modal textarea {
+    resize: vertical;
+}
+.outbound-recipient-results {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 9rem;
+    overflow: auto;
+}
+.outbound-recipient-results button {
+    width: 100%;
+    justify-content: flex-start;
+    overflow-wrap: anywhere;
+    text-align: left;
 }
