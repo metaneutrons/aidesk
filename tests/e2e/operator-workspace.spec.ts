@@ -117,7 +117,8 @@ test("resumes a paired-device draft, preserves offline edits and compares both v
   const { token } = z.object({ token: z.string() }).parse(await paired.json());
   const auth = { Authorization: "Bearer " + token };
   const ticketId = desk.projects.alpha.tickets[0];
-  const draftPath = `/api/v1/me/drafts/${randomUUID()}`;
+  const draftId = randomUUID();
+  const draftPath = `/api/v1/me/drafts/${draftId}`;
   const baseline = {
     projectId: desk.projects.alpha.id,
     ticketId,
@@ -161,7 +162,7 @@ test("resumes a paired-device draft, preserves offline edits and compares both v
     .poll(async () => {
       const response = await request.get("/api/v1/me/drafts", { headers: auth });
       const copies = z.array(operatorDraftResponse).parse(await response.json());
-      return copies.find((item) => item.ticketId === ticketId)?.contentMarkdown;
+      return copies.find((item) => item.id === draftId)?.contentMarkdown;
     })
     .toBe("Merged on the web.");
   expect(attemptedSends).toBe(0);
