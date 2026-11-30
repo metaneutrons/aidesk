@@ -217,7 +217,9 @@ beforeAll(async () => {
   ).id;
 }, 60_000);
 beforeEach(async () => {
-  await db().delete(jobs).where(eq(jobs.type, "agent.run"));
+  await db()
+    .delete(jobs)
+    .where(and(eq(jobs.type, "agent.run"), eq(jobs.projectId, projectId)));
   await db().delete(aiRuns).where(eq(aiRuns.projectId, projectId));
   await db().delete(aiBudgets).where(eq(aiBudgets.projectId, projectId));
   await db().delete(aiProfiles).where(eq(aiProfiles.projectId, projectId));
