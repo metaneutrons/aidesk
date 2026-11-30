@@ -65,8 +65,7 @@ test("ignores a stored layout that is not valid and keeps the arrow keys inside 
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn();
-  await page.goto("/");
-  await page.evaluate(() => {
+  await page.addInitScript(() => {
     localStorage.setItem("aidesk:layout", '{"listWidth":50,"listCollapsed":"yes"}');
   });
   await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
@@ -76,8 +75,8 @@ test("ignores a stored layout that is not valid and keeps the arrow keys inside 
     "350",
   );
   await expect(list).toBeVisible();
-  // The arrow keys move the focus from row to row.
-  const rows = list.getByRole("button").filter({ hasText: "request" });
+  // The arrow keys move between every list row, including outgoing drafts.
+  const rows = list.locator("button.ticket-row");
   await rows.first().focus();
   await page.keyboard.press("ArrowDown");
   await expect(rows.nth(1)).toBeFocused();

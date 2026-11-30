@@ -11,27 +11,16 @@ import type { Tx } from "./changes";
 import { operatorQueueSnapshotItems, operatorQueueSnapshots } from "./db/operator-queue-schema";
 import { messages, operatorDrafts, operatorSuggestions, projects, tickets } from "./db/schema";
 import { operatorProjectSettings } from "./operator-project-settings";
+import {
+  queueItemSchema as operatorQueueItem,
+  queuePageSchema as operatorQueuePage,
+  queueReasons as reasons,
+} from "../domain/desk-queue";
+import { draftThresholdAt as thresholdAt } from "../domain/operator-attention";
 import { requireOperator } from "./operator-drafts";
 
 const id = z.uuid();
-const isoDate = z.iso.datetime({ offset: true });
-const reasons = ["due_snooze", "stale_draft", "unanswered", "suggestion", "draft_only"] as const;
-export const operatorQueueItem = z.object({
-  projectId: z.uuid(),
-  shortLabel: z.string(),
-  color: z.string(),
-  ticketId: z.uuid().nullable(),
-  ticketNumber: z.number().int().nullable(),
-  draftId: z.uuid().nullable(),
-  pendingSince: isoDate.nullable(),
-  dueAt: isoDate.nullable(),
-  reasons: z.array(z.enum(reasons)).min(1),
-});
-export const operatorQueuePage = z.object({
-  items: z.array(operatorQueueItem),
-  snapshotAt: isoDate,
-  next: z.string().nullable(),
-});
+export { operatorQueueItem, operatorQueuePage };
 
 const queueInput = z.strictObject({
   projects: z.array(id).max(100).optional(),
@@ -107,10 +96,6 @@ function time(value: Date | null | undefined): number | null {
 function minTime(values: (Date | null | undefined)[]): Date | null {
   const finite = values.filter((value): value is Date => value instanceof Date);
   return finite.length ? new Date(Math.min(...finite.map((value) => value.getTime()))) : null;
-}
-
-function thresholdAt(lastEdit: Date, thresholdHours: number): Date {
-  return new Date(lastEdit.getTime() + thresholdHours * 3_600_000);
 }
 
 function sorted(items: SortableItem[]): SnapshotPayload[] {

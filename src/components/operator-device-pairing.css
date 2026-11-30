@@ -1,0 +1,161 @@
+.operator-device-pairing {
+    gap: 16px;
+}
+
+.operator-pairing-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.operator-pairing-heading > div {
+    display: grid;
+    gap: 4px;
+}
+
+.operator-pairing-flow,
+.operator-pairing-challenge,
+.operator-pairing-details,
+.operator-paired-devices,
+.operator-paired-device-info {
+    display: grid;
+    gap: 10px;
+}
+
+.operator-pairing-challenge,
+.operator-paired-devices {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+}
+
+.operator-pairing-challenge-grid {
+    display: grid;
+    grid-template-columns: minmax(160px, 200px) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px;
+}
+
+.operator-pairing-qr-wrap {
+    display: grid;
+    justify-items: center;
+    padding: 8px;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.operator-pairing-qr-wrap .setup-qr {
+    width: 100%;
+    padding: 0;
+}
+
+.operator-pairing-details > p {
+    display: grid;
+    gap: 2px;
+}
+
+.operator-pairing-details code,
+.operator-pairing-manual code {
+    overflow-wrap: anywhere;
+    color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.operator-pairing-manual code {
+    display: inline-block;
+    width: fit-content;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+}
+
+.operator-pairing-mac-link {
+    width: fit-content;
+    text-decoration: none;
+}
+
+.operator-pairing-expiry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: baseline;
+}
+
+.operator-pairing-safety,
+.operator-pairing-status {
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+.operator-paired-devices h4 {
+    font-size: 1rem;
+}
+
+.operator-paired-device-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.operator-paired-device-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.operator-paired-device-info {
+    min-width: 0;
+    gap: 3px 12px;
+    grid-template-columns: repeat(auto-fit, minmax(145px, max-content));
+    align-items: baseline;
+}
+
+.operator-paired-device-info strong {
+    grid-column: 1 / -1;
+}
+
+.operator-device-active,
+.operator-device-revoked {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.operator-device-active {
+    color: var(--accent-text);
+}
+
+.operator-device-revoked {
+    color: var(--muted);
+}
+
+@media (max-width: 620px) {
+    .operator-pairing-heading {
+        flex-direction: column;
+    }
+
+    .operator-pairing-challenge-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .operator-pairing-qr-wrap {
+        width: min(200px, 100%);
+    }
+
+    .operator-paired-device-list > li {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

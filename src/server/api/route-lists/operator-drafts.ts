@@ -1,22 +1,23 @@
-import { inboundSuggestion, operatorSuggestionResponse } from "../../operator-suggestions";
-import { z } from "zod";
 import {
-  discardOperatorDraft,
-  listOperatorDrafts,
+  operatorSettingsOutput,
+  operatorSettingsWrite,
+} from "../../../domain/operator-project-settings";
+import {
   operatorDraftDiscard,
   operatorDraftResponse,
   operatorDraftWrite,
   operatorDraftSyncQuery,
   operatorDraftSyncResponse,
+} from "../../../domain/operator-drafts";
+import { inboundSuggestion, operatorSuggestionResponse } from "../../operator-suggestions";
+import { z } from "zod";
+import {
+  discardOperatorDraft,
+  listOperatorDrafts,
   syncOperatorDrafts,
   putOperatorDraft,
 } from "../../operator-drafts";
-import {
-  getOperatorSettings,
-  operatorSettingsOutput,
-  operatorSettingsWrite,
-  putOperatorSettings,
-} from "../../operator-project-settings";
+import { getOperatorSettings, putOperatorSettings } from "../../operator-project-settings";
 import { Reply } from "../reply";
 import type { Route } from "../route-types";
 

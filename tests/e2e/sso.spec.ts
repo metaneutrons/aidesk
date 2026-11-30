@@ -23,7 +23,7 @@ test("signs in a provisioned operator through OIDC", async ({ page, desk }) => {
   );
   await ssoSignIn(page, desk.sso.oidc, desk.idpPassword);
   await expect(page).toHaveURL("http://localhost:3000/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inbox");
   const visible = projects.parse(await (await page.request.get("/api/v1/projects")).json());
   expect(visible.map((project) => project.id)).toEqual([desk.projects.alpha.id]);
   // The sign-in is an entry of the audit with the provider that answered.

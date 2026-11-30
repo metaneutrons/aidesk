@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ticketAttention } from "../src/server/desk-attention";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -303,6 +304,25 @@ describe("the operator queue", () => {
     ).toEqual(["unanswered"]);
     expect(result.items.some((item) => item.ticketId === futureSnoozed.id)).toBe(false);
     expect(result.items.some((item) => item.draftId === futureFirstEmail)).toBe(false);
+    const desk = await ticketAttention(
+      principal(),
+      [dueTicket.id, stale.id, grouped.id, futureSnoozed.id, suggestionTicket.id],
+      now,
+    );
+    expect(desk.get(dueTicket.id)).toEqual({
+      dueAt: at(-4).toISOString(),
+      reasons: ["due_snooze"],
+    });
+    expect(desk.get(stale.id)).toEqual({
+      dueAt: now.toISOString(),
+      reasons: ["stale_draft"],
+    });
+    expect(desk.get(grouped.id)).toEqual({
+      dueAt: at(-3).toISOString(),
+      reasons: ["due_snooze", "stale_draft"],
+    });
+    expect(desk.has(futureSnoozed.id)).toBe(false);
+    expect(desk.has(suggestionTicket.id)).toBe(false);
     expect(result.items.at(-2)?.ticketId).toBe(ordinary.id);
     expect(result.items.at(-1)).toMatchObject({
       draftId: oldFreshFirstEmail,

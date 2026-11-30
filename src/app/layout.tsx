@@ -7,6 +7,7 @@ import { operatorInfo } from "../server/operations";
 import { DomainError } from "../server/errors";
 import { paneLayoutScript } from "../domain/pane-layout";
 import "./globals.css";
+import "../components/operator-device-pairing.css";
 export const metadata: Metadata = {
   title: "aidesk",
   description: "Shared support inbox for multiple projects.",

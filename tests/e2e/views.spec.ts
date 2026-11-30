@@ -87,7 +87,7 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
     await expect(
       page.getByRole("heading", { level: 1, name: "Waiting for customer" }),
     ).toBeVisible();
-    // Start with it: the desk opens with the view and not with the overview.
+    // Start with it: the desk opens with the view and instead of the inbox.
     await page.getByRole("button", { name: "Open the desk with this view" }).click();
     await expect(
       page.getByRole("button", { name: "Do not open the desk with this view" }),
@@ -107,7 +107,7 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
     // A link to a ticket opens that ticket and not the view.
     await page.goto(`/?ticket=${alpha.tickets[0]}`);
     await expect(page.getByRole("region", { name: "Ticket" })).toBeVisible();
-    // Without the start the desk opens with the overview again.
+    // Without the start the desk opens with the inbox again.
     await page.goto("/");
     await choose(`${name} (start)`);
     const ended = page.waitForResponse((response) => response.url().endsWith("/start"));
@@ -118,7 +118,7 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
     await expect(page.getByRole("button", { name: "Open the desk with this view" })).toBeVisible();
     expect((await read()).find((view) => view.id === saved?.id)?.start).toBe(false);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
     // Deleting removes it from the list.
     await choose(name);
     await page.getByRole("button", { name: "Delete the view" }).click();
