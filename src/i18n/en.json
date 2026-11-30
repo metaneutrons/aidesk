@@ -795,6 +795,7 @@
   "actionTicketRead": "Read tickets",
   "actionTicketReadFiles": "Read attachments and mail sources",
   "actionTicketReply": "Reply to customers",
+  "actionTicketOutbound": "Start email conversations",
   "actionTicketNote": "Write notes",
   "actionTicketAssign": "Assign tickets",
   "actionTicketResolve": "Resolve tickets",
