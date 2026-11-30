@@ -281,6 +281,11 @@ test("recovers a first-email draft created during an interruption and previews A
   const field = dialog.getByRole("textbox", { name: "Message (Markdown)" });
   await field.fill("Our introduction.");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "New email", exact: true }).click();
+  await expect(field).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Project" }).selectOption(project.id);
+  await expect(field).toHaveValue("");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.reload();
   await page.getByRole("button", { name: /First contact draft.*Draft awaiting sync/ }).click();
   await expect(field).toHaveValue("Our introduction.");

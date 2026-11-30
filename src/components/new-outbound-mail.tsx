@@ -52,8 +52,9 @@ export function NewOutboundMail({
   operatorId: string;
 }) {
   const t = useTranslations();
+  const defaultProject = projects.length === 1 ? (projects[0]?.id ?? "") : "";
   const [open, setOpen] = useState(false);
-  const [projectId, setProjectId] = useState(projects.length === 1 ? (projects[0]?.id ?? "") : "");
+  const [projectId, setProjectId] = useState(defaultProject);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
@@ -388,20 +389,26 @@ export function NewOutboundMail({
     if (!ticketId) return;
     forgetDelivery(scope);
     if (editing) drafts.discard(editing);
+    resetComposition();
+    setOpen(false);
+    onQueued(ticketId);
+  }
+
+  function resetComposition() {
     localDraftId.current = null;
     visibleVersion.current = null;
-    setEditing(null);
-    setSnooze(null);
-    setUndo(null);
-    setSuggestion(null);
     selectedSuggestion.current = null;
+    setEditing(null);
     setEmail("");
     setName("");
     setSubject("");
     setMarkdown("");
+    setSnooze(null);
+    setUndo(null);
+    setSuggestion(null);
+    setAssistFailed(false);
     setSubmissionError(null);
-    setOpen(false);
-    onQueued(ticketId);
+    setSenderFailed(false);
   }
 
   const effective = sender?.projectId === selectedProjectId ? sender : null;
@@ -411,6 +418,7 @@ export function NewOutboundMail({
     : selectedProject?.from;
   const busy = sending || assisting;
   const disabled = busy || (drafts.enabled && !drafts.ready);
+  const fieldsDisabled = disabled || (drafts.enabled && !selectedProjectId);
   if (availableProjects.length === 0) return null;
 
   return (
@@ -418,6 +426,11 @@ export function NewOutboundMail({
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && (sendingRef.current || assisting)) return;
+        if (nextOpen && !open && drafts.enabled) {
+          resetComposition();
+          setProjectId(defaultProject);
+          setFocused(false);
+        }
         setOpen(nextOpen);
       }}
     >
@@ -495,7 +508,7 @@ export function NewOutboundMail({
                 placeholder={t("outboundMailRecipientPlaceholder")}
                 maxLength={outboundMailLimits.email}
                 required
-                disabled={disabled}
+                disabled={fieldsDisabled}
               />
             </label>
             {lookupStatus === "searching" && (
@@ -523,7 +536,7 @@ export function NewOutboundMail({
                       onClick={() => {
                         selectRecipient(recipient);
                       }}
-                      disabled={disabled}
+                      disabled={fieldsDisabled}
                     >
                       {recipient.name ? `${recipient.name} · ${recipient.email}` : recipient.email}
                     </button>
@@ -541,7 +554,7 @@ export function NewOutboundMail({
                   edit("name", event.target.value);
                 }}
                 maxLength={outboundMailLimits.name}
-                disabled={disabled}
+                disabled={fieldsDisabled}
               />
             </label>
             <label>
@@ -554,14 +567,14 @@ export function NewOutboundMail({
                 }}
                 maxLength={outboundMailLimits.subject}
                 required
-                disabled={disabled}
+                disabled={fieldsDisabled}
               />
             </label>
             {drafts.enabled && (
               <CompositionTools
                 input={editor}
                 text={markdown}
-                disabled={disabled}
+                disabled={fieldsDisabled}
                 focused={focused}
                 onFocusMode={() => {
                   setFocused(!focused);
@@ -582,7 +595,7 @@ export function NewOutboundMail({
                 rows={10}
                 maxLength={outboundMailLimits.markdown}
                 required
-                disabled={disabled}
+                disabled={fieldsDisabled}
               />
             </label>
             {drafts.enabled && (
@@ -590,7 +603,7 @@ export function NewOutboundMail({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={disabled || !selectedProjectId}
+                  disabled={fieldsDisabled}
                   onClick={() => {
                     void assist(false);
                   }}
@@ -600,7 +613,7 @@ export function NewOutboundMail({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={disabled || !selectedProjectId || !markdown.trim()}
+                  disabled={fieldsDisabled || !markdown.trim()}
                   onClick={() => {
                     void assist(true);
                   }}
