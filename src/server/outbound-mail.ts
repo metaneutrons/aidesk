@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  agentOutboundMailActions,
   outboundMailActions,
   outboundMailInput,
   outboundStartKind,
@@ -11,15 +12,13 @@ import { allowedProjectIds, permits, type Principal } from "../domain/permission
 import { signed } from "../domain/profile";
 import { workspaceControls } from "./controls";
 import { db } from "./db";
-import { audit, connections, jobs, messages, projects, tickets, user } from "./db/schema";
+import { agents, audit, connections, jobs, messages, projects, tickets, user } from "./db/schema";
 import { DomainError } from "./errors";
 import { emitEvent } from "./webhooks";
 
 function mayCompose(principal: Principal, projectId: string): boolean {
-  return (
-    principal.kind === "human" &&
-    outboundMailActions.every((action) => permits(principal, projectId, action))
-  );
+  const actions = principal.kind === "agent" ? agentOutboundMailActions : outboundMailActions;
+  return actions.every((action) => permits(principal, projectId, action));
 }
 
 function requireCompose(principal: Principal, projectId: string): void {
@@ -88,34 +87,61 @@ export async function queueOutboundMail(principal: Principal, project: string, i
   const projectId = z.uuid().parse(project);
   requireCompose(principal, projectId);
   const values = outboundMailInput.parse(input);
-  const dedupKey = `outbound:${projectId}:${principal.id}:${values.idempotencyKey}`;
+  const actorKey = principal.kind === "human" ? principal.id : `agent:${principal.id}`;
+  const dedupKey = `outbound:${projectId}:${actorKey}:${values.idempotencyKey}`;
   const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
   return db().transaction(async (tx) => {
     // Retries of this request are serialized before a new ticket is created.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${dedupKey}, 0))`);
     const [existing] = await tx
-      .select({ payload: jobs.payload })
+      .select({ type: jobs.type, payload: jobs.payload })
       .from(jobs)
       .where(and(eq(jobs.projectId, projectId), eq(jobs.dedupKey, dedupKey)));
     if (existing) {
       const ticketId = z.uuid().safeParse(existing.payload.ticketId);
       if (existing.payload.fingerprint !== fingerprint || !ticketId.success)
         throw new DomainError("conflict", 409);
-      return { ticketId: ticketId.data, duplicate: true };
+      return {
+        ticketId: ticketId.data,
+        duplicate: true,
+        ...(existing.type === "draft.recorded" ? { draft: true as const } : {}),
+      };
     }
     const [sender] = await tx
-      .select({ id: connections.id, language: projects.defaultLanguage })
+      .select({
+        id: connections.id,
+        language: projects.defaultLanguage,
+        settings: projects.settings,
+      })
       .from(projects)
       .innerJoin(connections, composeConnection)
       .where(and(eq(projects.id, projectId), composeProject))
       .for("share", { of: [projects, connections] });
-    if (!sender || (await workspaceControls(tx)).pauseOutgoing)
-      throw new DomainError("conflict", 409);
-    const [operator] = await tx
-      .select({ name: user.name, displayName: user.displayName, signature: user.signature })
-      .from(user)
-      .where(eq(user.id, principal.id));
-    if (!operator) throw new DomainError("forbidden", 403);
+    const controls = await workspaceControls(tx);
+    if (!sender || controls.pauseOutgoing) throw new DomainError("conflict", 409);
+
+    const byAgent = principal.kind === "agent";
+    const draft = byAgent && sender.settings.approvalPolicy !== "direct";
+    if (byAgent && !draft && (controls.stopAutonomous || sender.settings.stopAutonomous === true))
+      throw new DomainError("forbidden", 403);
+    const [author]: { name: string; displayName?: string | null; signature?: string | null }[] =
+      byAgent
+        ? await tx
+            .select({ name: agents.name })
+            .from(agents)
+            .where(
+              and(
+                eq(agents.id, principal.id),
+                eq(agents.projectId, projectId),
+                eq(agents.active, true),
+                sql`${agents.expiresAt} > now()`,
+              ),
+            )
+        : await tx
+            .select({ name: user.name, displayName: user.displayName, signature: user.signature })
+            .from(user)
+            .where(eq(user.id, principal.id));
+    if (!author) throw new DomainError("forbidden", 403);
 
     const [ticket] = await tx
       .insert(tickets)
@@ -125,24 +151,29 @@ export async function queueOutboundMail(principal: Principal, project: string, i
         requesterEmail: values.email,
         requesterName: values.name ?? values.email,
         language: sender.language,
+        assigneeAgentId: byAgent && !draft ? principal.id : null,
       })
       .returning({ id: tickets.id, number: tickets.number, revision: tickets.revision });
     if (!ticket) throw new DomainError("conflict", 409);
     const messageId = randomUUID();
-    const markdown = signed(values.markdown, operator.signature);
+    const markdown = signed(values.markdown, author.signature);
     await tx.insert(messages).values({
       id: messageId,
       ticketId: ticket.id,
-      authorType: "human",
-      authorName: operator.displayName ?? operator.name,
+      authorType: principal.kind,
+      authorName: author.displayName ?? author.name,
       markdown,
       language: sender.language,
-      deliveryState: "queued",
-      source: { kind: outboundStartKind },
+      deliveryState: draft ? "draft" : "queued",
+      source: {
+        kind: outboundStartKind,
+        ...(draft ? { draft: { baseRevision: ticket.revision, resolve: false } } : {}),
+      },
     });
     await tx.insert(jobs).values({
       projectId,
-      type: "mail.send",
+      type: draft ? "draft.recorded" : "mail.send",
+      status: draft ? "succeeded" : "queued",
       dedupKey,
       payload: {
         fingerprint,
@@ -150,7 +181,7 @@ export async function queueOutboundMail(principal: Principal, project: string, i
         messageId,
         markdown,
         actorId: principal.id,
-        actorKind: "human",
+        actorKind: principal.kind,
         expectedRevision: ticket.revision,
         connectionId: sender.id,
         resolve: false,
@@ -167,6 +198,13 @@ export async function queueOutboundMail(principal: Principal, project: string, i
       number: ticket.number,
       subject: values.subject,
     });
-    return { ticketId: ticket.id, duplicate: false };
+    if (draft)
+      await emitEvent(tx, projectId, "draft.created", {
+        ticketId: ticket.id,
+        number: ticket.number,
+        messageId,
+        agentId: principal.id,
+      });
+    return { ticketId: ticket.id, duplicate: false, ...(draft ? { draft: true as const } : {}) };
   });
 }

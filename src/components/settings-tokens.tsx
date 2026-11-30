@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
+import { mayGrantOutboundMail } from "../domain/outbound-mail";
 import { actions as allActions, type Action } from "../domain/permissions";
 import { roleOf, tokenRoles, within, type TokenRole } from "../domain/roles";
 import { Actions, Group, Row, Switch } from "./form";
@@ -20,6 +21,7 @@ const tokenLabels: Record<TokenRole | "custom", string> = {
   readFiles: "tokenRoleReadFiles",
   notes: "tokenRoleNotes",
   respond: "tokenRoleRespond",
+  outbound: "tokenRoleOutbound",
   custom: "roleCustom",
 };
 // The service tokens of one project, and the form that issues one. An agent that aidesk runs itself has no token and
@@ -57,6 +59,8 @@ export function Tokens({
     setManagedCreated(false);
     void loadTokens();
   }, [loadTokens]);
+  const canIssueOutbound = !tokenManaged && mayGrantOutboundMail(held);
+  const selectedRole = tokenRole === "outbound" && !canIssueOutbound ? "read" : tokenRole;
   const fieldId = `tokens-${projectId}`;
   const setFailure = (_: "error") => {
     setFailed(true);
@@ -115,7 +119,7 @@ export function Tokens({
             if (tokenManaged) {
               const created = await send(`/projects/${projectId}/agents/managed`, {
                 name: tokenName,
-                actions: within(tokenRoles[tokenRole], held),
+                actions: within(tokenRoles[selectedRole], held),
               }).catch(() => null);
               if (created?.ok) {
                 setManagedCreated(true);
@@ -126,7 +130,10 @@ export function Tokens({
             }
             const response = await send(`/projects/${projectId}/agents`, {
               name: tokenName,
-              actions: within(tokenRoles[tokenRole], held),
+              actions:
+                selectedRole === "outbound"
+                  ? tokenRoles.outbound
+                  : within(tokenRoles[selectedRole], held),
               expiresInDays: tokenDays,
             }).catch(() => null);
             const parsed = response?.ok
@@ -167,16 +174,18 @@ export function Tokens({
             {(props) => (
               <select
                 {...props}
-                value={tokenRole}
+                value={selectedRole}
                 onChange={(event) => {
                   setTokenRole(event.target.value as TokenRole);
                 }}
               >
-                {(Object.keys(tokenRoles) as TokenRole[]).map((option) => (
-                  <option key={option} value={option}>
-                    {t(tokenLabels[option])}
-                  </option>
-                ))}
+                {(Object.keys(tokenRoles) as TokenRole[])
+                  .filter((option) => option !== "outbound" || canIssueOutbound)
+                  .map((option) => (
+                    <option key={option} value={option}>
+                      {t(tokenLabels[option])}
+                    </option>
+                  ))}
               </select>
             )}
           </Row>

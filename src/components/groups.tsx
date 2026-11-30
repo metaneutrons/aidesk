@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
-import { actions as allActions, type Action } from "../domain/permissions";
+import { actionKey, actions as allActions, type Action } from "../domain/permissions";
 import { operatorRoles, roleOf, within } from "../domain/roles";
 import { Actions, Group as FormGroup, Row } from "./form";
 // Single actions and groups. A person who manages a project picks the actions of an operator one by one, and forms
@@ -24,9 +24,6 @@ export interface Candidate {
   name: string;
   email: string;
 }
-// The key of the text of an action: `ticket.read_files` is `actionTicketReadFiles`.
-export const actionKey = (value: Action) =>
-  `action${value.replace(/(^|[._])(\w)/g, (_, __, letter: string) => letter.toUpperCase())}`;
 export function ActionChecks({
   legend,
   held,

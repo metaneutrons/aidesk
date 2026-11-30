@@ -1,4 +1,5 @@
 import {
+  agentOutboundMailActions,
   outboundMailInput,
   outboundMailResult,
   recipientQuery,
@@ -15,7 +16,7 @@ export const OutboundMailRoutes: Route[] = [
     tag: "Tickets",
     summary: "Suggest recipients from tickets in this project",
     access: "ticket.reply",
-    mcp: { not: "Recipient suggestions are for the human compose flow" },
+    mcp: { tool: "tickets_find_recipients", requires: agentOutboundMailActions },
     query: recipientQuery,
     response: recipientResults,
     run: ({ principal, params, query }) =>
@@ -26,9 +27,10 @@ export const OutboundMailRoutes: Route[] = [
     method: "POST",
     path: "/projects/{projectId}/outbound",
     tag: "Tickets",
-    summary: "Create a ticket and queue the first outbound email",
+    summary:
+      "Start an email conversation. Under review, the first email from an agent is saved as a draft",
     access: "ticket.reply",
-    mcp: { not: "Only a human can initiate a new email conversation" },
+    mcp: { tool: "tickets_send_outbound", requires: agentOutboundMailActions },
     body: outboundMailInput,
     response: outboundMailResult,
     status: 202,

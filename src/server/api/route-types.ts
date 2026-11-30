@@ -10,7 +10,9 @@ export interface RouteContext {
 }
 
 export type McpOffer =
-  { tool: string; input?: z.ZodRawShape } | { legacy: string } | { not: string };
+  | { tool: string; input?: z.ZodRawShape; requires?: readonly Action[] }
+  | { legacy: string }
+  | { not: string };
 export type Access = Action | "owner" | "human" | "any";
 interface Base {
   id: string;

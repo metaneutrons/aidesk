@@ -1,3 +1,8 @@
+import {
+  mayGrantOutboundMail,
+  outboundMailActions,
+  outboundStartKind,
+} from "../domain/outbound-mail";
 import { cancelAgentRuns, cancelRunsOfAgent, queueAgentRun, takeOver } from "./agent-runs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { signed } from "../domain/profile";
@@ -1240,7 +1245,11 @@ async function draftOf(principal: Principal, messageId: string) {
 // it is refused and has to be written again.
 export async function sendDraft(principal: Principal, messageId: string) {
   const { message, ticket, draft } = await draftOf(principal, messageId);
-  if (draft.resolve && !permits(principal, ticket.projectId, "ticket.resolve"))
+  if (
+    (draft.resolve && !permits(principal, ticket.projectId, "ticket.resolve")) ||
+    (message.source.kind === outboundStartKind &&
+      !outboundMailActions.every((action) => permits(principal, ticket.projectId, action)))
+  )
     throw new DomainError("forbidden", 403);
   if (ticket.junkAt !== null || ticket.revision !== draft.baseRevision)
     throw new DomainError("conflict", 409);
@@ -1350,7 +1359,7 @@ export async function issueAgentToken(principal: Principal, projectId: string, i
       !isAction(action) ||
       action === "agent.manage" ||
       action === "config.approve" ||
-      !held.includes(action)
+      (action === "ticket.outbound" ? !mayGrantOutboundMail(held) : !held.includes(action))
     )
       throw new DomainError("forbidden", 403);
     requested.push(action);
@@ -1439,6 +1448,7 @@ export async function createManagedAgent(principal: Principal, projectId: string
       !isAction(action) ||
       action === "agent.manage" ||
       action === "config.approve" ||
+      action === "ticket.outbound" ||
       !held.includes(action)
     )
       throw new DomainError("forbidden", 403);

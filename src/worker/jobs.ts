@@ -1,4 +1,8 @@
-import { outboundMailActions, outboundStartKind } from "../domain/outbound-mail";
+import {
+  agentOutboundMailActions,
+  outboundMailActions,
+  outboundStartKind,
+} from "../domain/outbound-mail";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -212,6 +216,8 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
         agent.projectId !== job.projectId ||
         agent.expiresAt <= new Date() ||
         !agent.actions.includes("ticket.reply") ||
+        (message.source.kind === outboundStartKind &&
+          !agentOutboundMailActions.every((action) => agent.actions.includes(action))) ||
         (payload.resolve && !agent.actions.includes("ticket.resolve")) ||
         ticket.assigneeAgentId !== agent.id ||
         project.settings.approvalPolicy !== "direct" ||

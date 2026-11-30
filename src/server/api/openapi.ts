@@ -71,7 +71,10 @@ export function openApiDocument() {
       summary: route.summary,
       "x-required-access": route.access,
       ...("tool" in route.mcp
-        ? { "x-mcp-tool": route.mcp.tool }
+        ? {
+            "x-mcp-tool": route.mcp.tool,
+            ...(route.mcp.requires ? { "x-agent-required-actions": route.mcp.requires } : {}),
+          }
         : "legacy" in route.mcp
           ? { "x-mcp-tool": route.mcp.legacy }
           : {}),

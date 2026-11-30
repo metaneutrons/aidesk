@@ -4,7 +4,7 @@ import { z } from "zod";
 import { identify } from "./principal";
 import { DomainError } from "./errors";
 import { env } from "./env";
-import { allowedProjectIds, isAction, type Principal } from "../domain/permissions";
+import { allowedProjectIds, isAction, permits, type Principal } from "../domain/permissions";
 import { errorOf } from "./api/router";
 import { Reply } from "./api/reply";
 import { agentGuide } from "./api/guide";
@@ -18,7 +18,13 @@ function registerRouteTools(server: McpServer, principal: Principal) {
   for (const route of routes) {
     // A file is not a tool result; no binary route is offered.
     if (route.binary || !("tool" in route.mcp)) continue;
-    if (!isAction(route.access) || allowedProjectIds(principal, route.access).length === 0)
+    const { requires } = route.mcp;
+    if (
+      !isAction(route.access) ||
+      !allowedProjectIds(principal, route.access).some((projectId) =>
+        (requires ?? []).every((action) => permits(principal, projectId, action)),
+      )
+    )
       continue;
     const names = [...route.path.matchAll(/\{(\w+)\}/g)].map((found) => found[1] ?? "");
     const queryShape = route.query?.shape ?? {};

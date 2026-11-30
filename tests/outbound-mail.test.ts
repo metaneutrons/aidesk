@@ -3,10 +3,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { simpleParser } from "mailparser";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
-import { outboundMailActions } from "../src/domain/outbound-mail";
+import { agentOutboundMailActions, outboundMailActions } from "../src/domain/outbound-mail";
 import type { Principal } from "../src/domain/permissions";
 import { db, sqlClient } from "../src/server/db";
 import {
+  agents,
   audit,
   connections,
   ingress,
@@ -23,6 +24,7 @@ import {
   listOutboundProjects,
   queueOutboundMail,
 } from "../src/server/outbound-mail";
+import { issueAgentToken, sendDraft } from "../src/server/operations";
 import { initializeStorage } from "../src/server/storage";
 import { runNext } from "../src/worker/jobs";
 import { startFakeSmtp, type FakeSmtp } from "./support/smtp";
@@ -224,6 +226,123 @@ describe("starting a conversation by email", () => {
     const [reopened] = await db().select().from(tickets).where(eq(tickets.id, ticketId));
     expect(reopened?.status).toBe("open");
     expect(reopened?.pendingSince).not.toBeNull();
+  });
+
+  it("lets a project agent manager delegate first-email access only if they can compose", async () => {
+    const manager: Principal = {
+      ...principal,
+      grants: [{ projectId, actions: [...outboundMailActions, "agent.manage"] }],
+    };
+    const properties = { name: "Outbound integration", actions: [...agentOutboundMailActions] };
+    expect(await issueAgentToken(manager, projectId, properties)).toMatchObject({
+      actions: [...agentOutboundMailActions],
+    });
+    await expect(
+      issueAgentToken(
+        { ...manager, grants: [{ projectId, actions: ["agent.manage", "ticket.outbound"] }] },
+        projectId,
+        { ...properties, actions: ["ticket.outbound"] },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("holds an initial agent email for approval under review, preserving the original subject", async () => {
+    const [agent] = await db()
+      .insert(agents)
+      .values({
+        name: "Dispatch agent",
+        projectId,
+        actions: [...agentOutboundMailActions],
+        tokenHash: randomUUID(),
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+      .returning({ id: agents.id });
+    const sender: Principal = {
+      id: agent!.id,
+      kind: "agent",
+      active: true,
+      owner: false,
+      grants: [{ projectId, actions: agentOutboundMailActions }],
+    };
+    const input = { ...newMail(), subject: "An initial draft" };
+    const sentBefore = smtp?.messages.length ?? 0;
+    const { ticketId, draft } = await queueOutboundMail(sender, projectId, input);
+    expect(draft).toBe(true);
+    expect(await queueOutboundMail(sender, projectId, input)).toEqual({
+      ticketId,
+      draft: true,
+      duplicate: true,
+    });
+    const [message] = await db().select().from(messages).where(eq(messages.ticketId, ticketId));
+    expect(message).toMatchObject({
+      deliveryState: "draft",
+      authorType: "agent",
+      authorName: "Dispatch agent",
+    });
+    expect(await runNext({ projectId })).toBe(false);
+    await sendDraft(principal, message!.id);
+    expect(await runNext({ projectId })).toBe(true);
+    const mail = await simpleParser(smtp?.messages[sentBefore] ?? "");
+    expect(mail.subject).toBe(input.subject);
+    expect(mail.inReplyTo).toBeUndefined();
+  });
+
+  it("queues direct agent mail and checks the outbound grant again before handoff", async () => {
+    const [agent] = await db()
+      .insert(agents)
+      .values({
+        name: "Direct agent",
+        projectId,
+        actions: [...agentOutboundMailActions],
+        tokenHash: randomUUID(),
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+      .returning({ id: agents.id });
+    const sender: Principal = {
+      id: agent!.id,
+      kind: "agent",
+      active: true,
+      owner: false,
+      grants: [{ projectId, actions: agentOutboundMailActions }],
+    };
+    const setSettings = (settings: { approvalPolicy?: "direct"; stopAutonomous?: boolean }) =>
+      db()
+        .update(projects)
+        .set({ settings: { outboundConnectionId: connectionId, ...settings } })
+        .where(eq(projects.id, projectId));
+    await setSettings({ approvalPolicy: "direct", stopAutonomous: true });
+    try {
+      await expect(queueOutboundMail(sender, projectId, newMail())).rejects.toMatchObject({
+        status: 403,
+      });
+      await setSettings({ approvalPolicy: "direct" });
+      const input = { ...newMail(), subject: "Direct outreach" };
+      const sentBefore = smtp?.messages.length ?? 0;
+      const queued = await queueOutboundMail(sender, projectId, input);
+      expect(queued.draft).toBeUndefined();
+      const [ticket] = await db().select().from(tickets).where(eq(tickets.id, queued.ticketId));
+      expect(ticket?.assigneeAgentId).toBe(sender.id);
+      expect(await runNext({ projectId })).toBe(true);
+      expect((await simpleParser(smtp?.messages[sentBefore] ?? "")).subject).toBe(input.subject);
+
+      const revoked = await queueOutboundMail(sender, projectId, newMail());
+      await db()
+        .update(agents)
+        .set({ actions: [...outboundMailActions] })
+        .where(eq(agents.id, sender.id));
+      expect(await runNext({ projectId })).toBe(true);
+      const [message] = await db()
+        .select()
+        .from(messages)
+        .where(eq(messages.ticketId, revoked.ticketId));
+      expect(message).toMatchObject({
+        deliveryState: "review",
+        source: { deliveryError: "autonomous_dispatch_not_enabled" },
+      });
+      expect(smtp?.messages).toHaveLength(sentBefore + 1);
+    } finally {
+      await setSettings({});
+    }
   });
 
   it("validates header fields and refuses an unavailable outgoing connection", async () => {
