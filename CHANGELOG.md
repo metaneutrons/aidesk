@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.0](https://github.com/metaneutrons/aidesk/compare/v0.10.1...v0.11.0) (2026-11-30)
+
+
+### Features
+
+* implement the operator workspace backend ([#331](https://github.com/metaneutrons/aidesk/issues/331)) ([0272b5f](https://github.com/metaneutrons/aidesk/commit/0272b5f5b2f151e9968f1e74614291df1889d531))
+* implement the web operator workspace ([#333](https://github.com/metaneutrons/aidesk/issues/333)) ([7bcc8ec](https://github.com/metaneutrons/aidesk/commit/7bcc8ec5d60a94fc94ffa0916ac6f0887b99f9c6)), closes [#326](https://github.com/metaneutrons/aidesk/issues/326) [#327](https://github.com/metaneutrons/aidesk/issues/327) [#328](https://github.com/metaneutrons/aidesk/issues/328) [#329](https://github.com/metaneutrons/aidesk/issues/329) [#330](https://github.com/metaneutrons/aidesk/issues/330)
+
 ## [0.10.1](https://github.com/metaneutrons/aidesk/compare/v0.10.0...v0.10.1) (2026-11-30)
 
 
