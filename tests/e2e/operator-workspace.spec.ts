@@ -5,11 +5,6 @@ import { expect, test } from "./fixtures";
 import { operatorSettingsOutput } from "../../src/domain/operator-project-settings";
 import { operatorDraftResponse } from "../../src/domain/operator-drafts";
 
-test.skip(
-  ({ browserName }) => browserName !== "chromium",
-  "Operator workflow uses one browser here.",
-);
-
 test("pairs an Apple device, cancels an unused code, and revokes a redeemed device", async ({
   page,
   request,
@@ -210,7 +205,11 @@ test("updates project settings and previews a selected-text rewrite before sendi
       },
     });
 
-  await page.goto(`/?ticket=${ticketId}`);
+  await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
+  await page
+    .getByRole("region", { name: "Inbox" })
+    .getByRole("button", { name: new RegExp(`${desk.projects.alpha.name} request 1`) })
+    .click();
   await page.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("checkbox", { name: desk.projects.alpha.name }).check();
   await page.getByRole("button", { name: desk.projects.alpha.name, exact: true }).click();
@@ -307,9 +306,11 @@ test("recovers a first-email draft created during an interruption and previews A
 });
 
 test("asks for browser push permission only on opt-in and revokes only this registration", async ({
+  browserName,
   page,
   signIn,
 }) => {
+  test.skip(browserName !== "chromium", "This push test simulates Chromium's PushManager.");
   await signIn();
   await page.addInitScript(() => {
     let permission: NotificationPermission = "default";
