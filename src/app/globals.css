@@ -631,7 +631,7 @@ label {
     overflow: auto;
     padding: 30px;
     flex: 1 1 0;
-    min-height: min(10rem, 31dvh);
+    min-height: min(8rem, 20dvh);
 }
 .message {
     --message-content-inset: 39px;
