@@ -25,7 +25,8 @@ been qualified.
 Included: hosted email providers and IMAP/SMTP, acknowledgements, ticket portals
 through personal email links, operator OIDC and SAML login, project/action
 permissions, authenticated REST and HTTPS MCP, autonomous AI under project rules,
-GitHub/documentation/customer-API knowledge, and Vercel plus Docker deployments.
+GitHub/documentation/customer-API knowledge, and Docker deployments (Vercel stays
+possible but is not qualified since 2026-12-01; see Decision changes).
 Include an extensible channel model reserving WhatsApp, Telegram and Signal for
 inbound/outbound adapters. The initial messenger implementation set is undecided;
 architecture readiness does not mean any messenger integration is already built.
@@ -753,11 +754,12 @@ Outcome: remote control, project-scoped knowledge and governed multi-provider AI
 
 Milestone issue: [M5 #6](https://github.com/metaneutrons/aidesk/issues/6).
 Dependencies: M1 through M4.
-Outcome: the same qualified product runs on Vercel and Docker with measured
-recovery and actionable operational health.
+Outcome: the qualified product runs as a Docker Compose deployment (also under a
+platform such as Coolify) with measured recovery and actionable operational health.
 
-- M5-A1: The functional acceptance suite runs against both Vercel and Docker
-  deployments, including real HTTPS MCP, custom domains, mail input and replies.
+- M5-A1: The functional acceptance suite runs against a Docker deployment that is
+  not the development stack, including real HTTPS MCP, custom domains, mail input
+  and replies.
 - M5-A2: A documented Compose setup starts app, worker and persistent services
   from a clean state. External database/object storage configurations also work.
   Runtime configuration contains no credentials baked into images.
@@ -768,13 +770,13 @@ recovery and actionable operational health.
   Required checks correspond to real reported contexts; omissions are explicit.
 - M5-A5: Export/retention/deletion and key rotation work on selected database and
   object services. Restore re-applies deletions and remains isolated with delivery
-  paused. Current measured results support the selected RPO/RTO targets on both
-  deployment paths; unmet targets stay blockers, not claimed achievements.
+  paused. Current measured results support the selected RPO/RTO targets on the
+  Docker deployment; unmet targets stay blockers, not claimed achievements.
 - M5-A6: Health exposes actual stuck/review/failed/uncertain work, with scoped
   counts, correlation IDs, incident deduplication and safe resume. Exercise backlog
   and authentication/send failures; a reachable app cannot report failed or
   unprocessed customer mail as handled.
-- M5-A7: Both Vercel and Docker qualify localized staff/portal routes, templates,
+- M5-A7: The Docker deployment qualifies localized staff/portal routes, templates,
   translation jobs and actual send snapshots. Locale/cache boundaries cannot leak
   another project, participant or private note. A translation provider outage keeps
   English/German UI usable and visibly blocks only affected outgoing work.
@@ -922,3 +924,10 @@ exists yet; this plan makes no cost or deadline commitment.
       reading. Consequence: a pass is a sample and not a statistic.
     - M5: no recovery target of the database provider is claimed (the timed restore of a backup into an empty stack stays
       open as an item to do). Consequence: the recovery of the provider's own backups is not part of the evidence.
+- 2026-12-01: The product owner switched the deployment of M5 to Docker only. The Vercel staging instance
+  has been paused since 2026-11-02, and production runs as a Docker Compose installation under Coolify.
+  The outcome of M5 and M5-A1, M5-A5 and M5-A7 now name the Docker deployment. The code keeps the
+  bounded worker tick (`/api/worker/tick`) and the configuration for external database and storage, so
+  the statements about Vercel elsewhere in this plan describe a path that still works but is neither
+  qualified nor part of the acceptance. Earlier runs against the Vercel staging instance
+  (`docs/qualification/p7-staging.md`) stay as history and do not count as evidence for M5.
