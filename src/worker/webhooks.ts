@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { channelBody, channelKindOf, type ChannelValues } from "../domain/webhook-channel";
+import { ticketUrl } from "../domain/navigation";
 import { isChannel, signWebhook, type ChannelFormat } from "../domain/webhooks";
 import { db } from "../server/db";
 import { jobs, projects, tickets, webhookDeliveries, webhooks } from "../server/db/schema";
@@ -50,7 +51,7 @@ async function channelValues(
     ...base,
     number: ticket.number,
     subject: hook.withSubject ? ticket.subject : null,
-    url: `${env().APP_URL}/?ticket=${ticket.id}`,
+    url: new URL(ticketUrl(ticket.id), env().APP_URL).toString(),
   };
 }
 const deliverPayload = z.object({

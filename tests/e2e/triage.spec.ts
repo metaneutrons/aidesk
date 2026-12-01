@@ -39,7 +39,10 @@ test("sets the priority and the category of a ticket and filters by them", async
     await page.goto("/");
     await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
     const list = page.getByRole("region", { name: "Inbox" });
-    await list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) }).click();
+    await list
+      .locator("button.ticket-row")
+      .filter({ hasText: new RegExp(`${alpha.name} request 1`) })
+      .click();
     const panel = page.getByRole("region", { name: "Ticket" });
     const group = panel.getByRole("group", { name: "Priority and category" });
     await expect(group.getByLabel("Priority")).toHaveValue("normal");
@@ -48,10 +51,14 @@ test("sets the priority and the category of a ticket and filters by them", async
     await group.getByLabel("Category").selectOption("E2E Billing");
     await expect.poll(async () => (await detail()).category).toBe("E2E Billing");
     // The list shows both, and the filters narrow it to this ticket.
-    const row = list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) });
+    const row = list
+      .locator("button.ticket-row")
+      .filter({ hasText: new RegExp(`${alpha.name} request 1`) });
     await expect(row.getByText("Urgent")).toBeVisible();
     await expect(row.getByText("E2E Billing")).toBeVisible();
-    const other = list.getByRole("button", { name: new RegExp(`${alpha.name} request 2`) });
+    const other = list
+      .locator("button.ticket-row")
+      .filter({ hasText: new RegExp(`${alpha.name} request 2`) });
     await expect(other).toBeVisible();
     const filter = list.getByRole("group", { name: "Filter by priority and category" });
     await filter.getByLabel("Priority").selectOption("urgent");

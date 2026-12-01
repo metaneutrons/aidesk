@@ -162,7 +162,8 @@ afterAll(async () => {
 describe("the health of the work", () => {
   it("counts what needs a person in the projects the caller manages, and nothing else", async () => {
     const health = await getWorkHealth(manager);
-    expect(health.status).toBe("attention");
+    // A dispatch that may have been sent, an hour of backlog and a failed sign-in are each urgent.
+    expect(health.status).toBe("urgent");
     expect(health.projects.map((project) => project.projectId)).toEqual([projectId]);
     const [project] = health.projects;
     expect(project?.counts).toEqual({
@@ -175,6 +176,8 @@ describe("the health of the work", () => {
       failingConnections: 1,
     });
     expect(project?.oldestBacklogSeconds).toBeGreaterThanOrEqual(59 * 60);
+    expect(project?.oldestUnprocessedMailSeconds).toBeGreaterThanOrEqual(59 * 60);
+    expect(project?.level).toBe("urgent");
     expect(project?.failingConnections).toEqual([
       expect.objectContaining({ name: "Support mailbox", kind: "imap", code: "imap_auth_failed" }),
     ]);
@@ -207,18 +210,62 @@ describe("the health of the work", () => {
     );
   });
 
-  it("says that delivery is paused, which is attention even with nothing failed", async () => {
-    vi.stubEnv("DELIVERY_PAUSED", "true");
+  it("says that the installation is isolated, which is attention even with nothing failed", async () => {
+    vi.stubEnv("ISOLATED", "true");
     resetEnv();
     try {
-      expect(await getWorkHealth(stranger)).toMatchObject({
-        deliveryPaused: true,
-        status: "attention",
-      });
+      expect(await getWorkHealth(stranger)).toMatchObject({ isolated: true, status: "attention" });
     } finally {
       vi.unstubAllEnvs();
       resetEnv();
     }
+  });
+
+  it("calls work attention after five minutes and urgent after fifteen", async () => {
+    const levelOf = async () =>
+      (await getWorkHealth(stranger)).projects.find((entry) => entry.projectId === otherProjectId)
+        ?.level;
+    await db().delete(jobs).where(eq(jobs.projectId, otherProjectId));
+    expect(await levelOf()).toBe("ok");
+    const [waiting] = await db()
+      .insert(jobs)
+      .values({
+        projectId: otherProjectId,
+        type: "notify.mail",
+        dedupKey: `work-health:${randomUUID()}`,
+        payload: {},
+        runAfter: ago(3),
+      })
+      .returning();
+    expect(await levelOf()).toBe("ok");
+    await db()
+      .update(jobs)
+      .set({ runAfter: ago(10) })
+      .where(eq(jobs.id, waiting!.id));
+    expect(await levelOf()).toBe("attention");
+    await db()
+      .update(jobs)
+      .set({ runAfter: ago(20) })
+      .where(eq(jobs.id, waiting!.id));
+    expect(await levelOf()).toBe("urgent");
+    await db().delete(jobs).where(eq(jobs.id, waiting!.id));
+    const [connection] = await db()
+      .insert(connections)
+      .values({
+        projectId: otherProjectId,
+        kind: "smtp",
+        name: "Outgoing",
+        direction: "outbound",
+        status: "degraded",
+        lastErrorCode: "smtp_timeout",
+      })
+      .returning();
+    expect(await levelOf()).toBe("attention");
+    await db()
+      .update(connections)
+      .set({ lastErrorCode: "auth_failed" })
+      .where(eq(connections.id, connection!.id));
+    expect(await levelOf()).toBe("urgent");
   });
 });
 

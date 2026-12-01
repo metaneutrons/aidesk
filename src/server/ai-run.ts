@@ -10,6 +10,7 @@ import {
 } from "../domain/ai";
 import { aiSecret } from "../domain/connections";
 import { db } from "./db";
+import { isolated } from "./env";
 import { aiBudgets, aiProfiles, aiRuns, connections } from "./db/schema";
 import { emitEvent } from "./webhooks";
 import {
@@ -266,6 +267,8 @@ export async function runAiTask(request: AiRequest, deps: AiDeps = {}): Promise<
     refused: refusedByProvider,
     ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
   });
+  // Nothing goes to a provider while the installation is isolated (see env.ts), whoever asks.
+  if (isolated()) return fail("ai_paused");
   const [profile] = await db()
     .select()
     .from(aiProfiles)

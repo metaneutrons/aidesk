@@ -123,9 +123,9 @@ describe("the tick route", () => {
   });
 });
 
-describe("a pass while delivery is paused", () => {
-  it("leaves out every stage that sends outside the installation and keeps the others in order", () => {
-    const names = (paused: boolean) => passStages(paused).map(([name]) => name);
+describe("a pass while the installation is isolated", () => {
+  it("leaves out every stage that reaches outside the installation and keeps the others in order", () => {
+    const names = (isolated: boolean) => passStages(isolated).map(([name]) => name);
     expect(names(false)).toEqual([
       "ingest",
       "replies",
@@ -137,12 +137,6 @@ describe("a pass while delivery is paused", () => {
       "agents",
       "translations",
     ]);
-    expect(names(true)).toEqual([
-      "ingest",
-      "extractions",
-      "imageReadings",
-      "agents",
-      "translations",
-    ]);
+    expect(names(true)).toEqual(["extractions"]);
   });
 });

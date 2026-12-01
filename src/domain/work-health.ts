@@ -5,9 +5,15 @@ import { z } from "zod";
 // failures of one kind and cause, so that a hundred failed webhook deliveries to one address are one incident with
 // the ids of a few jobs, which name the same work as the `jobId` of the log lines.
 
-// A job that waits longer than this past the time it was due counts as backlog, and so does customer mail that has
-// not been processed in this time.
-export const backlogMinutes = 15;
+// A job that waits longer than attentionMinutes past the time it was due counts as backlog, and so does customer mail
+// that has not been processed in that time; after urgentMinutes it is urgent. A dispatch that may have reached the
+// provider is urgent at once, and so is a connection whose sign-in failed (see urgentConnectionCode).
+export const attentionMinutes = 5;
+export const urgentMinutes = 15;
+export const healthLevels = ["ok", "attention", "urgent"] as const;
+// A connection that failed with one of these codes does not recover until a person changes its credentials. The time
+// a connection has been failing is not kept (the code of its last attempt is), so the first such failure is urgent.
+export const urgentConnectionCode = /auth|login|credential|password|unauthori[sz]ed|forbidden/i;
 // Jobs whose handoff may have reached the provider. Run again, they may deliver a second time.
 export const dispatchJobTypes = ["mail.send", "mail.test", "notify.mail"] as const;
 export const uncertainCodes = [
@@ -44,13 +50,13 @@ export const projectWork = z.object({
   counts: z.object({
     // Running, but the lease ran out: the process that held it is gone, the next pass takes it back.
     stuck: count,
-    // Due for longer than backlogMinutes and not taken.
+    // Due for longer than attentionMinutes and not taken.
     backlog: count,
     // Failed for good, waiting for a person.
     review: count,
     // Of those, dispatches that may have reached the provider.
     uncertain: count,
-    // Customer mail that came in and is not a ticket yet: waiting longer than backlogMinutes, or held for review.
+    // Customer mail that came in and is not a ticket yet: waiting longer than attentionMinutes, or held for review.
     unprocessedMail: count,
     // Replies to customers that did not go out.
     failedReplies: count,
@@ -58,16 +64,18 @@ export const projectWork = z.object({
     failingConnections: count,
   }),
   oldestBacklogSeconds: z.number().int().min(0).nullable(),
+  oldestUnprocessedMailSeconds: z.number().int().min(0).nullable(),
+  level: z.enum(healthLevels),
   incidents: z.array(workIncident),
   failingConnections: z.array(workConnection),
 });
 export const workHealth = z.object({
   checkedAt: z.iso.datetime(),
-  // attention when anything above is not zero: the installation is reachable, but not everything that came in or
-  // should go out was handled.
-  status: z.enum(["ok", "attention"]),
-  // DELIVERY_PAUSED of the environment, and the switch of the workspace that holds outgoing mail.
-  deliveryPaused: z.boolean(),
+  // The highest level of the projects, and attention while the installation is isolated or outgoing mail is paused:
+  // the installation is reachable, but not everything that came in or should go out was handled.
+  status: z.enum(healthLevels),
+  // ISOLATED of the environment, and the switch of the workspace that holds outgoing mail.
+  isolated: z.boolean(),
   outgoingPaused: z.boolean(),
   projects: z.array(projectWork),
 });

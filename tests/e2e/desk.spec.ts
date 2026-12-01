@@ -24,7 +24,7 @@ test("rejects a wrong password and opens a deep-linked ticket after sign-in", as
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByLabel("Authentication code").fill(totp(desk.totpSecret));
   await page.getByRole("button", { name: "Verify" }).click();
-  await expect(page).toHaveURL(new RegExp(`\\?ticket=${ticket}$`));
+  await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}$`));
   await expect(conversation(page).getByRole("heading", { level: 2 })).toHaveText(
     `${desk.projects.alpha.name} request 1`,
   );
@@ -38,10 +38,13 @@ test("shows only granted projects and filters without losing the open draft", as
   await signIn();
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
-  await expect(list.getByRole("button", { name: alpha.name })).toHaveCount(2);
-  await expect(list.getByRole("button", { name: beta.name })).toHaveCount(2);
+  await expect(list.locator("button.ticket-row").filter({ hasText: alpha.name })).toHaveCount(2);
+  await expect(list.locator("button.ticket-row").filter({ hasText: beta.name })).toHaveCount(2);
   await expect(page.getByText(hidden.name)).toHaveCount(0);
-  await list.getByRole("button", { name: `${alpha.name} request 1` }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: `${alpha.name} request 1` })
+    .click();
   await conversation(page)
     .getByRole("textbox", { name: /Write your reply|Add a private note/ })
     .fill("Draft that survives filtering");
@@ -49,8 +52,8 @@ test("shows only granted projects and filters without losing the open draft", as
   await expect(page.getByRole("checkbox", { name: alpha.name })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: hidden.name })).toHaveCount(0);
   await page.getByRole("checkbox", { name: beta.name }).check();
-  await expect(list.getByRole("button", { name: alpha.name })).toHaveCount(0);
-  await expect(list.getByRole("button", { name: beta.name })).toHaveCount(2);
+  await expect(list.locator("button.ticket-row").filter({ hasText: alpha.name })).toHaveCount(0);
+  await expect(list.locator("button.ticket-row").filter({ hasText: beta.name })).toHaveCount(2);
   await expect(conversation(page).getByRole("heading", { level: 2 })).toHaveText(
     `${alpha.name} request 1`,
   );
@@ -215,15 +218,24 @@ test("keeps drafts per ticket across navigation and reload", async ({ page, desk
   await signIn();
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
-  await list.getByRole("button", { name: `${alpha.name} request 2` }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: `${alpha.name} request 2` })
+    .click();
   await conversation(page)
     .getByRole("textbox", { name: /Write your reply|Add a private note/ })
     .fill("Unsent draft for request 2");
-  await list.getByRole("button", { name: `${alpha.name} request 1` }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: `${alpha.name} request 1` })
+    .click();
   await expect(
     conversation(page).getByRole("textbox", { name: /Write your reply|Add a private note/ }),
   ).toHaveValue("");
-  await list.getByRole("button", { name: `${alpha.name} request 2` }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: `${alpha.name} request 2` })
+    .click();
   await expect(
     conversation(page).getByRole("textbox", { name: /Write your reply|Add a private note/ }),
   ).toHaveValue("Unsent draft for request 2");
@@ -351,7 +363,9 @@ test("searches every authorized ticket by text and never shows another project",
   const list = page.getByRole("region", { name: "Inbox" });
   await list.getByRole("textbox", { name: "Search" }).fill(word);
   await expect(list.getByRole("status")).toHaveText("1 match in this view");
-  const row = list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) });
+  const row = list
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${alpha.name} request 1`) });
   await expect(row.getByText(`Check the ${word} setting`)).toBeVisible();
   await row.click();
   await expect(conversation(page).getByRole("heading", { level: 2 })).toHaveText(
