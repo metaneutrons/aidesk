@@ -89,7 +89,7 @@ test("opens the next work item, distinguishes reminders and drafts, and honors p
   await expect(ticket.getByRole("heading", { level: 2 })).toHaveText(
     new RegExp(desk.projects.beta.name),
   );
-  expect(betaTickets).toContain(new URL(page.url()).searchParams.get("ticket"));
+  expect(betaTickets).toContain(new URL(page.url()).pathname.split("/").at(-1));
 });
 
 test("resumes a paired-device draft, preserves offline edits and compares both versions on reconnection", async ({
@@ -208,7 +208,8 @@ test("updates project settings and previews a selected-text rewrite before sendi
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
   await page
     .getByRole("region", { name: "Inbox" })
-    .getByRole("button", { name: new RegExp(`${desk.projects.alpha.name} request 1`) })
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${desk.projects.alpha.name} request 1`) })
     .click();
   await page.getByRole("button", { name: "All projects" }).click();
   await page.getByRole("checkbox", { name: desk.projects.alpha.name }).check();
@@ -259,7 +260,7 @@ test("updates project settings and previews a selected-text rewrite before sendi
   });
   expect(sent).toBe(0);
   await composer.getByRole("button", { name: "Send & next", exact: true }).press("Enter");
-  await expect(page).toHaveURL(new RegExp(`ticket=${secondId}$`));
+  await expect(page).toHaveURL(new RegExp(`/tickets/${secondId}$`));
   expect(sent).toBe(1);
 });
 

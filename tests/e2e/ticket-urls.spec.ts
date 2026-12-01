@@ -48,13 +48,19 @@ test("browser back and forward follow ticket selections", async ({ page, desk, s
   const conversationPanel = conversation(page);
   const first = alpha.tickets[0];
   const second = alpha.tickets[1];
-  await inbox.getByRole("button", { name: `${alpha.name} request 1` }).click();
+  await inbox
+    .locator("button.ticket-row")
+    .filter({ hasText: `${alpha.name} request 1` })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/tickets/${first}$`));
   await expect(conversationPanel.getByRole("heading", { level: 2 })).toHaveText(
     `${alpha.name} request 1`,
   );
 
-  await inbox.getByRole("button", { name: `${alpha.name} request 2` }).click();
+  await inbox
+    .locator("button.ticket-row")
+    .filter({ hasText: `${alpha.name} request 2` })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/tickets/${second}$`));
   await expect(conversationPanel.getByRole("heading", { level: 2 })).toHaveText(
     `${alpha.name} request 2`,

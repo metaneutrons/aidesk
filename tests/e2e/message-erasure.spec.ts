@@ -32,6 +32,8 @@ test("confirms and erases one message while keeping the ticket and its other mes
   await expect(note).toHaveCount(0);
   await expect(original).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${path}$`));
+  // The erasure refreshes the page data; a reload during that refresh is aborted in Firefox.
+  await page.waitForLoadState("networkidle");
   await page.reload();
   await expect(original).toBeVisible();
   await expect(note).toHaveCount(0);
