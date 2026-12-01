@@ -16,6 +16,17 @@ const keys = [
   "ingress",
   "compositionDrafts",
 ] as const;
+export function ErasureCountsList({ counts }: { counts: Partial<z.infer<typeof erasureCounts>> }) {
+  const t = useTranslations();
+  return (
+    <ul>
+      {keys.map((key) => {
+        const count = counts[key] ?? 0;
+        return count > 0 ? <li key={key}>{t(`eraseCount_${key}`, { count })}</li> : null;
+      })}
+    </ul>
+  );
+}
 export function ErasureSummary({
   counts,
   reach,
@@ -27,13 +38,7 @@ export function ErasureSummary({
   return (
     <div className="erasure-summary">
       <p>{t("eraseRemoves")}</p>
-      <ul>
-        {keys
-          .filter((key) => (counts[key] ?? 0) > 0)
-          .map((key) => (
-            <li key={key}>{t(`eraseCount_${key}`, { count: counts[key] ?? 0 })}</li>
-          ))}
-      </ul>
+      <ErasureCountsList counts={counts} />
       <p>{t("eraseOutOfReach")}</p>
       <ul>
         <li>{t("eraseReach_webhookEvents", { count: reach.webhookEvents })}</li>

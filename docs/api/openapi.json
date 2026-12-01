@@ -10397,6 +10397,446 @@
         }
       }
     },
+    "/messages/{messageId}/erasure": {
+      "get": {
+        "operationId": "erasure.message_preview",
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "What erasing one message would remove from its ticket, and what is out of reach, before a person confirms it",
+        "x-required-access": "data.erase",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ticket": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "number": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "subject": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "number",
+                        "subject"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "internal": {
+                          "type": "boolean"
+                        },
+                        "deliveryState": {
+                          "type": "string"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "internal",
+                        "deliveryState",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "attachments": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "originals": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "translations": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "ingress": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "jobs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "attachments",
+                        "originals",
+                        "translations",
+                        "ingress",
+                        "jobs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "outOfReach": {
+                      "type": "object",
+                      "properties": {
+                        "mail": {
+                          "type": "string",
+                          "enum": [
+                            "not_sent",
+                            "sent",
+                            "unknown"
+                          ]
+                        },
+                        "webhooks": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "projectExports": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "mail",
+                        "webhooks",
+                        "projectExports"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pendingReplies": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "ticket",
+                    "message",
+                    "counts",
+                    "outOfReach",
+                    "pendingReplies"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/messages/{messageId}/erase": {
+      "post": {
+        "operationId": "erasure.message",
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "Erase one message with its files, translations and queued work; confirms the counts and what was out of reach in the preview",
+        "x-required-access": "data.erase",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected": {
+                    "type": "object",
+                    "properties": {
+                      "counts": {
+                        "type": "object",
+                        "properties": {
+                          "attachments": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "originals": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "translations": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "ingress": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "jobs": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "attachments",
+                          "originals",
+                          "translations",
+                          "ingress",
+                          "jobs"
+                        ]
+                      },
+                      "outOfReach": {
+                        "type": "object",
+                        "properties": {
+                          "mail": {
+                            "type": "string",
+                            "enum": [
+                              "not_sent",
+                              "sent",
+                              "unknown"
+                            ]
+                          },
+                          "webhooks": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "projectExports": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "mail",
+                          "webhooks",
+                          "projectExports"
+                        ]
+                      },
+                      "pendingReplies": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "counts",
+                      "outOfReach",
+                      "pendingReplies"
+                    ]
+                  }
+                },
+                "required": [
+                  "expected"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "attachments": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "originals": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "translations": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "ingress": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "jobs": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "attachments",
+                        "originals",
+                        "translations",
+                        "ingress",
+                        "jobs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "objects": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shared": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "failed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "removed",
+                        "shared",
+                        "failed"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "outOfReach": {
+                      "type": "object",
+                      "properties": {
+                        "mail": {
+                          "type": "string",
+                          "enum": [
+                            "not_sent",
+                            "sent",
+                            "unknown"
+                          ]
+                        },
+                        "webhooks": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "projectExports": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "mail",
+                        "webhooks",
+                        "projectExports"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "pendingReplies": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "counts",
+                    "objects",
+                    "outOfReach",
+                    "pendingReplies"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/tickets/{ticketId}/operator-suggestion": {
       "get": {
         "operationId": "operator.inbound_suggestion",
@@ -29485,10 +29925,11 @@
                       "type": "string",
                       "enum": [
                         "ok",
-                        "attention"
+                        "attention",
+                        "urgent"
                       ]
                     },
-                    "deliveryPaused": {
+                    "isolated": {
                       "type": "boolean"
                     },
                     "outgoingPaused": {
@@ -29567,6 +30008,26 @@
                               {
                                 "type": "null"
                               }
+                            ]
+                          },
+                          "oldestUnprocessedMailSeconds": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "attention",
+                              "urgent"
                             ]
                           },
                           "incidents": {
@@ -29676,6 +30137,8 @@
                           "name",
                           "counts",
                           "oldestBacklogSeconds",
+                          "oldestUnprocessedMailSeconds",
+                          "level",
                           "incidents",
                           "failingConnections"
                         ],
@@ -29686,7 +30149,7 @@
                   "required": [
                     "checkedAt",
                     "status",
-                    "deliveryPaused",
+                    "isolated",
                     "outgoingPaused",
                     "projects"
                   ],

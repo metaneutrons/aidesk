@@ -7,7 +7,7 @@ test("shows failed work of a managed project and runs it again", async ({ page, 
   await page.goto("/");
   await openSettings(page, "Work health");
   const panel = page.getByRole("region", { name: "Work health" });
-  await expect(panel.getByRole("status").first()).toContainText("Some work needs a person.");
+  await expect(panel.getByRole("status").first()).toContainText(/Some work needs a person/);
   const card = panel.getByRole("group", { name: project.name });
   await expect(card.getByText("Failed jobs")).toBeVisible();
   const incident = card.locator(".work-incident").filter({ hasText: jobId });

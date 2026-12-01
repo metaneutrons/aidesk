@@ -1,11 +1,13 @@
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  backlogMinutes,
+  attentionMinutes,
   dispatchJobTypes,
   jobResumeInput,
   notResumableJobTypes,
   uncertainCodes,
+  urgentConnectionCode,
+  urgentMinutes,
   type projectWork,
   type workHealth,
   type workIncident,
@@ -14,11 +16,11 @@ import { allowedProjectIds, permits, type Principal } from "../domain/permission
 import { workspaceControls } from "./controls";
 import { db } from "./db";
 import { audit, connections, ingress, jobs, messages, projects, tickets } from "./db/schema";
-import { deliveryPaused } from "./env";
+import { isolated } from "./env";
 import { DomainError } from "./errors";
 
 // The work that needs a person (see domain/work-health.ts), for the projects that the caller manages.
-const overdue = sql`now() - make_interval(mins => ${backlogMinutes})`;
+const overdue = sql`now() - make_interval(mins => ${attentionMinutes})`;
 const expiredLease = and(eq(jobs.status, "running"), lt(jobs.leaseUntil, sql`now()`));
 const waiting = and(inArray(jobs.status, ["queued", "retry"]), lt(jobs.runAfter, overdue));
 const uncertainDispatch = and(
@@ -75,7 +77,13 @@ export async function getWorkHealth(principal: Principal): Promise<z.infer<typeo
         .groupBy(sql`1, 2, 3, 4`)
         .orderBy(sql`5 desc, 7 desc`),
       db()
-        .select({ projectId: ingress.projectId, count: sql<number>`count(*)::int` })
+        .select({
+          projectId: ingress.projectId,
+          count: sql<number>`count(*)::int`,
+          oldest: sql<
+            string | null
+          >`min(${ingress.receivedAt}) filter (where ${ingress.state} = 'queued')`,
+        })
         .from(ingress)
         .where(
           and(
@@ -108,24 +116,40 @@ export async function getWorkHealth(principal: Principal): Promise<z.infer<typeo
     ]);
     const byProject = <T extends { projectId: string }>(rows: T[], id: string) =>
       rows.filter((row) => row.projectId === id);
+    const age = (value: string | null | undefined) =>
+      value ? Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 1000)) : null;
     for (const project of open) {
       const counted = byProject(jobCounts, project.id)[0];
       const failingHere = byProject(failing, project.id);
+      const waitingMail = byProject(mail, project.id)[0];
+      const oldestBacklogSeconds = age(counted?.oldest);
+      const oldestUnprocessedMailSeconds = age(waitingMail?.oldest);
+      const counts = {
+        stuck: counted?.stuck ?? 0,
+        backlog: counted?.backlog ?? 0,
+        review: counted?.review ?? 0,
+        uncertain: counted?.uncertain ?? 0,
+        unprocessedMail: waitingMail?.count ?? 0,
+        failedReplies: byProject(replies, project.id)[0]?.count ?? 0,
+        failingConnections: failingHere.length,
+      };
+      const urgent =
+        counts.uncertain > 0 ||
+        (oldestBacklogSeconds ?? 0) >= urgentMinutes * 60 ||
+        (oldestUnprocessedMailSeconds ?? 0) >= urgentMinutes * 60 ||
+        failingHere.some((row) => urgentConnectionCode.test(row.code ?? ""));
+      const level = urgent
+        ? ("urgent" as const)
+        : Object.values(counts).some((value) => value > 0)
+          ? ("attention" as const)
+          : ("ok" as const);
       result.push({
         projectId: project.id,
         name: project.name,
-        counts: {
-          stuck: counted?.stuck ?? 0,
-          backlog: counted?.backlog ?? 0,
-          review: counted?.review ?? 0,
-          uncertain: counted?.uncertain ?? 0,
-          unprocessedMail: byProject(mail, project.id)[0]?.count ?? 0,
-          failedReplies: byProject(replies, project.id)[0]?.count ?? 0,
-          failingConnections: failingHere.length,
-        },
-        oldestBacklogSeconds: counted?.oldest
-          ? Math.max(0, Math.round((Date.now() - new Date(counted.oldest).getTime()) / 1000))
-          : null,
+        counts,
+        oldestBacklogSeconds,
+        oldestUnprocessedMailSeconds,
+        level,
         incidents: byProject(incidents, project.id).map((row) => ({
           kind: row.kind,
           type: row.type,
@@ -146,15 +170,16 @@ export async function getWorkHealth(principal: Principal): Promise<z.infer<typeo
       });
     }
   }
-  const paused = deliveryPaused();
-  const attention =
-    paused ||
-    controls.pauseOutgoing ||
-    result.some((project) => Object.values(project.counts).some((value) => value > 0));
+  const alone = isolated();
+  const status = result.some((project) => project.level === "urgent")
+    ? ("urgent" as const)
+    : alone || controls.pauseOutgoing || result.some((project) => project.level === "attention")
+      ? ("attention" as const)
+      : ("ok" as const);
   return {
     checkedAt: new Date().toISOString(),
-    status: attention ? "attention" : "ok",
-    deliveryPaused: paused,
+    status,
+    isolated: alone,
     outgoingPaused: controls.pauseOutgoing,
     projects: result.sort((a, b) => a.name.localeCompare(b.name)),
   };

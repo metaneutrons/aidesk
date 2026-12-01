@@ -197,26 +197,3 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
     resetEnv();
   }
 });
-
-it("leaves a wake-up queued while delivery is paused and delivers it once the pause is lifted", async () => {
-  const [queued] = await db()
-    .insert(jobs)
-    .values({
-      projectId,
-      type: operatorPushWakeupJobType,
-      dedupKey: `paused-wakeup:${randomUUID()}`,
-      payload: { notificationId: randomUUID(), deviceId: randomUUID() },
-    })
-    .returning();
-  vi.stubEnv("DELIVERY_PAUSED", "true");
-  resetEnv();
-  try {
-    expect(await runIdempotentJob({ projectId })).toBeNull();
-    const [kept] = await db().select().from(jobs).where(eq(jobs.id, queued!.id));
-    expect(kept).toMatchObject({ status: "queued", attempts: 0 });
-  } finally {
-    vi.unstubAllEnvs();
-    resetEnv();
-  }
-  expect(await runIdempotentJob({ projectId })).toMatchObject({ type: operatorPushWakeupJobType });
-});

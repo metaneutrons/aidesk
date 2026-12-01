@@ -24,6 +24,7 @@ test("erases a ticket and a requester after showing what goes", async ({ page, d
     `Erase two ${randomUUID()}`,
     `Erase three ${randomUUID()}`,
   ];
+  const subjectToErase = subjects[0] ?? "";
   const ids = new Map<string, string>();
   await signIn();
   const tickets = async () =>
@@ -46,11 +47,22 @@ test("erases a ticket and a requester after showing what goes", async ({ page, d
       attachments: [{ filename: "note.txt", content: `note ${subject}` }],
     });
   for (const subject of subjects) await arrived(subject);
-  // The first ticket from its header: what goes is shown, and nothing happens before the confirmation.
+  // Both entry points show the impact before an erase can be confirmed.
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search tickets", exact: true }).fill(subjectToErase);
+  const inbox = page.getByRole("region", { name: "Inbox" });
+  const rowAction = inbox.getByRole("button", { name: `Erase ticket: ${subjectToErase}` });
+  const dialog = page.getByRole("alertdialog", { name: "Erase this ticket" });
+  await rowAction.click();
+  await expect(dialog.getByText("1 ticket", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(rowAction).toBeFocused();
+  expect((await tickets()).some((ticket) => ticket.subject === subjects[0])).toBe(true);
   await page.goto(`/?ticket=${ids.get(subjects[0] ?? "") ?? ""}`);
   const panel = page.getByRole("region", { name: "Ticket" });
   await panel.getByRole("button", { name: "Erase this ticket…" }).click();
-  const group = panel.getByRole("group", { name: "Erase this ticket" });
+  const group = dialog;
   await expect(group.getByText("1 ticket", { exact: true })).toBeVisible();
   await expect(group.getByText("1 message", { exact: true })).toBeVisible();
   await expect(group.getByText("1 attached file")).toBeVisible();
@@ -64,10 +76,7 @@ test("erases a ticket and a requester after showing what goes", async ({ page, d
   await group.getByRole("button", { name: "Cancel" }).click();
   expect((await tickets()).some((ticket) => ticket.subject === subjects[0])).toBe(true);
   await panel.getByRole("button", { name: "Erase this ticket…" }).click();
-  await panel
-    .getByRole("group", { name: "Erase this ticket" })
-    .getByRole("button", { name: "Erase for good" })
-    .click();
+  await dialog.getByRole("button", { name: "Erase for good" }).click();
   await expect
     .poll(async () => (await tickets()).some((ticket) => ticket.subject === subjects[0]))
     .toBe(false);

@@ -18,6 +18,18 @@ const countKeys = [
   "review",
   "uncertain",
 ] as const;
+const statusText = {
+  ok: "workOk",
+  attention: "workAttention",
+  urgent: "workUrgent",
+} as const satisfies Record<Health["status"], string>;
+// How long the oldest of a count has waited, where the health says it.
+const oldestOf = (project: Health["projects"][number], key: (typeof countKeys)[number]) =>
+  key === "backlog"
+    ? project.oldestBacklogSeconds
+    : key === "unprocessedMail"
+      ? project.oldestUnprocessedMailSeconds
+      : null;
 export function WorkHealthPanel({ locale }: { locale: string }) {
   const t = useTranslations();
   const titleId = useId();
@@ -58,19 +70,23 @@ export function WorkHealthPanel({ locale }: { locale: string }) {
       )}
       {health && (
         <>
-          <p role="status" className={health.status === "ok" ? "work-ok" : "work-attention"}>
-            {t(health.status === "ok" ? "workOk" : "workAttention")}{" "}
+          <p role="status" className={`work-${health.status}`}>
+            {t(statusText[health.status])}{" "}
             <span className="muted">
               {t("workCheckedAt", { time: time.format(new Date(health.checkedAt)) })}
             </span>
           </p>
-          {health.deliveryPaused && <p className="urgent-text">{t("workDeliveryPaused")}</p>}
+          {health.isolated && <p className="urgent-text">{t("workIsolated")}</p>}
           {health.outgoingPaused && <p className="urgent-text">{t("workOutgoingPaused")}</p>}
           {health.projects.length === 0 && <p className="muted">{t("workNoProjects")}</p>}
           {health.projects.map((project) => {
             const counted = countKeys.filter((key) => project.counts[key] > 0);
             return (
-              <Group key={project.projectId} title={project.name}>
+              <Group
+                key={project.projectId}
+                title={project.name}
+                note={project.level === "urgent" ? t("workProjectUrgent") : undefined}
+              >
                 {counted.length === 0 ? (
                   <div className="row">
                     <div className="row-label">{t("workProjectOk")}</div>
@@ -80,10 +96,10 @@ export function WorkHealthPanel({ locale }: { locale: string }) {
                     <div className="row" key={key}>
                       <div className="row-label">
                         {t(`workCount_${key}`)}
-                        {key === "backlog" && project.oldestBacklogSeconds !== null && (
+                        {oldestOf(project, key) !== null && (
                           <small className="row-hint">
                             {t("workOldest", {
-                              minutes: Math.round(project.oldestBacklogSeconds / 60),
+                              minutes: Math.round((oldestOf(project, key) ?? 0) / 60),
                             })}
                           </small>
                         )}

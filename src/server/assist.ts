@@ -27,6 +27,7 @@ import { activeTexts } from "./texts";
 export const assistFailureStatus: Record<AiFailure, number> = {
   ai_not_configured: 409,
   ai_disabled: 409,
+  ai_paused: 503,
   ai_budget_exceeded: 429,
   ai_timeout: 504,
   ai_quota_exhausted: 402,

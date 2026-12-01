@@ -29,7 +29,7 @@ test("sets reminders, shows what is due and keeps the open draft", async ({
   await metric.click();
   const list = page.getByRole("region", { name: "Inbox" });
   await expect(
-    list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) }),
+    list.locator("button.ticket-row").filter({ hasText: new RegExp(`${alpha.name} request 1`) }),
   ).toBeVisible();
   await expect(list.getByText("Reminder due", { exact: true })).toBeVisible();
   const scan = await new AxeBuilder({ page })
@@ -38,18 +38,24 @@ test("sets reminders, shows what is due and keeps the open draft", async ({
     .analyze();
   expect(scan.violations.map((violation) => violation.id)).toEqual([]);
   // Opening it shows the state, and "Done" clears it.
-  await list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${alpha.name} request 1`) })
+    .click();
   const panel = page.getByRole("region", { name: "Ticket" });
   await expect(panel.getByText(/Reminder due since/)).toBeVisible();
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(panel.getByText(/Reminder due since/)).toHaveCount(0);
   await page.getByRole("navigation").getByRole("button", { name: "Reminders" }).click();
   await expect(
-    list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) }),
+    list.locator("button.ticket-row").filter({ hasText: new RegExp(`${alpha.name} request 1`) }),
   ).toHaveCount(0);
   // A reminder set in the ticket does not disturb a draft that is being written.
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
-  await list.getByRole("button", { name: new RegExp(`${alpha.name} request 2`) }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${alpha.name} request 2`) })
+    .click();
   await panel.getByRole("textbox", { name: "Write your reply in Markdown…" }).fill("Draft stays");
   await panel.getByRole("button", { name: "Tomorrow 9:00" }).click();
   await expect(panel.getByText(/^Reminder: /)).toBeVisible();
@@ -63,10 +69,13 @@ test("sets reminders, shows what is due and keeps the open draft", async ({
   // It is listed, not due, and can be cleared.
   await page.getByRole("navigation").getByRole("button", { name: "Reminders" }).click();
   await expect(
-    list.getByRole("button", { name: new RegExp(`${alpha.name} request 2`) }),
+    list.locator("button.ticket-row").filter({ hasText: new RegExp(`${alpha.name} request 2`) }),
   ).toBeVisible();
   await expect(metric).toHaveCount(0);
-  await list.getByRole("button", { name: new RegExp(`${alpha.name} request 2`) }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${alpha.name} request 2`) })
+    .click();
   await panel.getByRole("button", { name: "Clear reminder" }).click();
   await expect(panel.getByText(/^Reminder: /)).toHaveCount(0);
 });

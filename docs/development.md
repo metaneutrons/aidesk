@@ -2383,6 +2383,17 @@ The result and the preview name what cannot be reached: webhook events about the
 keeps what it got), issues that were created in a repository, exports of the project that were made earlier and hold the
 data, and, in words, copies at the providers of mail and models and backups of the installation.
 
+## Erasing one message
+
+The erase button on a message lets a person with `data.erase` preview and remove that message, its original mail,
+attachments, translations, ingress records and message-specific jobs. The ticket remains available. The preview
+(`GET /api/v1/messages/{id}/erasure`) lists the affected records and the copies that may already be out of reach.
+The confirmation (`POST /api/v1/messages/{id}/erase`) sends the preview's counts, out-of-reach information and number
+of pending replies back in `expected`. A changed preview or active processing can return 409.
+
+Erasure advances the ticket revision. Queued replies that depended on the previous revision are sent to review by the
+mail worker. Files shared with other records remain available. The audit log records `message.erase`.
+
 ## Processing of ticket content
 
 For the records of processing and for a customer who asks where their data goes, each project has an overview of the
@@ -2607,7 +2618,7 @@ in the transaction of the note, like those of the events. Agents do not name peo
 Mail. When the project has an outgoing connection that is chosen, ready and not paused, a notification also queues a job
 `notify.mail` for every person who wants mail for the kind (on until they switch it off; independent of the desk). The worker
 (`src/worker/notification-mail.ts`) sends it through the connection of the project as an automatic mail (`Auto-Submitted`). It
-holds the kind, the number and the subject of the ticket, and a link (`APP_URL/?ticket=...`), in the language of the operator
+holds the kind, the number and the subject of the ticket, and a link (`APP_URL/tickets/<id>`), in the language of the operator
 or the default of the project. The subject is customer text: control characters and line breaks are removed, it is cut at 150
 characters, and in the body it is written as plain text, so that it adds neither a header nor a link nor a format. The checks
 are made again when the job runs, because it may wait: the project paused its mail or changed its connection, the connection
@@ -2626,15 +2637,19 @@ turned into a ticket, replies that did not go out, or a connection whose passwor
 (`src/server/work-health.ts`):
 
 - **Counts:** jobs that are `stuck` (running, but their lease ran out, so the process that held them is gone),
-  `backlog` (due for more than 15 minutes and not taken, with the age of the oldest), `review` (failed for good) and,
+  `backlog` (due for more than 5 minutes and not taken, with the age of the oldest), `review` (failed for good) and,
   of those, `uncertain` (a reply, test mail or notification mail whose handoff may have reached the provider);
-  `unprocessedMail` (ingress waiting more than 15 minutes or held for review), `failedReplies` (messages in
+  `unprocessedMail` (ingress waiting more than 5 minutes or held for review, with the age of the oldest), `failedReplies` (messages in
   delivery review) and `failingConnections` (status `degraded`, with the code of the last failure).
 - **Incidents:** stuck and failed jobs grouped by kind, job type and error code, with count, first and last time and
   the ids of up to five jobs. The ids are the `jobId` of the log lines, which ties an incident to what the worker
   logged about it.
-- **Status:** `attention` when any count is not zero or delivery is paused (`DELIVERY_PAUSED` or the switch of the
-  workspace), otherwise `ok`. A monitor reads it with an API token of a scoped identity.
+- **Level:** per project and for the whole: `urgent` when a dispatch may have reached the provider, when work or
+  customer mail has waited 15 minutes or more, or when a connection failed to sign in (the code of its last attempt
+  names `auth`, a login, a credential or a password; how long it has failed is not kept, so the first such failure
+  counts); `attention` when any other count is not zero, or for the whole also when the installation is isolated
+  (`ISOLATED`) or outgoing mail is paused for the workspace; otherwise `ok`. A monitor reads it with an API token of a
+  scoped identity.
 
 `POST /api/v1/operations/jobs/{id}/resume` runs a job again that failed for good or whose process went away: it is
 queued with its attempts counted from zero, a reply that it was to send goes back to `queued`, and the worker checks
@@ -2743,16 +2758,18 @@ yet, which the sweep removes, while the other order could leave a row without it
 `sh scripts/production-backup.sh restore <directory>` checks the sums, stops the web server
 and the worker, restores the dump (`pg_restore --clean --if-exists`), imports the objects only
 if every file matches the manifest (a damaged copy changes nothing), and starts the services
-again with delivery paused (`DELIVERY_PAUSED=true`). The directory has to be on the machine that runs Docker (on Docker
-Desktop or Colima, in a folder that the VM shares). Run the sweep afterwards, as the script prints.
+again isolated (`ISOLATED=true`). The directory has to be on the machine that runs Docker (on Docker Desktop or
+Colima, in a folder that the VM shares). Run the sweep afterwards, as the script prints.
 
 The restored database holds the replies, notification mails, webhook events and push wake-ups that were queued when the
-backup was taken, and some of them went out since. While `DELIVERY_PAUSED` is `true` the worker takes none of them
-(the stages that deliver are left out of every pass and the log says `worker.delivery_paused`); everything else, mail
-coming in among it, goes on. The pause lives in the environment and not with the switches of the workspace, because a
-restore replaces those. Look at the queued work, then `sh scripts/production-backup.sh resume` starts the web server
-and the worker without it. On a platform such as Coolify, set `DELIVERY_PAUSED=true` for the services before the
-restore and remove it afterwards.
+backup was taken, and some of them went out since; it also holds work that would hand data to a model. While
+`ISOLATED` is `true` nothing leaves the installation: the worker leaves out every stage that reaches a mail server, a
+webhook, a push service, a mailbox, a model, GitHub or Mailjet (the log says `worker.isolated`), and every call of a
+model is refused with `ai_paused`, also one that a person starts in the desk. What stays inside goes on: time limits,
+reminders, retention and the local reading of documents. The switch lives in the environment and not with the
+switches of the workspace, because a restore replaces those. Look at the queued work, then
+`sh scripts/production-backup.sh resume` starts the web server and the worker without it. On a platform such as
+Coolify, set `ISOLATED=true` for the services before the restore and remove it afterwards.
 
 `ENV_FILE=<file> sh scripts/check-production.sh` qualifies the setup on a machine and the CI
 job "Production image" runs it with throwaway values: it starts the project `aidesk-check`

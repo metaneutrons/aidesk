@@ -6,7 +6,7 @@
 #
 #   sh scripts/production-backup.sh backup  <directory>   the directory must not exist yet
 #   sh scripts/production-backup.sh restore <directory>   into a stack that is up (postgres and storage)
-#   sh scripts/production-backup.sh resume                lifts the pause of delivery that a restore sets
+#   sh scripts/production-backup.sh resume                lifts the isolation that a restore sets
 #
 # The database is dumped first and the objects after it: an object is stored before the row
 # that names it, so a copy of the objects that is newer than the dump holds objects that no
@@ -46,19 +46,20 @@ case "$mode" in
     compose up -d postgres storage
     compose exec -T postgres pg_restore -U aidesk -d aidesk --clean --if-exists --no-owner < "$directory/database.dump"
     objects import
-    # Migrations run again (they change nothing) and the services start, with delivery paused: the restored
-    # database holds replies, notifications, webhook events and wake-ups that were queued when the backup was
-    # taken and may have gone out since. Nothing leaves the installation until the owner has looked.
-    DELIVERY_PAUSED=true compose up -d
-    echo "Restored from $directory. Delivery is paused: replies, notification mails, webhooks and push wait."
+    # Migrations run again (they change nothing) and the services start isolated: the restored database holds
+    # replies, notifications, webhook events and wake-ups that were queued when the backup was taken and may have
+    # gone out since, and work that would hand data to a model. Nothing leaves the installation until the owner has
+    # looked.
+    ISOLATED=true compose up -d
+    echo "Restored from $directory. The installation is isolated: no mail, webhook, push, mailbox or model."
     echo "Check /api/health/ready and the queued work, remove objects that no row names:"
     echo "  docker compose --env-file $env_file -f compose.production.yaml run --rm --no-deps -T worker node_modules/.bin/tsx scripts/sweep-objects.ts"
-    echo "then lift the pause:"
+    echo "then lift the isolation:"
     echo "  sh $0 resume"
     ;;
   resume)
-    DELIVERY_PAUSED=false compose up -d app worker
-    echo "Delivery resumed."
+    ISOLATED=false compose up -d app worker
+    echo "Isolation lifted."
     ;;
   *)
     usage

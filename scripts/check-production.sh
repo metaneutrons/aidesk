@@ -36,6 +36,12 @@ compose up -d
 ready || { compose logs --tail 50; echo "not ready" >&2; exit 1; }
 echo "clean start until ready: $(($(seconds) - step)) s"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$APP_PORT/api/v1/projects")" = 401 ]
+# Answers for one person are not kept by a browser or a proxy: the API and the pages, which Next renders per
+# request, say no-store. A page or an answer that could be shared would show one person's desk to another.
+cache_of() { curl -s -o /dev/null -D - "http://127.0.0.1:$APP_PORT$1" | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: //p'; }
+for path in /api/v1/projects /login /; do
+  case "$(cache_of "$path")" in *no-store*) ;; *) echo "$path may be cached: $(cache_of "$path")" >&2; exit 1 ;; esac
+done
 # The proxy, when the env file turns the profile on: TLS with the certificate of its own CA (the env file
 # says SITE_ADDRESS=localhost and TLS_DIRECTIVE="tls internal"), the redirect, the headers, the limit of a
 # body and the way through to the web server.
@@ -136,11 +142,11 @@ echo "clean start again until ready: $(($(seconds) - step)) s"
 [ "$(psql -c "select count(*) from ticket")" = 0 ]
 step=$(seconds); sh scripts/production-backup.sh restore "$work/backup" >/dev/null; ready
 echo "restore until ready: $(($(seconds) - step)) s"
-# The restore starts the services with delivery paused, and only the resume lifts it.
-[ "$(compose exec -T worker printenv DELIVERY_PAUSED)" = true ]
-compose logs worker 2>/dev/null | grep -q '"event":"worker.delivery_paused"'
+# The restore starts the services isolated, and only the resume lifts it.
+[ "$(compose exec -T worker printenv ISOLATED)" = true ]
+compose logs worker 2>/dev/null | grep -q '"event":"worker.isolated"'
 sh scripts/production-backup.sh resume >/dev/null 2>&1; ready
-[ "$(compose exec -T worker printenv DELIVERY_PAUSED)" = false ]
+[ "$(compose exec -T worker printenv ISOLATED)" = false ]
 echo "data: $(psql -c "select count(*) from ticket") tickets, $(psql -c "select count(*) from message") messages, $(psql -c "select pg_size_pretty(pg_database_size('aidesk'))") in the database, $((bulk_objects + 3)) objects"
 [ "$(psql -c "select count(*) from ticket")" = "$((bulk_tickets + 1))" ]
 [ "$(psql -c "select count(*) from ticket t join message m on m.ticket_id = t.id join attachment a on a.message_id = m.id where t.id = '$ticket' and m.markdown = 'Hello check' and a.object_key = '$file'")" = 1 ]

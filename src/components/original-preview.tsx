@@ -25,23 +25,31 @@ export function OriginalPreview({ messageId, locale }: { messageId: string; loca
   const [view, setView] = useState<"formatted" | "text">("formatted");
   useEffect(() => {
     if (!open) return;
-    setFailed(false);
-    const request = { current: true };
-    void (async () => {
-      const response = await fetch(`/api/v1/messages/${messageId}/original/preview`).catch(
-        () => null,
-      );
-      const parsed = response?.ok ? previewSchema.safeParse(await response.json()) : null;
-      if (!request.current) return;
-      if (parsed?.success) setPreview(parsed.data);
-      else setFailed(true);
-    })();
+    const controller = new AbortController();
+    void fetch(`/api/v1/messages/${messageId}/original/preview`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("preview_unavailable");
+        const next = previewSchema.parse(await response.json());
+        if (!controller.signal.aborted) setPreview(next);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => {
-      request.current = false;
+      controller.abort();
     };
   }, [open, messageId]);
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setPreview(null);
+          setFailed(false);
+        }
+        setOpen(next);
+      }}
+    >
       <Dialog.Trigger className="secondary small">{t("originalPreview")}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="modal-backdrop" />
@@ -60,6 +68,7 @@ export function OriginalPreview({ messageId, locale }: { messageId: string; loca
               {t("originalPreviewError")}
             </p>
           )}
+          {!preview && !failed && <p role="status">{t("loading")}</p>}
           {preview && (
             <>
               <div className="original-tabs" role="group" aria-label={t("originalPreview")}>
@@ -84,13 +93,21 @@ export function OriginalPreview({ messageId, locale }: { messageId: string; loca
               )}
               {view === "formatted" ? (
                 <iframe
-                  className="original-frame"
+                  className="original-content original-frame"
                   title={t("originalFormatted")}
                   sandbox=""
                   srcDoc={preview.html}
+                  tabIndex={0}
                 />
               ) : (
-                <pre className="original-text">{preview.text}</pre>
+                <pre
+                  className="original-content original-text"
+                  role="region"
+                  aria-label={t("originalText")}
+                  tabIndex={0}
+                >
+                  {preview.text}
+                </pre>
               )}
             </>
           )}
