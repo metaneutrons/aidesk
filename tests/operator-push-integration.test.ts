@@ -29,6 +29,7 @@ const projectId = randomUUID();
 const actorId = randomUUID();
 const pairedId = randomUUID();
 const otherPairedId = randomUUID();
+const relayPairedId = randomUUID();
 const human: Principal = {
   id: actorId,
   kind: "human",
@@ -38,6 +39,7 @@ const human: Principal = {
 };
 const device = { ...human, deviceId: pairedId };
 const otherDevice = { ...human, deviceId: otherPairedId };
+const relayDevice = { ...human, deviceId: relayPairedId };
 
 beforeAll(async () => {
   await db()
@@ -61,7 +63,7 @@ beforeAll(async () => {
   await db()
     .insert(pairedDevices)
     .values(
-      [pairedId, otherPairedId].map((id) => ({
+      [pairedId, otherPairedId, relayPairedId].map((id) => ({
         id,
         userId: actorId,
         name: "Apple device",
@@ -120,6 +122,58 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
     ).toBe(0);
     const wake = (deviceId: string) => deliverOperatorPushWakeup({ notificationId, deviceId }, {});
     expect(await wake(first.id)).toEqual({ state: "unconfigured" });
+
+    // Through a push relay: the device token and the notification go to the relay, "sent" counts as delivered
+    // and "invalid_token" revokes the device like a 410 from Apple.
+    const relayToken = randomBytes(32).toString("hex");
+    const viaRelay = await registerOperatorPushDevice(relayDevice, {
+      ...registration,
+      label: "iPad",
+      deviceToken: relayToken,
+    });
+    const relay = {
+      relayUrl: "https://push.example.test",
+      relayKey: "pr_test-key",
+      relayApp: "aidesk",
+      server: "desk.example.test",
+    };
+    const answers = [{ status: "sent" }, { status: "invalid_token" }];
+    const requests: { url: string; body: Record<string, unknown> }[] = [];
+    const fetch = vi.fn((url: URL | string, init?: RequestInit) => {
+      requests.push({
+        url: String(url),
+        body: JSON.parse(init?.body as string) as Record<string, unknown>,
+      });
+      return Promise.resolve(Response.json(answers.shift()));
+    });
+    const relayWake = () =>
+      deliverOperatorPushWakeup(
+        { notificationId, deviceId: viaRelay.id },
+        { apns: relay },
+        { fetch: fetch as unknown as typeof globalThis.fetch },
+      );
+    expect(await relayWake()).toEqual({ state: "sent", status: 200 });
+    expect(requests[0]).toEqual({
+      url: "https://push.example.test/v1/push",
+      body: {
+        app: "aidesk",
+        platform: "ios",
+        token: relayToken,
+        sandbox: false,
+        event: "workspace.changed",
+        id: notificationId,
+        server: "desk.example.test",
+        background: true,
+      },
+    });
+    expect(await relayWake()).toEqual({ state: "revoked", status: 410 });
+    const [gone] = await db()
+      .select({ revokedAt: operatorPushDevices.revokedAt })
+      .from(operatorPushDevices)
+      .where(eq(operatorPushDevices.id, viaRelay.id));
+    expect(gone?.revokedAt).not.toBeNull();
+    expect(await relayWake()).toEqual({ state: "stale" });
+    expect(fetch).toHaveBeenCalledTimes(2);
     await expect(revokeOperatorPushDevice(device, second.id)).rejects.toMatchObject({
       code: "not_found",
     });

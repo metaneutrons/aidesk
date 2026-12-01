@@ -14,6 +14,20 @@ const schema = z.object({
     (value) => (value === "" ? undefined : value),
     z.enum(["production", "sandbox"]).default("production"),
   ),
+  // A push relay that holds the publisher's APNs key (PUSH_RELAY_URL and PUSH_RELAY_KEY together). When set, APNs
+  // pushes go through it instead of the APNS_* key; APNS_ENVIRONMENT still says whether the devices use sandbox.
+  PUSH_RELAY_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url({ protocol: /^https$/ }).optional(),
+  ),
+  PUSH_RELAY_KEY: optionalSetting,
+  PUSH_RELAY_APP: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .default("aidesk"),
+  ),
   VAPID_SUBJECT: optionalSetting,
   VAPID_PUBLIC_KEY: optionalSetting,
   VAPID_PRIVATE_KEY: optionalSetting,

@@ -19,6 +19,18 @@ export interface ApnsPushConfig {
   environment?: "production" | "sandbox";
 }
 
+// APNs through a push relay (https://github.com/Rombond/push-relay or a compatible service) that holds the
+// publisher's APNs key, for an installation that does not have that key itself. The relay key authorises this
+// installation for one app of the relay.
+export interface ApnsRelayConfig {
+  relayUrl: string;
+  relayKey: string;
+  relayApp: string;
+  // The host (and port) of this installation, so an app paired with several servers knows which one changed.
+  server: string;
+  environment?: "production" | "sandbox";
+}
+
 export interface WebPushConfig {
   subject: string;
   publicKey: string;
@@ -26,9 +38,12 @@ export interface WebPushConfig {
 }
 
 export interface OperatorPushTransportConfig {
-  apns?: ApnsPushConfig;
+  apns?: ApnsPushConfig | ApnsRelayConfig;
   webPush?: WebPushConfig;
 }
+
+export const viaRelay = (config: ApnsPushConfig | ApnsRelayConfig): config is ApnsRelayConfig =>
+  "relayUrl" in config;
 
 export interface PushTransportResult {
   status: number;
@@ -49,6 +64,7 @@ export interface PushTransportDependencies {
     addresses: HostResolution["addresses"],
   ) => Promise<{ status: number }>;
   connectHttp2?: typeof http2Connect;
+  fetch?: typeof fetch;
   now?: () => number;
   timeoutMs?: number;
 }
@@ -340,4 +356,63 @@ export async function sendApnsWakeup(
   } finally {
     session.close();
   }
+}
+
+// The event that the relay app's templates must define. Its text is not sent: a background push shows nothing.
+export const relayWakeupEvent = "workspace.changed";
+
+const relayAnswer = (body: unknown) =>
+  typeof body === "object" && body !== null && "status" in body && typeof body.status === "string"
+    ? body.status
+    : null;
+
+// The same silent wake-up as sendApnsWakeup, handed to a push relay: POST /v1/push with "background": true. The
+// relay answers 200 with "sent" or "invalid_token" (the device is gone), 429 when a limit of the key is reached,
+// 502 when Apple failed, and 4xx for a request or key it refuses.
+export async function sendApnsWakeupViaRelay(
+  deviceToken: string,
+  id: string,
+  config: ApnsRelayConfig,
+  dependencies: PushTransportDependencies = {},
+): Promise<PushTransportResult> {
+  if (!/^[a-f0-9]{64}$/i.test(deviceToken)) throw new PushTransportError("invalid_apns_token");
+  const url = new URL(
+    "v1/push",
+    config.relayUrl.endsWith("/") ? config.relayUrl : `${config.relayUrl}/`,
+  );
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "")
+    throw new PushTransportError("invalid_push_relay_url");
+  let response: Response;
+  try {
+    response = await (dependencies.fetch ?? fetch)(url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${config.relayKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        app: config.relayApp,
+        platform: "ios",
+        token: deviceToken.toLowerCase(),
+        sandbox: config.environment === "sandbox",
+        event: relayWakeupEvent,
+        id,
+        server: config.server,
+        background: true,
+      }),
+      // A redirect would take the relay key to another host.
+      redirect: "manual",
+      signal: AbortSignal.timeout(dependencies.timeoutMs ?? 8_000),
+    });
+  } catch {
+    throw new PushTransportError("push_relay_unreachable");
+  }
+  const status = relayAnswer(await response.json().catch(() => null));
+  if (response.status === 200 && status === "sent") return { status: 200, permanent: false };
+  if (response.status === 200 && status === "invalid_token")
+    return { status: 410, permanent: true };
+  if (response.status === 429) throw new PushTransportError("push_relay_rate_limited", 429);
+  if (response.status >= 400 && response.status < 500)
+    throw new PushTransportError("push_relay_refused", response.status);
+  throw new PushTransportError("push_relay_error", response.status);
 }
