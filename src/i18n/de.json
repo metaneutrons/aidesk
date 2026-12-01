@@ -703,7 +703,6 @@
   "connSecret_apiKey": "Schlüssel",
   "connSecret_apiToken": "API-Token",
   "connSecret_secretKey": "Geheimer Schlüssel",
-  "connSecret_token": "Token",
   "auditTitle": "Audit-Protokoll",
   "auditTitleWorkspace": "Audit des Arbeitsbereichs",
   "auditWorkspace": "den Arbeitsbereich",
@@ -1384,5 +1383,6 @@
   "ticketGroupHandling": "Bearbeitung",
   "ticketGroupOrganise": "Ordnen",
   "ticketGroupShare": "Teilen und Quellen",
-  "reminderCustom": "Datum wählen…"
+  "reminderCustom": "Datum wählen…",
+  "assistPaused": "Solange die Installation nach einem Restore isoliert ist, wird kein Modell gefragt."
 }

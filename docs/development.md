@@ -2733,8 +2733,18 @@ yet, which the sweep removes, while the other order could leave a row without it
 `sh scripts/production-backup.sh restore <directory>` checks the sums, stops the web server
 and the worker, restores the dump (`pg_restore --clean --if-exists`), imports the objects only
 if every file matches the manifest (a damaged copy changes nothing), and starts the services
-again. The directory has to be on the machine that runs Docker (on Docker Desktop or Colima, in
-a folder that the VM shares). Run the sweep afterwards, as the script prints.
+again isolated (`ISOLATED=true`). The directory has to be on the machine that runs Docker (on Docker Desktop or
+Colima, in a folder that the VM shares). Run the sweep afterwards, as the script prints.
+
+The restored database holds the replies, notification mails, webhook events and push wake-ups that were queued when the
+backup was taken, and some of them went out since; it also holds work that would hand data to a model. While
+`ISOLATED` is `true` nothing leaves the installation: the worker leaves out every stage that reaches a mail server, a
+webhook, a push service, a mailbox, a model, GitHub or Mailjet (the log says `worker.isolated`), and every call of a
+model is refused with `ai_paused`, also one that a person starts in the desk. What stays inside goes on: time limits,
+reminders, retention and the local reading of documents. The switch lives in the environment and not with the
+switches of the workspace, because a restore replaces those. Look at the queued work, then
+`sh scripts/production-backup.sh resume` starts the web server and the worker without it. On a platform such as
+Coolify, set `ISOLATED=true` for the services before the restore and remove it afterwards.
 
 `ENV_FILE=<file> sh scripts/check-production.sh` qualifies the setup on a machine and the CI
 job "Production image" runs it with throwaway values: it starts the project `aidesk-check`

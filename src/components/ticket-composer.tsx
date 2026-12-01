@@ -28,6 +28,7 @@ export function formatMailbox({ name, address }: Address): string {
 const assistErrors: Record<
   string,
   | "assistNotConfigured"
+  | "assistPaused"
   | "assistBudget"
   | "assistTimeout"
   | "assistQuota"
@@ -39,6 +40,7 @@ const assistErrors: Record<
 > = {
   ai_not_configured: "assistNotConfigured",
   ai_disabled: "assistNotConfigured",
+  ai_paused: "assistPaused",
   ai_budget_exceeded: "assistBudget",
   ai_timeout: "assistTimeout",
   ai_quota_exhausted: "assistQuota",

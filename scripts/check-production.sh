@@ -150,6 +150,11 @@ echo "clean start again until ready: $(($(seconds) - step)) s"
 [ "$(psql -c "select count(*) from ticket")" = 0 ]
 step=$(seconds); sh scripts/production-backup.sh restore "$work/backup" >/dev/null; ready
 echo "restore until ready: $(($(seconds) - step)) s"
+# The restore starts the services isolated, and only the resume lifts it.
+[ "$(compose exec -T worker printenv ISOLATED)" = true ]
+compose logs worker 2>/dev/null | grep -q '"event":"worker.isolated"'
+sh scripts/production-backup.sh resume >/dev/null 2>&1; ready
+[ "$(compose exec -T worker printenv ISOLATED)" = false ]
 echo "data: $(psql -c "select count(*) from ticket") tickets, $(psql -c "select count(*) from message") messages, $(psql -c "select pg_size_pretty(pg_database_size('aidesk'))") in the database, $((bulk_objects + 3)) objects"
 [ "$(psql -c "select count(*) from ticket")" = "$((bulk_tickets + 1))" ]
 [ "$(psql -c "select count(*) from ticket t join message m on m.ticket_id = t.id join attachment a on a.message_id = m.id where t.id = '$ticket' and m.markdown = 'Hello check' and a.object_key = '$file'")" = 1 ]

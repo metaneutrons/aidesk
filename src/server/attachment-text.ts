@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { AiFailure } from "../domain/ai";
+import type { RunFailure } from "../domain/ai";
 import { db } from "./db";
 import { aiProfiles, attachmentTexts, jobs } from "./db/schema";
 import type { Extraction, Failure } from "./extract/types";
@@ -13,7 +13,7 @@ export const extractionJob = "attachment.extract";
 export const extractionKey = (attachmentId: string) =>
   `extract:${attachmentId}:v${String(extractorVersion)}`;
 // Why a file has no text: what the reader found out, or how a run of the model ended.
-export type ReadFailure = Failure | AiFailure;
+export type ReadFailure = Failure | RunFailure;
 // A text that a model read is marked by its method, which names the model.
 export const modelMethod = (model: string) => `ai:${model}`;
 export const isModelMethod = (method: string | null | undefined): boolean =>

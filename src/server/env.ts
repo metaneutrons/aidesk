@@ -6,6 +6,12 @@ const optionalSetting = z.preprocess(
 const schema = z.object({
   APP_URL: z.url().default("http://localhost:3000"),
   OPERATOR_WORKSPACE_ENABLED: z.enum(["true", "false"]).default("true"),
+  // Isolates the installation: nothing leaves it. The worker sends no mail, notification, webhook or push, reads no
+  // mailbox, calls no model and no other service; every call of a model is refused (ai_paused). Only work that stays
+  // inside goes on (time limits, reminders, retention, local text extraction). It is set while a backup is restored,
+  // so that a restored database neither sends again what it sent before nor hands data to a provider before the
+  // owner has checked it, and lives in the environment because a restore replaces the switches kept in the database.
+  ISOLATED: z.enum(["true", "false"]).default("false"),
   APNS_TEAM_ID: optionalSetting,
   APNS_KEY_ID: optionalSetting,
   APNS_PRIVATE_KEY: optionalSetting,
@@ -111,3 +117,4 @@ export function env(): z.infer<typeof schema> {
 }
 
 export const operatorWorkspaceEnabled = () => env().OPERATOR_WORKSPACE_ENABLED === "true";
+export const isolated = () => env().ISOLATED === "true";
