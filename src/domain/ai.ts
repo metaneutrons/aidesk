@@ -56,6 +56,8 @@ export const aiFailures = [
   // No profile, or the connection of the profile is not ready or its host is not allowed.
   "ai_not_configured",
   "ai_disabled",
+  // The installation is isolated after a restore (ISOLATED): no model is asked until the owner lifts it.
+  "ai_paused",
   "ai_budget_exceeded",
   "ai_timeout",
   // The provider does not know the model of the profile (status 404), for example

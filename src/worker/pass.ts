@@ -11,7 +11,7 @@ import { pruneNotifications } from "../server/notifications";
 import { scanResponseClock } from "../server/response-clock";
 import { reconcileIssues } from "../server/issues";
 import { claimSlot } from "../server/schedule";
-import { deliveryPaused } from "../server/env";
+import { isolated } from "../server/env";
 import { scanMailjetStatus } from "../server/mailjet-status";
 // The work of the worker, in passes that end: one pass looks at the clock, polls the mailboxes and
 // takes the next job of each kind once. The same pass serves the worker of the Docker stack, which
@@ -38,25 +38,26 @@ export function slowStages(stages: Record<string, number>, ceiling = slowPassMs)
     stages: Object.fromEntries(Object.entries(stages).filter(([, ms]) => ms >= 250)),
   };
 }
-// The stages of a pass that take jobs, in order. Those that deliver outside the installation are left out while
-// DELIVERY_PAUSED is set (see env.ts); their jobs wait, untouched, until it is lifted.
+// The stages of a pass that take jobs, in order, and whether they reach outside the installation: a mail server, a
+// webhook, a push service, a mailbox or a model (the ingest reads with a model when the project uses one, and moves
+// junk in the mailbox). Those are left out while ISOLATED is set (see env.ts); their jobs wait, untouched.
 const stages = [
-  ["ingest", runIngest, false],
+  ["ingest", runIngest, true],
   ["replies", runNext, true],
   ["testMail", runTestSend, true],
   ["webhooks", runWebhooks, true],
   ["notificationMail", runNotificationMail, true],
   ["extractions", runExtractions, false],
-  ["imageReadings", runImageReadings, false],
-  ["agents", runAgents, false],
-  ["translations", runTranslations, false],
+  ["imageReadings", runImageReadings, true],
+  ["agents", runAgents, true],
+  ["translations", runTranslations, true],
 ] as const satisfies readonly (readonly [string, () => Promise<boolean>, boolean])[];
-export function passStages(paused: boolean) {
+export function passStages(isolated: boolean) {
   return stages
-    .filter(([, , delivers]) => !paused || !delivers)
+    .filter(([, , outside]) => !isolated || !outside)
     .map(([name, run]) => [name, run] as const);
 }
-let pauseReported = false;
+let isolationReported = false;
 export async function runPass(): Promise<boolean> {
   const spent: Record<string, number> = {};
   const timed = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
@@ -67,11 +68,17 @@ export async function runPass(): Promise<boolean> {
       spent[name] = Date.now() - at;
     }
   };
+  const alone = isolated();
+  if (alone && !isolationReported) {
+    isolationReported = true;
+    console.log(JSON.stringify({ event: "worker.isolated" }));
+  }
   if (Date.now() >= nextClockScan) {
     nextClockScan = Date.now() + 30_000;
     if (await claimSlot("clock", 30_000)) await timed("clock", scanResponseClock);
   }
-  if (Date.now() >= nextIssueRefresh) {
+  // The issues are read from GitHub and the status of mail from Mailjet: neither while isolated.
+  if (!alone && Date.now() >= nextIssueRefresh) {
     nextIssueRefresh = Date.now() + 5 * 60_000;
     if (await claimSlot("issues", 5 * 60_000)) await timed("issues", reconcileIssues);
   }
@@ -91,7 +98,7 @@ export async function runPass(): Promise<boolean> {
   }
   // The status of replies that went out through Mailjet: a check is due a minute after the send and then at
   // growing distances, so every two minutes is often enough.
-  if (Date.now() >= nextMailjetStatus) {
+  if (!alone && Date.now() >= nextMailjetStatus) {
     nextMailjetStatus = Date.now() + 2 * 60_000;
     if (await claimSlot("mailjetStatus", 2 * 60_000))
       await timed("mailjetStatus", async () => {
@@ -102,14 +109,9 @@ export async function runPass(): Promise<boolean> {
         }
       });
   }
-  await timed("mailboxes", pollMailboxes);
-  const paused = deliveryPaused();
-  if (paused && !pauseReported) {
-    pauseReported = true;
-    console.log(JSON.stringify({ event: "worker.delivery_paused" }));
-  }
+  if (!alone) await timed("mailboxes", pollMailboxes);
   const done: boolean[] = [];
-  for (const [name, run] of passStages(paused)) done.push(await timed(name, () => run()));
+  for (const [name, run] of passStages(alone)) done.push(await timed(name, () => run()));
   const slow = slowStages(spent);
   if (slow) console.log(JSON.stringify(slow));
   return done.some(Boolean);
