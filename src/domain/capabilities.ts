@@ -864,7 +864,7 @@ export const capabilities = {
   "operations.work_health": {
     operation: "getWorkHealth",
     action: "project.manage",
-    ui: null,
+    ui: "src/components/work-health.tsx",
     api: "src/server/api/routes.ts",
     mcp: "src/server/mcp.ts",
     difference: "docs/capabilities.md",
@@ -872,7 +872,7 @@ export const capabilities = {
   "operations.job_resume": {
     operation: "resumeJob",
     action: "project.manage",
-    ui: null,
+    ui: "src/components/work-health.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",

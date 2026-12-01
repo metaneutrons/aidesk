@@ -5,6 +5,7 @@ import { OperatorProjectSettings } from "./operator-project-settings";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
+  Activity,
   Archive,
   Bell,
   Bot,
@@ -34,6 +35,7 @@ import { z } from "zod";
 import { NewProject } from "./new-project";
 import { OwnerPasskeys } from "./owner-passkeys";
 import { UpdatesPanel } from "./updates";
+import { WorkHealthPanel } from "./work-health";
 import { actions as allActions, type Action } from "../domain/permissions";
 import { ProjectAgentControls, WorkspaceControls } from "./agent-controls";
 import { Configuration } from "./configuration";
@@ -232,6 +234,8 @@ export function Settings({
           : []),
         // The owner makes the projects, also when there is none yet.
         ...(owner || manageable.length > 0 ? [topic$("projects", Archive)] : []),
+        // What needs a person in the projects one manages: failed, hanging and waiting work.
+        ...(manageable.length > 0 ? [topic$("work", Activity)] : []),
         ...(manageable.length > 0 ? [topic$("design", Palette)] : []),
       ],
     });
@@ -356,6 +360,8 @@ export function Settings({
         return <KeyRotation />;
       case "updates":
         return <UpdatesPanel locale={locale} />;
+      case "work":
+        return <WorkHealthPanel locale={locale} />;
       case "workspace-audit":
         return <AuditLog projectId={null} name="" locale={locale} />;
       case "projects":

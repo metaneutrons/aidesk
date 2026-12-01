@@ -3862,3 +3862,32 @@ section.notifications {
 .operator-compose-focused textarea {
     min-height: min(45dvh, 28rem);
 }
+
+/* The health of the work (settings, Work health). */
+.work-health .work-ok,
+.work-health .work-attention,
+.work-health .work-urgent {
+    font-weight: 600;
+}
+.work-health .work-attention,
+.work-health .work-urgent {
+    color: var(--warning);
+}
+.work-incident .row-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.work-consent {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.work-consent input {
+    width: 24px;
+    height: 24px;
+}
+.work-incident code {
+    overflow-wrap: anywhere;
+}
