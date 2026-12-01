@@ -1,13 +1,16 @@
 import { createDecipheriv, createECDH, createHmac, generateKeyPairSync, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveHost } from "../src/server/host-guard";
 import { validateWebPushEndpoint } from "../src/server/operator-push";
 import {
   sendApnsWakeup,
+  sendApnsWakeupViaRelay,
   sendWebPushWakeup,
   type PushTransportDependencies,
 } from "../src/server/operator-push-transports";
+import { operatorPushConfig } from "../src/server/operator-push-config";
+import { resetEnv } from "../src/server/env";
 
 const encode = (value: Buffer) => value.toString("base64url");
 const expand = (prk: Buffer, info: Buffer, length: number) => {
@@ -383,5 +386,132 @@ describe("the APNs transport", () => {
     await expect(
       sendApnsWakeup("a".repeat(64), config, temporary.dependencies),
     ).rejects.toMatchObject({ message: "apns_provider_error", status: 503 });
+  });
+});
+
+describe("the APNs transport through a push relay", () => {
+  const relay = {
+    relayUrl: "https://push.example.test/",
+    relayKey: "pr_test-key",
+    relayApp: "aidesk",
+    server: "desk.example.test",
+  };
+  const answer = (status: number, body: unknown) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetch = vi.fn((url: URL | string, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return Promise.resolve(Response.json(body, { status }));
+    });
+    return { calls, dependencies: { fetch: fetch as unknown as typeof globalThis.fetch } };
+  };
+
+  it("posts a silent wake-up with the relay key and follows no redirect", async () => {
+    const sent = answer(200, { status: "sent" });
+    await expect(
+      sendApnsWakeupViaRelay(
+        "A".repeat(64),
+        "notice-1",
+        { ...relay, environment: "sandbox" },
+        sent.dependencies,
+      ),
+    ).resolves.toEqual({ status: 200, permanent: false });
+    const [call] = sent.calls;
+    expect(call?.url).toBe("https://push.example.test/v1/push");
+    expect(call?.init.method).toBe("POST");
+    expect(call?.init.redirect).toBe("manual");
+    expect(new Headers(call?.init.headers).get("authorization")).toBe("Bearer pr_test-key");
+    expect(JSON.parse(call?.init.body as string)).toEqual({
+      app: "aidesk",
+      platform: "ios",
+      token: "a".repeat(64),
+      sandbox: true,
+      event: "workspace.changed",
+      id: "notice-1",
+      server: "desk.example.test",
+      background: true,
+    });
+  });
+
+  it("revokes a device that the relay reports as gone and retries everything else", async () => {
+    const send = (status: number, body: unknown) =>
+      sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, answer(status, body).dependencies);
+    await expect(send(200, { status: "invalid_token" })).resolves.toEqual({
+      status: 410,
+      permanent: true,
+    });
+    await expect(send(429, { status: "rate_limited", retryAfter: 30 })).rejects.toMatchObject({
+      message: "push_relay_rate_limited",
+      status: 429,
+    });
+    await expect(send(401, { error: "unauthorized" })).rejects.toMatchObject({
+      message: "push_relay_refused",
+      status: 401,
+    });
+    await expect(send(502, { status: "error" })).rejects.toMatchObject({
+      message: "push_relay_error",
+      status: 502,
+    });
+    // A 200 without a known status is not taken as delivered.
+    await expect(send(200, { status: "queued" })).rejects.toMatchObject({
+      message: "push_relay_error",
+    });
+    await expect(
+      sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, {
+        fetch: (() => Promise.reject(new Error("offline"))) as unknown as typeof globalThis.fetch,
+      }),
+    ).rejects.toMatchObject({ message: "push_relay_unreachable" });
+  });
+
+  it("refuses a token that is not one and a relay that is not HTTPS", async () => {
+    const unused = answer(200, { status: "sent" });
+    await expect(
+      sendApnsWakeupViaRelay("nope", "notice-1", relay, unused.dependencies),
+    ).rejects.toMatchObject({
+      message: "invalid_apns_token",
+    });
+    await expect(
+      sendApnsWakeupViaRelay(
+        "a".repeat(64),
+        "notice-1",
+        { ...relay, relayUrl: "http://push.example.test" },
+        unused.dependencies,
+      ),
+    ).rejects.toMatchObject({ message: "invalid_push_relay_url" });
+    expect(unused.calls).toHaveLength(0);
+  });
+});
+
+describe("the choice of the APNs transport", () => {
+  it("uses a configured relay before the installation's own key, with the host of APP_URL", () => {
+    vi.stubEnv("APP_URL", "https://desk.example.test");
+    vi.stubEnv("APNS_TEAM_ID", "TEAM123456");
+    vi.stubEnv("APNS_KEY_ID", "KEY1234567");
+    vi.stubEnv("APNS_PRIVATE_KEY", "unused");
+    vi.stubEnv("APNS_TOPIC", "eu.example.aidesk");
+    vi.stubEnv("APNS_ENVIRONMENT", "sandbox");
+    try {
+      resetEnv();
+      expect(operatorPushConfig().apns).toMatchObject({
+        teamId: "TEAM123456",
+        environment: "sandbox",
+      });
+      vi.stubEnv("PUSH_RELAY_URL", "https://push.example.test");
+      vi.stubEnv("PUSH_RELAY_KEY", "pr_test-key");
+      resetEnv();
+      expect(operatorPushConfig().apns).toEqual({
+        relayUrl: "https://push.example.test",
+        relayKey: "pr_test-key",
+        relayApp: "aidesk",
+        server: "desk.example.test",
+        environment: "sandbox",
+      });
+      // A relay URL without the key is not a relay.
+      vi.stubEnv("PUSH_RELAY_KEY", "");
+      resetEnv();
+      expect(operatorPushConfig().apns).toMatchObject({ teamId: "TEAM123456" });
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
   });
 });

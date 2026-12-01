@@ -12,19 +12,26 @@ export function operatorPushConfig(): OperatorPushTransportConfig {
     VAPID_SUBJECT: subject,
     VAPID_PUBLIC_KEY: publicKey,
     VAPID_PRIVATE_KEY: privateKey,
+    PUSH_RELAY_URL: relayUrl,
+    PUSH_RELAY_KEY: relayKey,
+    PUSH_RELAY_APP: relayApp,
+    APP_URL: appUrl,
   } = env();
   return {
-    ...(teamId && keyId && privateKeyPem && topic
-      ? {
-          apns: {
-            teamId,
-            keyId,
-            privateKeyPem: privateKeyPem.replaceAll("\\n", "\n"),
-            topic,
-            environment,
-          },
-        }
-      : {}),
+    // A relay, when one is configured, carries the APNs pushes; otherwise this installation's own APNs key.
+    ...(relayUrl && relayKey
+      ? { apns: { relayUrl, relayKey, relayApp, server: new URL(appUrl).host, environment } }
+      : teamId && keyId && privateKeyPem && topic
+        ? {
+            apns: {
+              teamId,
+              keyId,
+              privateKeyPem: privateKeyPem.replaceAll("\\n", "\n"),
+              topic,
+              environment,
+            },
+          }
+        : {}),
     ...(subject && publicKey && privateKey ? { webPush: { subject, publicKey, privateKey } } : {}),
   };
 }

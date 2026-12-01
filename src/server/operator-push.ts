@@ -11,6 +11,8 @@ import { resolveHost } from "./host-guard";
 import { grantsOf, peopleWith } from "./grants";
 import {
   sendApnsWakeup,
+  sendApnsWakeupViaRelay,
+  viaRelay,
   sendWebPushWakeup,
   type OperatorPushTransportConfig,
   type PushTransportDependencies,
@@ -438,11 +440,18 @@ export async function deliverOperatorPushWakeup(
   const result =
     device.platform === "apns"
       ? config.apns
-        ? await sendApnsWakeup(
-            (credentials as { deviceToken: string }).deviceToken,
-            config.apns,
-            dependencies,
-          )
+        ? viaRelay(config.apns)
+          ? await sendApnsWakeupViaRelay(
+              (credentials as { deviceToken: string }).deviceToken,
+              job.notificationId,
+              config.apns,
+              dependencies,
+            )
+          : await sendApnsWakeup(
+              (credentials as { deviceToken: string }).deviceToken,
+              config.apns,
+              dependencies,
+            )
         : null
       : config.webPush
         ? await sendWebPushWakeup(credentials as WebPushSubscription, config.webPush, dependencies)
