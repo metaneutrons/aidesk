@@ -115,6 +115,8 @@ services:
   app:
     <<: *image
     restart: unless-stopped
+    # On a stop the process finishes what it is doing; only after this time is it killed.
+    stop_grace_period: 30s
     read_only: true
     tmpfs: ["/tmp"]
     environment:
@@ -149,6 +151,8 @@ services:
     <<: *image
     command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
     restart: unless-stopped
+    # On a stop the process finishes what it is doing; only after this time is it killed.
+    stop_grace_period: 60s
     # The check of the image asks the web server, which the worker does not run.
     healthcheck: { disable: true }
     read_only: true
