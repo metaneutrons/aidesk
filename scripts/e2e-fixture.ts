@@ -3,6 +3,7 @@
 // not touch the development desk and parallel browsers do not share tickets.
 //   setup                     prints the fixture as JSON on stdout
 //   teardown <run>            deletes everything created for that run
+//   failed-job <projectId>    adds a failed webhook delivery to a fixture project
 //   user-count <email>        number of aidesk users with that email
 //   disable <email>           deactivates a fixture user
 //   revoke-sessions <email>   deletes a fixture user's sessions
@@ -398,6 +399,24 @@ async function notify(ticketId: string) {
       );
   return { notified: members.length };
 }
+// A webhook delivery of a fixture project that failed for good, for the page of the work health.
+async function failedJob(projectId: string) {
+  const [project] = await db().select().from(projects).where(eq(projects.id, projectId));
+  if (!project?.slug.startsWith("e2e-")) throw new Error("Only fixture projects.");
+  const [job] = await db()
+    .insert(jobs)
+    .values({
+      projectId,
+      type: "webhook.deliver",
+      dedupKey: `e2e-failed:${randomUUID()}`,
+      payload: {},
+      status: "review",
+      attempts: 6,
+      lastErrorCode: "webhook_http_500",
+    })
+    .returning({ id: jobs.id });
+  return { jobId: job?.id };
+}
 const [command, argument] = process.argv.slice(2);
 const write = (value: unknown) => process.stdout.write(JSON.stringify(value) + "\n");
 try {
@@ -412,6 +431,7 @@ try {
   else if (command === "revoke-sessions") write(await revokeSessions(fixtureEmail(argument)));
   else if (command === "github-source" && argument) write(await githubSource(argument));
   else if (command === "notify" && argument) write(await notify(argument));
+  else if (command === "failed-job" && argument) write(await failedJob(argument));
   else if (command === "add-session") write(await addSession(fixtureEmail(argument)));
   else if (command === "notifications-of") write(await notificationsOf(fixtureEmail(argument)));
   else
