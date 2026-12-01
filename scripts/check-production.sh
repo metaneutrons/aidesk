@@ -125,8 +125,16 @@ done
 objects() { compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$work/$1:/backup" worker node_modules/.bin/tsx scripts/objects.ts "$2" /backup; }
 objects seed import >/dev/null
 # The services come back after a restart.
-step=$(seconds); compose restart app worker >/dev/null 2>&1; ready
-echo "web server and worker restarted, ready after: $(($(seconds) - step)) s"
+# A stop sends SIGTERM: the web server closes its connections, the worker ends its pass, the receiver closes. A
+# process that is still there when the grace period ends is killed, which shows as exit code 137.
+step=$(seconds); compose stop app worker >/dev/null 2>&1
+for service in app worker; do
+  code="$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -a -q "$service")")"
+  [ "$code" != 137 ] || { echo "$service did not stop on SIGTERM and was killed" >&2; exit 1; }
+done
+echo "web server and worker stopped on SIGTERM: $(($(seconds) - step)) s"
+step=$(seconds); compose start app worker >/dev/null 2>&1; ready
+echo "web server and worker started again, ready after: $(($(seconds) - step)) s"
 # Back up, lose everything, restore.
 step=$(seconds); sh scripts/production-backup.sh backup "$work/backup" >/dev/null
 echo "backup: $(($(seconds) - step)) s"

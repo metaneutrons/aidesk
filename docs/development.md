@@ -2681,6 +2681,11 @@ deployment tool.
   nothing but the web server is published. TLS is for a proxy in front; the standalone
   server's `KEEP_ALIVE_TIMEOUT` is 65 000 ms here, longer than the idle time of common
   proxies.
+- **Stopping:** a stop sends SIGTERM. The web server stops taking connections and lets the open ones
+  finish, the worker ends the pass it is in (so no job is left with a lease that has to run out), and the
+  SMTP receiver closes. `stop_grace_period` gives them 30 s (worker 60 s, the length of a pass with slow
+  mail servers) before Docker kills them; `scripts/check-production.sh` fails when a stop ends in a kill
+  (exit code 137).
 - **Proxy and TLS:** the profile `proxy` (`COMPOSE_PROFILES=bundled,proxy`) adds Caddy in front of the web
   server, with the configuration in `config/caddy/Caddyfile.production`. `SITE_ADDRESS` is the host name that the
   product is reached at; for a public name Caddy gets and renews a certificate from Let's Encrypt by itself, and
