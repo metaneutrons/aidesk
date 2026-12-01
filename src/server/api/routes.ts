@@ -23,6 +23,7 @@ import { TicketsRoutes } from "./route-lists/tickets";
 import { TranslationsRoutes } from "./route-lists/translations";
 import { WebhooksRoutes } from "./route-lists/webhooks";
 import { WorkspaceRoutes } from "./route-lists/workspace";
+import { WorkHealthRoutes } from "./route-lists/work-health";
 
 // Feature-owned route lists are assembled here once. Router, OpenAPI and MCP
 // all consume this registry, so they share the same constraints and handlers.
@@ -58,6 +59,7 @@ export const routes: Route[] = [
   ...TranslationsRoutes,
   ...WebhooksRoutes,
   ...WorkspaceRoutes,
+  ...WorkHealthRoutes,
 ];
 
 export function assertUniqueRoutes(registry: readonly Route[] = routes) {

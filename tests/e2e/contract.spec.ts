@@ -83,6 +83,7 @@ const notCalled: Record<string, string> = {
     "uses a configured model provider; covered in the composition integration tests",
   "tickets.outbound": "queues outbound mail; covered by the outbound mail integration test",
   "tickets.junk": "moves a ticket of the fixture; covered by the desk test",
+  "operations.job_resume": "needs a failed job of the fixture; covered by the work health tests",
   "tickets.restore": "needs a ticket in the junk folder",
   "audit.export":
     "answers a CSV file and not JSON, and the export is an entry of the audit; covered by the audit spec",
@@ -560,6 +561,7 @@ test("answers every documented route in the published shape, with real data", as
     query: { email: "kim@example.test" },
   });
   // Where the content of the tickets goes: for all projects and for this one.
+  await call("operations.work_health");
   await call("processing.list");
   await call("processing.get", { params: { projectId: project } });
   // The tags of the project: renamed, merged, coloured and removed again.
