@@ -11,6 +11,7 @@ import { pruneNotifications } from "../server/notifications";
 import { scanResponseClock } from "../server/response-clock";
 import { reconcileIssues } from "../server/issues";
 import { claimSlot } from "../server/schedule";
+import { exportErasureJournal } from "../server/erasure-journal";
 import { scanMailjetStatus } from "../server/mailjet-status";
 // The work of the worker, in passes that end: one pass looks at the clock, polls the mailboxes and
 // takes the next job of each kind once. The same pass serves the worker of the Docker stack, which
@@ -82,6 +83,14 @@ export async function runPass(): Promise<boolean> {
         }
       });
   }
+  // The entries of the erasure journal leave the database as soon as they can (see erasure-journal.ts).
+  await timed("erasureJournal", async () => {
+    try {
+      await exportErasureJournal();
+    } catch {
+      console.log(JSON.stringify({ event: "erasure.journal_export_failed" }));
+    }
+  });
   await timed("mailboxes", pollMailboxes);
   const done = [
     await timed("ingest", runIngest),

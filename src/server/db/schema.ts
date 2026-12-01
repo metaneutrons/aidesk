@@ -728,6 +728,22 @@ export const jobs = pgTable(
   },
   (t) => [index("job_due_idx").on(t.status, t.runAfter)],
 );
+// The erasures that people asked for, to be done again after a backup that still holds what they removed was
+// restored (see src/server/erasure-journal.ts). A row names ids and the digest of an address, never content; the
+// worker copies it to the storage, which a restore of the database does not replace, and marks it exported.
+export const erasureJournal = pgTable(
+  "erasure_journal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // No reference: the entry of a deleted project outlives the project.
+    projectId: uuid("project_id").notNull(),
+    kind: text("kind").notNull(),
+    entry: jsonb("entry").$type<Record<string, unknown>>().notNull(),
+    createdAt: created(),
+    exportedAt: timestamp("exported_at", { withTimezone: true }),
+  },
+  (t) => [index("erasure_journal_pending_idx").on(t.exportedAt, t.createdAt)],
+);
 export const audit = pgTable(
   "audit",
   {

@@ -27,6 +27,7 @@ import {
 } from "./db/schema";
 import { DomainError } from "./errors";
 import { deleteObjects } from "./storage";
+import { exportJournalSoon, journalErasure } from "./erasure-journal";
 // Erasing a ticket, or everything about one requester, from the database and the storage. It needs `data.erase` in
 // the project, which no preset holds and the owner has only if the owner was given it as a member. Two steps: a
 // preview names what would be removed and what cannot be reached any more; the confirmation sends the numbers back,
@@ -348,11 +349,57 @@ async function run(
       targetId: project,
       detail: { ...detail, counts: measured.counts, outOfReach: measured.outOfReach },
     });
+    // What a person erased is done again after a restore (see erasure-journal.ts). The retention needs no entry:
+    // it finds what is due again by itself.
+    if (action === "data.erase")
+      await journalErasure(tx, project, detail.scope === "requester" ? "requester" : "tickets", {
+        ticketIds: scope.ticketIds,
+        ...(scope.email ? { requester: digest(scope.email) } : {}),
+      });
     return measured;
   });
+  await exportJournalSoon();
   // The files, after the commit: the ones that no row names any more.
   const objects = await removeObjects([...outcome.attachmentKeys, ...outcome.originalKeys]);
   return { counts: outcome.counts, objects, outOfReach: outcome.outOfReach };
+}
+// After a restore: erases again the tickets of an entry of the journal that the restored database still holds, and the
+// portal records of the requester of the entry, whose address is known only by its digest.
+export async function reapplyTicketErasure(
+  project: string,
+  ticketIds: readonly string[],
+  requester: string | null,
+) {
+  const present = ticketIds.length
+    ? (
+        await db()
+          .select({ id: tickets.id })
+          .from(tickets)
+          .where(and(eq(tickets.projectId, project), inArray(tickets.id, [...ticketIds])))
+      ).map((row) => row.id)
+    : [];
+  if (requester)
+    await db()
+      .delete(participants)
+      .where(
+        and(
+          sql`encode(sha256(convert_to(lower(${participants.email}), 'UTF8')), 'hex') = ${requester}`,
+          inArray(
+            participants.ticketId,
+            db().select({ id: tickets.id }).from(tickets).where(eq(tickets.projectId, project)),
+          ),
+        ),
+      );
+  if (!present.length) return { tickets: 0 };
+  await run(
+    "system",
+    project,
+    () => Promise.resolve({ project, ticketIds: present, email: null }),
+    null,
+    { scope: requester ? "requester" : "ticket" },
+    "erasure.reapply",
+  );
+  return { tickets: present.length };
 }
 // For the retention of a project: erases tickets that are due, as the system, without a confirmation.
 export const eraseTicketsAsSystem = (

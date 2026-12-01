@@ -2394,6 +2394,27 @@ of pending replies back in `expected`. A changed preview or active processing ca
 Erasure advances the ticket revision. Queued replies that depended on the previous revision are sent to review by the
 mail worker. Files shared with other records remain available. The audit log records `message.erase`.
 
+## Erasures after a restore
+
+A backup holds what people erased after it was taken, and a restore would bring it back. Every erasure that a person
+asks for (a ticket, a requester, one message, a deleted project) therefore writes an entry into `erasure_journal` in
+the transaction of the erasure. The entry names ids only: the tickets, the message or the project, and for a
+requester the SHA-256 of the lower-case address; never a subject, a name or text. Right after the erasure, and on every
+pass of the worker for what is still pending, the entry is copied to the storage as
+`erasure-journal/<time>-<id>.json` and marked exported. The storage is not replaced by a restore of the database, and
+the sweep of the storage keeps the prefix although no row names it.
+
+After a restore, `node_modules/.bin/tsx scripts/reapply-erasures.ts [--since <ISO time>]` reads the entries oldest
+first and erases again what the restored database still holds: tickets with their messages and files, the portal
+records of a requester (matched by the digest), a single message (its ticket stays), a deleted project. Each step does
+nothing when there is nothing left, so the script can run as often as needed; it prints one line of JSON and exits 1
+if an entry failed. The audit gets an entry `erasure.reapply` by `system` for each.
+
+Limits: an entry that was not exported yet when the storage is lost as well is lost with it; the export takes a
+second after the erasure in the normal case. The retention of a project writes no entry, because the next scan finds
+what is due again by itself. The entries are kept without end; they hold no personal data beyond the digest of an
+address that was erased.
+
 ## Processing of ticket content
 
 For the records of processing and for a customer who asks where their data goes, each project has an overview of the

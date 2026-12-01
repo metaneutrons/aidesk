@@ -19,6 +19,7 @@ import {
 } from "./db/schema";
 import { DomainError } from "./errors";
 import { lockErasureProject, removeObjects } from "./erasure";
+import { exportJournalSoon, journalErasure } from "./erasure-journal";
 
 type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 type Reader = Pick<Tx, "select">;
@@ -254,68 +255,9 @@ export async function eraseMessage(principal: Principal, messageId: string, inpu
     )
       throw new DomainError("conflict", 409);
 
-    if (current.jobs.length)
-      await tx.delete(jobs).where(
-        inArray(
-          jobs.id,
-          current.jobs.map((job) => job.id),
-        ),
-      );
-    if (current.ingress.length)
-      await tx.delete(ingress).where(
-        inArray(
-          ingress.id,
-          current.ingress.map((row) => row.id),
-        ),
-      );
-
-    const [updatedTicket] = await tx
-      .update(tickets)
-      .set({ revision: sql`${tickets.revision} + 1`, updatedAt: new Date() })
-      .where(and(eq(tickets.id, current.ticket.id), eq(tickets.revision, lockedTicket.revision)))
-      .returning({ revision: tickets.revision });
-    if (!updatedTicket) throw new DomainError("stale_version", 409);
-
-    // Audit entries stay as facts, with details that name the erased content removed.
-    await tx
-      .update(audit)
-      .set({ detail: {} })
-      .where(
-        and(
-          eq(audit.projectId, current.ticket.projectId),
-          or(
-            eq(audit.targetId, messageIdValue),
-            sql`${audit.detail}->>'messageId' = ${messageIdValue}`,
-          ),
-        ),
-      );
-    const [removed] = await tx
-      .delete(messages)
-      .where(and(eq(messages.id, messageIdValue), eq(messages.ticketId, current.ticket.id)))
-      .returning({ id: messages.id });
-    if (!removed) throw new DomainError("conflict", 409);
-    await tx.insert(audit).values({
-      projectId: current.ticket.projectId,
-      actorId: principal.id,
-      action: "message.erase",
-      targetId: messageIdValue,
-      detail: {
-        counts: current.counts,
-        outOfReach: current.outOfReach,
-        pendingReplies: current.pendingReplies,
-      },
-    });
-    return {
-      counts: current.counts,
-      outOfReach: current.outOfReach,
-      pendingReplies: current.pendingReplies,
-      attachmentKeys: current.attachments.flatMap((row) => (row.objectKey ? [row.objectKey] : [])),
-      originalKeys: [
-        ...(current.message.rawObjectKey ? [current.message.rawObjectKey] : []),
-        ...current.ingress.map((row) => row.rawObjectKey),
-      ],
-    };
+    return removeMessage(tx, current, principal.id, "message.erase");
   });
+  await exportJournalSoon();
 
   const objects = await removeObjects([...outcome.attachmentKeys, ...outcome.originalKeys]);
   return {
@@ -324,4 +266,93 @@ export async function eraseMessage(principal: Principal, messageId: string, inpu
     outOfReach: outcome.outOfReach,
     pendingReplies: outcome.pendingReplies,
   };
+}
+
+// Removes the message of a scope that was read under the lock of the project, with its jobs and ingress, wipes the
+// detail of audit entries that name it, raises the revision of its ticket (queued replies that were written against
+// the old one go to review) and records the erasure; a person's erasure also writes an entry of the journal.
+async function removeMessage(
+  tx: Tx,
+  current: Scope,
+  actor: string,
+  action: "message.erase" | "erasure.reapply",
+) {
+  const messageIdValue = current.message.id;
+  if (current.jobs.length)
+    await tx.delete(jobs).where(
+      inArray(
+        jobs.id,
+        current.jobs.map((job) => job.id),
+      ),
+    );
+  if (current.ingress.length)
+    await tx.delete(ingress).where(
+      inArray(
+        ingress.id,
+        current.ingress.map((row) => row.id),
+      ),
+    );
+  await tx
+    .update(tickets)
+    .set({ revision: sql`${tickets.revision} + 1`, updatedAt: new Date() })
+    .where(eq(tickets.id, current.ticket.id));
+  // Audit entries stay as facts, with details that name the erased content removed.
+  await tx
+    .update(audit)
+    .set({ detail: {} })
+    .where(
+      and(
+        eq(audit.projectId, current.ticket.projectId),
+        or(
+          eq(audit.targetId, messageIdValue),
+          sql`${audit.detail}->>'messageId' = ${messageIdValue}`,
+        ),
+      ),
+    );
+  const [removed] = await tx
+    .delete(messages)
+    .where(and(eq(messages.id, messageIdValue), eq(messages.ticketId, current.ticket.id)))
+    .returning({ id: messages.id });
+  if (!removed) throw new DomainError("conflict", 409);
+  await tx.insert(audit).values({
+    projectId: current.ticket.projectId,
+    actorId: actor,
+    action,
+    targetId: messageIdValue,
+    detail: {
+      ...(action === "erasure.reapply" ? { scope: "message" } : {}),
+      counts: current.counts,
+      outOfReach: current.outOfReach,
+      pendingReplies: current.pendingReplies,
+    },
+  });
+  if (action === "message.erase")
+    await journalErasure(tx, current.ticket.projectId, "message", {
+      ticketIds: [current.ticket.id],
+      messageId: messageIdValue,
+    });
+  return {
+    counts: current.counts,
+    outOfReach: current.outOfReach,
+    pendingReplies: current.pendingReplies,
+    attachmentKeys: current.attachments.flatMap((row) => (row.objectKey ? [row.objectKey] : [])),
+    originalKeys: [
+      ...(current.message.rawObjectKey ? [current.message.rawObjectKey] : []),
+      ...current.ingress.map((row) => row.rawObjectKey),
+    ],
+  };
+}
+
+// After a restore: erases again a message of the journal that the restored database still holds.
+export async function reapplyMessageErasure(messageId: string): Promise<{ messages: number }> {
+  const outcome = await db().transaction(async (tx) => {
+    const found = await findMessage(tx, messageId);
+    if (!found) return null;
+    await lockErasureProject(tx, found.ticket.projectId);
+    const current = await readScope(tx, messageId);
+    return current ? removeMessage(tx, current, "system", "erasure.reapply") : null;
+  });
+  if (!outcome) return { messages: 0 };
+  await removeObjects([...outcome.attachmentKeys, ...outcome.originalKeys]);
+  return { messages: 1 };
 }
