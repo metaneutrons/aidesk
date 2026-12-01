@@ -36,6 +36,12 @@ compose up -d
 ready || { compose logs --tail 50; echo "not ready" >&2; exit 1; }
 echo "clean start until ready: $(($(seconds) - step)) s"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$APP_PORT/api/v1/projects")" = 401 ]
+# Answers for one person are not kept by a browser or a proxy: the API and the pages, which Next renders per
+# request, say no-store. A page or an answer that could be shared would show one person's desk to another.
+cache_of() { curl -s -o /dev/null -D - "http://127.0.0.1:$APP_PORT$1" | tr -d '\r' | sed -n 's/^[Cc]ache-[Cc]ontrol: //p'; }
+for path in /api/v1/projects /login /; do
+  case "$(cache_of "$path")" in *no-store*) ;; *) echo "$path may be cached: $(cache_of "$path")" >&2; exit 1 ;; esac
+done
 # The proxy, when the env file turns the profile on: TLS with the certificate of its own CA (the env file
 # says SITE_ADDRESS=localhost and TLS_DIRECTIVE="tls internal"), the redirect, the headers, the limit of a
 # body and the way through to the web server.
