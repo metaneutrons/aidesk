@@ -22211,7 +22211,6 @@
                         "failed",
                         "ai_not_configured",
                         "ai_disabled",
-                        "ai_paused",
                         "ai_budget_exceeded",
                         "ai_timeout",
                         "ai_model_unavailable",
