@@ -2383,6 +2383,17 @@ The result and the preview name what cannot be reached: webhook events about the
 keeps what it got), issues that were created in a repository, exports of the project that were made earlier and hold the
 data, and, in words, copies at the providers of mail and models and backups of the installation.
 
+## Erasing one message
+
+The erase button on a message lets a person with `data.erase` preview and remove that message, its original mail,
+attachments, translations, ingress records and message-specific jobs. The ticket remains available. The preview
+(`GET /api/v1/messages/{id}/erasure`) lists the affected records and the copies that may already be out of reach.
+The confirmation (`POST /api/v1/messages/{id}/erase`) sends the preview's counts, out-of-reach information and number
+of pending replies back in `expected`. A changed preview or active processing can return 409.
+
+Erasure advances the ticket revision. Queued replies that depended on the previous revision are sent to review by the
+mail worker. Files shared with other records remain available. The audit log records `message.erase`.
+
 ## Processing of ticket content
 
 For the records of processing and for a customer who asks where their data goes, each project has an overview of the
@@ -2607,7 +2618,7 @@ in the transaction of the note, like those of the events. Agents do not name peo
 Mail. When the project has an outgoing connection that is chosen, ready and not paused, a notification also queues a job
 `notify.mail` for every person who wants mail for the kind (on until they switch it off; independent of the desk). The worker
 (`src/worker/notification-mail.ts`) sends it through the connection of the project as an automatic mail (`Auto-Submitted`). It
-holds the kind, the number and the subject of the ticket, and a link (`APP_URL/?ticket=...`), in the language of the operator
+holds the kind, the number and the subject of the ticket, and a link (`APP_URL/tickets/<id>`), in the language of the operator
 or the default of the project. The subject is customer text: control characters and line breaks are removed, it is cut at 150
 characters, and in the body it is written as plain text, so that it adds neither a header nor a link nor a format. The checks
 are made again when the job runs, because it may wait: the project paused its mail or changed its connection, the connection

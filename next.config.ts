@@ -15,5 +15,15 @@ const config: NextConfig = {
   // it (the worker tick) must not have the compiler and its binary bundled.
   serverExternalPackages: ["esbuild"],
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
+  // A ticket has its own address, /tickets/<id>, but the desk is one page. Serving that address from the page of the
+  // desk keeps the desk mounted when the client switches tickets with the history API and Next refreshes the page:
+  // a page of its own would be a different route, and the refresh would mount the whole desk anew.
+  rewrites() {
+    return Promise.resolve({
+      beforeFiles: [{ source: "/tickets/:ticketId", destination: "/?deskTicket=:ticketId" }],
+      afterFiles: [],
+      fallback: [],
+    });
+  },
 };
 export default createNextIntlPlugin("./src/i18n/request.ts")(config);

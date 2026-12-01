@@ -10,6 +10,7 @@ import { EmailDesignsRoutes } from "./route-lists/email-designs";
 import { IntakeRoutes } from "./route-lists/intake";
 import { IssuesRoutes } from "./route-lists/issues";
 import { KnowledgeRoutes } from "./route-lists/knowledge";
+import { MessageErasureRoutes } from "./route-lists/message-erasure";
 import { OperatorDraftRoutes } from "./route-lists/operator-drafts";
 import { OperatorPushRoutes } from "./route-lists/operator-push";
 import { OperatorQueueRoutes } from "./route-lists/operator-queue";
@@ -40,6 +41,7 @@ export const routes: Route[] = [
   ...IntakeRoutes,
   ...IssuesRoutes,
   ...KnowledgeRoutes,
+  ...MessageErasureRoutes,
   ...OperatorDraftRoutes,
   ...OperatorPushRoutes.map((route) =>
     route.id === "operator.push_devices_register"

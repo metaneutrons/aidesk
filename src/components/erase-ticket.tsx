@@ -1,71 +1,130 @@
 "use client";
-import { useState } from "react";
+
+import { useEffect, useRef, useState } from "react";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { erasurePreview } from "../domain/erasure";
 import { ErasureSummary } from "./erasure-summary";
-// Erases the open ticket after showing what goes. The numbers that were shown are sent back with the request, so a
-// ticket that changed meanwhile is not erased unseen.
-export function EraseTicket({ ticketId, onErased }: { ticketId: string; onErased: () => void }) {
+
+export function EraseTicket({
+  ticketId,
+  subject,
+  compact = false,
+  onErased,
+}: {
+  ticketId: string;
+  subject: string;
+  compact?: boolean;
+  onErased: () => void;
+}) {
   const t = useTranslations();
+  const [open, setOpen] = useState(false);
   const [preview, setPreview] = useState<z.infer<typeof erasurePreview> | null>(null);
   const [problem, setProblem] = useState<"stale" | "error" | null>(null);
-  async function open() {
-    setProblem(null);
-    const response = await fetch(`/api/v1/tickets/${ticketId}/erasure`).catch(() => null);
-    const parsed = response?.ok ? erasurePreview.safeParse(await response.json()) : null;
-    if (parsed?.success) setPreview(parsed.data);
-    else setProblem("error");
-  }
+  const [retry, setRetry] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const path = `/api/v1/tickets/${ticketId}`;
+  const label = t("eraseTicketButton");
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    void fetch(`${path}/erasure`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("preview_unavailable");
+        const next = erasurePreview.parse(await response.json());
+        if (!controller.signal.aborted) setPreview(next);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProblem("error");
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [open, path, retry]);
+
   async function erase() {
-    if (!preview) return;
-    const response = await fetch(`/api/v1/tickets/${ticketId}/erase`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ expected: preview.counts }),
-    }).catch(() => null);
-    if (response?.ok) {
-      setPreview(null);
-      onErased();
-      return;
+    if (!preview || submitting) return;
+    setSubmitting(true);
+    setProblem(null);
+    try {
+      const response = await fetch(`${path}/erase`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expected: preview.counts }),
+      });
+      if (response.ok) {
+        setOpen(false);
+        onErased();
+      } else if (response.status === 409) {
+        setPreview(null);
+        setProblem("stale");
+        setRetry((attempt) => attempt + 1);
+      } else {
+        setProblem("error");
+      }
+    } catch {
+      setProblem("error");
+    } finally {
+      setSubmitting(false);
     }
-    setProblem(response?.status === 409 ? "stale" : "error");
-    if (response?.status === 409) await open();
   }
-  if (!preview)
-    return (
-      <div className="erase-ticket">
-        <button type="button" className="secondary" onClick={() => void open()}>
-          {t("eraseTicketButton")}
-        </button>
-        {problem === "error" && (
-          <span className="error" role="alert">
-            {t("error")}
-          </span>
-        )}
-      </div>
-    );
+
   return (
-    <div className="erase-ticket" role="group" aria-label={t("eraseTicketGroup")}>
-      <ErasureSummary counts={preview.counts} reach={preview.outOfReach} />
-      {problem === "stale" && (
-        <p className="error" role="alert">
-          {t("eraseStale")}
-        </p>
-      )}
-      <button type="button" className="danger" onClick={() => void erase()}>
-        {t("eraseConfirm")}
-      </button>
-      <button
-        type="button"
-        className="secondary"
-        onClick={() => {
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (submitting) return;
+        if (next) {
           setPreview(null);
           setProblem(null);
-        }}
+        }
+        setOpen(next);
+      }}
+    >
+      <AlertDialog.Trigger
+        className={compact ? "icon-button" : "secondary"}
+        aria-label={compact ? t("eraseTicketNamed", { subject }) : undefined}
+        title={compact ? label : undefined}
       >
-        {t("eraseCancel")}
-      </button>
-    </div>
+        <Trash2 size={16} aria-hidden="true" />
+        {!compact && <span className="ticket-action-label">{label}</span>}
+      </AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="modal-backdrop" />
+        <AlertDialog.Popup className="modal ticket-confirmation-modal" initialFocus={cancel}>
+          <AlertDialog.Title render={<h2 />}>{t("eraseTicketGroup")}</AlertDialog.Title>
+          <AlertDialog.Description>{subject}</AlertDialog.Description>
+          {problem && (
+            <p className="error" role="alert">
+              {t(problem === "stale" ? "eraseStale" : "error")}
+            </p>
+          )}
+          {preview ? (
+            <ErasureSummary counts={preview.counts} reach={preview.outOfReach} />
+          ) : (
+            problem !== "error" && <p role="status">{t("loading")}</p>
+          )}
+          <div className="modal-actions">
+            <AlertDialog.Close ref={cancel} className="secondary" disabled={submitting}>
+              {t("eraseCancel")}
+            </AlertDialog.Close>
+            {preview && (
+              <button
+                type="button"
+                className="secondary danger"
+                disabled={submitting}
+                onClick={() => void erase()}
+              >
+                {t(submitting ? "loading" : "eraseConfirm")}
+              </button>
+            )}
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
