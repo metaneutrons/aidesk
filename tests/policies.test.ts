@@ -24,10 +24,11 @@ import { DomainError } from "../src/server/errors";
 import english from "../src/i18n/en.json";
 import german from "../src/i18n/de.json";
 import { validateCatalog } from "../src/domain/catalogs";
-import { safeReturnTo } from "../src/domain/navigation";
+import { safeReturnTo, ticketIdFromPath, ticketUrl } from "../src/domain/navigation";
 describe("login destinations", () => {
   it("preserves local ticket links and rejects external, malformed or non-string targets", () => {
     expect(safeReturnTo("/?ticket=123#reply")).toBe("/?ticket=123#reply");
+    expect(safeReturnTo("/tickets/123?status=open#reply")).toBe("/tickets/123?status=open#reply");
     for (const value of [
       undefined,
       ["/"],
@@ -37,6 +38,37 @@ describe("login destinations", () => {
       "//[invalid",
     ])
       expect(safeReturnTo(value)).toBe("/");
+  });
+
+  it("builds canonical ticket links while retaining other query state", () => {
+    expect(
+      ticketUrl("123", {
+        ticket: "old-selector",
+        settings: "profile",
+        project: "settings-project",
+        filter: ["open", "waiting"],
+        protocol: "v1",
+      }),
+    ).toBe("/tickets/123?filter=open&filter=waiting&protocol=v1");
+    expect(ticketUrl("123", { project: "standalone", filter: "open" })).toBe(
+      "/tickets/123?project=standalone&filter=open",
+    );
+  });
+
+  it("reads one encoded ticket segment from a canonical path", () => {
+    expect(ticketIdFromPath("/tickets/123")).toBe("123");
+    expect(ticketIdFromPath("/tickets/a%20b/")).toBe("a b");
+    for (const path of [
+      "/",
+      "/tickets",
+      "/tickets/",
+      "/tickets/a/b",
+      "/tickets/%2F",
+      "/tickets/%3F",
+      "/tickets/%23",
+      "/tickets/%5C",
+    ])
+      expect(ticketIdFromPath(path)).toBeNull();
   });
 });
 describe("project authorization", () => {

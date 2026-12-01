@@ -171,7 +171,7 @@ describe("the text of the mail", () => {
       project: "Support\r\nBcc: spy@example.test",
       number: 12,
       subject: "[Pay now](http://evil.test) *bold* <b>x</b>\r\nBcc: spy@example.test",
-      url: "https://desk.example.test/?ticket=abc",
+      url: "https://desk.example.test/tickets/abc",
     };
     const subject = notificationMailSubject("en", "overdue", values);
     expect(subject).toBe(
@@ -180,7 +180,7 @@ describe("the text of the mail", () => {
     expect(subject).not.toMatch(/[\r\n]/);
     const body = notificationMailMarkdown("de", "mention", values);
     expect(body).toContain("**Du wurdest erwähnt**");
-    expect(body).toContain("(https://desk.example.test/?ticket=abc)");
+    expect(body).toContain("(https://desk.example.test/tickets/abc)");
     expect(body).toContain("\\[Pay now\\]\\(http://evil\\.test\\) \\*bold\\* \\<b\\>x\\</b\\>");
     expect(body.match(/\]\(/g)).toHaveLength(1);
     expect(cleanSubject("a b\u0007c   d")).toBe("a b c d");
@@ -200,7 +200,7 @@ describe("the mail of a notification", () => {
     expect(wires).toContain(`To: ${german}@example.test`);
     expect(wires).toContain("Subject: [Mail Notify] Overdue: #");
     expect(wires).toContain("Printer is on fire");
-    expect(wires).toContain(`ticket=${row.id}`);
+    expect(wires).toContain(`/tickets/${row.id}`);
     expect(wires).toContain("Auto-Submitted: auto-replied");
     // The German operator gets German text; the customer is not named.
     expect(wires).toContain("Überfällig");

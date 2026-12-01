@@ -15,7 +15,10 @@ test("tags a ticket, filters the list by tag and keeps the open draft", async ({
   await page.goto("/");
   const list = page.getByRole("region", { name: "Inbox" });
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
-  await list.getByRole("button", { name: new RegExp(`${alpha.name} request 1`) }).click();
+  await list
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${alpha.name} request 1`) })
+    .click();
   const panel = page.getByRole("region", { name: "Ticket" });
   // The window is low, so the tools of the ticket are closed behind Details.
   await panel.getByRole("button", { name: "Details", exact: true }).click();
@@ -38,7 +41,7 @@ test("tags a ticket, filters the list by tag and keeps the open draft", async ({
   await filter.getByRole("button", { name: /needs-review/ }).click();
   await expect(list.getByText(/^1 ticket/)).toBeVisible();
   await expect(
-    list.getByRole("button", { name: new RegExp(`${alpha.name} request 2`) }),
+    list.locator("button.ticket-row").filter({ hasText: new RegExp(`${alpha.name} request 2`) }),
   ).toHaveCount(0);
   const scan = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

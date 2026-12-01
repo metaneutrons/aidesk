@@ -96,6 +96,10 @@ const notCalled: Record<string, string> = {
   "requester.export":
     "answers a zip file and not JSON, and the export is an entry of the audit; covered by the export tests and the requester export spec",
   "erasure.ticket": "erases a ticket for good; covered by the erasure tests and the erase spec",
+  "erasure.message_preview":
+    "needs a message of the fixture; covered by the message erasure test and desk spec",
+  "erasure.message":
+    "erases one message for good; covered by the message erasure test and desk spec",
   "erasure.requester":
     "erases a requester for good; covered by the erasure tests and the erase spec",
   "processing.export":
