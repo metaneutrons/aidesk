@@ -14,7 +14,7 @@ import {
 } from "../src/domain/webhooks";
 // A signing secret of the right length, made when the test runs.
 const signing = `whsec_${"a".repeat(24)}`;
-const url = "https://desk.example.test/?ticket=0f4c6e7a-0000-4000-8000-000000000001";
+const url = "https://desk.example.test/tickets/0f4c6e7a-0000-4000-8000-000000000001";
 const values = (extra: Partial<ChannelValues> = {}): ChannelValues => ({
   kind: "created",
   language: "en",

@@ -12,8 +12,12 @@ test("sets the width of the list with the handle and the keyboard, hides it and 
   const handle = page.getByRole("separator", { name: "Width of the list" });
   const width = async () => Math.round((await list.boundingBox())?.width ?? 0);
   await expect(handle).toHaveAttribute("aria-valuenow", "350");
-  await expect(handle).toHaveAttribute("aria-valuemin", "260");
-  await expect(handle).toHaveAttribute("aria-valuemax", "560");
+  await expect(handle).toHaveAttribute("aria-valuemin", "200");
+  await expect
+    .poll(async () => Number(await handle.getAttribute("aria-valuemax")))
+    .toBeGreaterThan(560);
+  const max = Number(await handle.getAttribute("aria-valuemax"));
+  expect(max).toBeLessThan(1440);
   // The keyboard: a step, a larger step with Shift, the smallest and the largest width.
   await handle.focus();
   await page.keyboard.press("ArrowRight");
@@ -21,14 +25,14 @@ test("sets the width of the list with the handle and the keyboard, hides it and 
   await page.keyboard.press("Shift+ArrowRight");
   await expect(handle).toHaveAttribute("aria-valuenow", "430");
   await page.keyboard.press("Home");
-  await expect(handle).toHaveAttribute("aria-valuenow", "260");
-  await expect.poll(width).toBe(260);
+  await expect(handle).toHaveAttribute("aria-valuenow", "200");
+  await expect.poll(width).toBe(200);
   await page.keyboard.press("End");
-  await expect(handle).toHaveAttribute("aria-valuenow", "560");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(max));
+  await expect.poll(width).toBe(max);
   // A double click returns to the usual width.
   await handle.dblclick();
   await expect(handle).toHaveAttribute("aria-valuenow", "350");
-  // The list takes a moment to reach its width, and the handle moves with it.
   await expect.poll(width).toBe(350);
   // The pointer: dragged by 70 pixels, and the list follows.
   const box = await handle.boundingBox();
@@ -84,4 +88,28 @@ test("ignores a stored layout that is not valid and keeps the arrow keys inside 
   await expect(rows.last()).toBeFocused();
   await page.keyboard.press("Home");
   await expect(rows.first()).toBeFocused();
+});
+
+test("collapses the ticket and reopens it when selecting a row", async ({ page, desk, signIn }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  const ticket = page.getByRole("region", { name: "Ticket", exact: true });
+  const list = page.getByRole("region", { name: "Inbox", exact: true });
+  await expect(ticket).toBeVisible();
+  await page.getByRole("button", { name: "Hide ticket" }).click();
+  await expect(ticket).toBeHidden();
+  await expect(list).toBeVisible();
+  await expect.poll(async () => (await list.boundingBox())?.width ?? 0).toBeGreaterThan(900);
+  await page.reload();
+  await expect(ticket).toBeHidden();
+  await page.getByRole("button", { name: "Show ticket" }).click();
+  await expect(ticket).toBeVisible();
+  await page.getByRole("button", { name: "Hide ticket" }).click();
+  await list
+    .getByRole("button", { name: /request/ })
+    .first()
+    .click();
+  await expect(ticket).toBeVisible();
+  await expect(page.getByRole("separator", { name: "Width of the list" })).toBeVisible();
 });

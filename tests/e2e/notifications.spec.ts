@@ -39,7 +39,7 @@ test("shows a notification, opens its ticket and marks it as read", async ({
   expect(await scanned()).toEqual([]);
   // A click opens the ticket and the notification is read afterwards.
   await mine.getByRole("button").first().click();
-  await expect(page).toHaveURL(new RegExp(`ticket=${ticket}`));
+  await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}$`));
   await entry.click();
   await expect(mine).toHaveClass(/read/);
   // A notification that was read has to be readable too (it was once shown with an opacity that failed the contrast check).

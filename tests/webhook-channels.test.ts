@@ -278,7 +278,7 @@ describe("a delivery to a channel", () => {
     expect(text).toContain("New ticket");
     expect(text).toContain("Support");
     expect(text).toContain(`#${String(made1.number)}`);
-    expect(text).toContain(`?ticket=${made1.id}`);
+    expect(text).toContain(`/tickets/${made1.id}`);
     expect(text).not.toContain("Printer");
     const [delivery] = await db()
       .select()
