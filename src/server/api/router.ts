@@ -142,13 +142,28 @@ export function errorOf(error: unknown): {
 }
 // A wait that a provider asked for goes in the standard header, not in the body, which
 // the published error shape does not have a place for.
+// Answers of the API describe one caller's data, so no browser or proxy may keep them for anybody else, nor
+// reuse them after the data changed. A route sets other headers where it needs them; this is the default.
+const privateAnswer = { "Cache-Control": "private, no-store" } as const;
+function keptPrivate(response: Response): Response {
+  if (response.headers.has("Cache-Control")) return response;
+  // The headers of a response that came from fetch cannot be changed; such a response is copied.
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", privateAnswer["Cache-Control"]);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 export function failure(error: unknown): Response {
   const { status, body, retryAfterSeconds } = errorOf(error);
   return Response.json(body, {
     status,
-    ...(retryAfterSeconds === undefined
-      ? {}
-      : { headers: { "Retry-After": String(retryAfterSeconds) } }),
+    headers: {
+      ...privateAnswer,
+      ...(retryAfterSeconds === undefined ? {} : { "Retry-After": String(retryAfterSeconds) }),
+    },
   });
 }
 // Runs a request for an identified caller against the route table.
@@ -157,7 +172,8 @@ export async function handle(request: Request, principal: Principal): Promise<Re
     const url = new URL(request.url);
     const path = url.pathname.slice(prefix.length);
     const matched = matchRoute(request.method, path);
-    if (!matched) return Response.json({ error: "not_found" }, { status: 404 });
+    if (!matched)
+      return Response.json({ error: "not_found" }, { status: 404, headers: privateAnswer });
     const { route, params } = matched;
     if (principal.deviceId && !nativeOperations.has(route.id))
       throw new DomainError("forbidden", 403);
@@ -171,7 +187,7 @@ export async function handle(request: Request, principal: Principal): Promise<Re
       input = text ? JSON.parse(text) : {};
     }
     const result = await route.run({ principal, params, query: url.searchParams, input, request });
-    if (route.binary) return result as Response;
+    if (route.binary) return keptPrivate(result as Response);
     const status = result instanceof Reply ? result.status : (route.status ?? 200);
     const value = result instanceof Reply ? result.value : result;
     // Outside production a response that differs from its published schema is
@@ -185,10 +201,7 @@ export async function handle(request: Request, principal: Principal): Promise<Re
           { status: 500 },
         );
     }
-    return Response.json(value, {
-      status,
-      ...(route.headers ? { headers: route.headers } : {}),
-    });
+    return Response.json(value, { status, headers: { ...privateAnswer, ...route.headers } });
   } catch (error) {
     return failure(error);
   }
