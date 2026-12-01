@@ -52,3 +52,66 @@ export const inboxPage = z.object({
   tags: z.array(z.object({ tag: z.string(), count: z.number() })),
   categories: z.array(z.string()),
 });
+export type InboxPage = z.infer<typeof inboxPage>;
+export interface LoadedInbox {
+  page: InboxPage;
+  depth: number;
+}
+
+// `asOf` keeps pagination on the same time-based snapshot, but changes on
+// every first-page read. It is not inbox content and must not trigger a redraw.
+export function sameInboxContent(left: InboxPage, right: InboxPage): boolean {
+  const content = ({ rows, cursor, tags, categories }: InboxPage) =>
+    JSON.stringify({
+      rows,
+      cursor: cursor && { first: cursor.first, updated: cursor.updated, id: cursor.id },
+      tags,
+      categories,
+    });
+  return content(left) === content(right);
+}
+
+export function appendInboxPage(current: InboxPage, next: InboxPage): InboxPage {
+  const ids = new Set(current.rows.map(({ id }) => id));
+  return {
+    ...current,
+    cursor: next.cursor,
+    rows: [...current.rows, ...next.rows.filter(({ id }) => !ids.has(id))],
+  };
+}
+
+export async function readInboxDepth(
+  query: string,
+  signal: AbortSignal,
+  depth: number,
+  readPage: (
+    query: string,
+    signal: AbortSignal,
+    cursor?: NonNullable<InboxPage["cursor"]>,
+  ) => Promise<InboxPage>,
+): Promise<LoadedInbox> {
+  let page: InboxPage | undefined;
+  let cursor: InboxPage["cursor"] = null;
+  let loaded = 0;
+  for (let index = 0; index < Math.max(1, depth); index += 1) {
+    const next = await readPage(query, signal, cursor ?? undefined);
+    if (signal.aborted) throw new Error("inbox_aborted");
+    page = page ? appendInboxPage(page, next) : next;
+    loaded += 1;
+    cursor = next.cursor;
+    if (!cursor) break;
+  }
+  if (!page) throw new Error("inbox_unavailable");
+  return { page, depth: loaded };
+}
+
+export function mergeInboxRefresh(
+  current: LoadedInbox,
+  refreshed: LoadedInbox,
+  requestedDepth: number,
+): LoadedInbox {
+  if (current.depth > requestedDepth) return current;
+  if (current.depth === refreshed.depth && sameInboxContent(current.page, refreshed.page))
+    return current;
+  return refreshed;
+}
