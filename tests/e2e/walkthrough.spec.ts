@@ -193,7 +193,8 @@ test("the desk can be used with the keyboard alone", async ({
   await page.keyboard.press("Enter");
   const row = page
     .getByRole("region", { name: "Inbox" })
-    .getByRole("button", { name: new RegExp(`${desk.projects.alpha.name} request 1`) })
+    .locator("button.ticket-row")
+    .filter({ hasText: new RegExp(`${desk.projects.alpha.name} request 1`) })
     .first();
   await expect(row).toBeVisible();
   await row.focus();

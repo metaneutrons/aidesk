@@ -36,6 +36,7 @@ import { deleteObjects } from "./storage";
 // audit that name an erased ticket lose their detail. What was sent to a webhook, to a provider of mail or of models
 // or into an export stays with them, and the result says so.
 type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
+export type ErasureTransaction = Tx;
 type Reader = Pick<Tx, "select" | "execute">;
 const id = z.uuid();
 function eraser(principal: Principal, projectId: string): string {
@@ -56,6 +57,14 @@ const list = (values: readonly string[]) =>
     values.map((value) => sql`${value}`),
     sql`, `,
   )}]::text[]`;
+// Ticket, requester and individual-message erasures share this lock. They
+// otherwise acquire job and ticket rows in different orders and can deadlock
+// when two confirmations affect the same project at once.
+export async function lockErasureProject(tx: ErasureTransaction, project: string) {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext('aidesk-erasure'), hashtext(${project}))`,
+  );
+}
 async function measure(tx: Reader, scope: Scope) {
   const { project, ticketIds, email } = scope;
   const ids = ticketIds.length ? ticketIds : [];
@@ -292,6 +301,7 @@ async function run(
   action = "data.erase",
 ) {
   const outcome = await db().transaction(async (tx) => {
+    await lockErasureProject(tx, project);
     // The tickets are locked first, so that nothing is added while they are counted and removed.
     const scope = await scopeOf(tx);
     if (scope.ticketIds.length)

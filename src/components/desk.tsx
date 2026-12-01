@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Bell,
   BellRing,
@@ -20,10 +21,9 @@ import {
   Settings as SettingsIcon,
   ShieldAlert,
   Sun,
-  X,
 } from "lucide-react";
 import { z } from "zod";
-import { OriginalPreview } from "./original-preview";
+import { MessageActions } from "./message-actions";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
 import { ticketSchema, type InboxQuery } from "../domain/inbox";
@@ -35,11 +35,11 @@ import { useInbox } from "./use-inbox";
 import { calendarOf } from "../domain/business-hours";
 import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
+import { pathWithSearch, ticketIdFromPath, ticketUrl } from "../domain/navigation";
 import { actions } from "../domain/permissions";
 import { Assignment } from "./assignment";
 import { Issues } from "./issues";
 import { Knowledge } from "./knowledge";
-import { Translations } from "./translations";
 import { aiWorkStates, stopLevels } from "../domain/agent-work";
 import { areaOf, fromLocation, Settings } from "./settings";
 import { Notifications } from "./notifications";
@@ -53,13 +53,14 @@ import { Junk } from "./junk";
 import { Tags } from "./tags";
 import { formatMailbox, TicketComposer } from "./ticket-composer";
 import { NewOutboundMail } from "./new-outbound-mail";
-import { EraseTicket } from "./erase-ticket";
+import { TicketQuickActions } from "./ticket-quick-actions";
+import { EraseMessage } from "./erase-message";
 import { textOn } from "../domain/branding";
 import { tagStyle } from "../domain/tags";
 import { priorityKey, Triage } from "./triage";
 import { priorities, priorityOf, type Priority } from "../domain/triage";
 import { useZone } from "./time-zone";
-import { ListToggle, moveRowFocus, PaneResizer, usePaneLayout } from "./pane-layout";
+import { PaneToggle, moveRowFocus, PaneResizer, usePaneLayout } from "./pane-layout";
 const messageSchema = z.object({
   id: z.uuid(),
   authorName: z.string(),
@@ -213,6 +214,8 @@ interface Props {
   initialSettings: { topic: string | null; project: string | null } | null;
   // Whether the person has settings of the workspace or of a project; the account is theirs in any case.
   settingsAvailable: boolean;
+  closableProjectIds: string[];
+  erasableProjectIds: string[];
 }
 type Theme = "system" | "light" | "dark";
 const themes: { value: Theme; icon: typeof Sun; label: string }[] = [
@@ -232,6 +235,17 @@ type View =
   | "settings"
   // The account of the person (profile, notifications, sign-in): behind their entry at the bottom of the menu.
   | "account";
+
+function hasTicketList(view: View): view is InboxQuery["view"] {
+  return (
+    view !== "overview" &&
+    view !== "notifications" &&
+    view !== "junk" &&
+    view !== "settings" &&
+    view !== "account"
+  );
+}
+
 export function Desk({
   workspaceEnabled,
   projects,
@@ -247,6 +261,8 @@ export function Desk({
   initialViews,
   initialSettings,
   settingsAvailable,
+  closableProjectIds,
+  erasableProjectIds,
 }: Props) {
   const t = useTranslations();
   const zone = useZone();
@@ -277,39 +293,57 @@ export function Desk({
   // On a narrow screen the details of a ticket (assignee, tags, reminder, link) are closed until asked for.
   const [inspector, setInspector] = useState(false);
   const pane = usePaneLayout();
-  // The views that show the list of tickets next to the conversation.
-  const listView = !(
-    view === "overview" ||
-    view === "notifications" ||
-    view === "junk" ||
-    view === "settings" ||
-    view === "account"
-  );
-  // The settings and the account have an address of their own (the topic is part of it, see settings.tsx); another view
-  // has none. An address of the other area is replaced by the list of the area that is shown.
+  const listView = hasTicketList(view);
+  // The settings and the account have their own address (see settings.tsx).
   useEffect(() => {
-    const named = new URLSearchParams(window.location.search).get("settings");
+    const search = new URLSearchParams(window.location.search);
+    const named = search.get("settings");
     const wanted = view === "account" ? "account" : view === "settings" ? "workspace" : null;
     const here = named === null ? null : areaOf(named === "" ? null : named);
+    if (!listView && ticketIdFromPath(window.location.pathname)) {
+      setSelected(null);
+      const destination =
+        wanted === null
+          ? pathWithSearch("/", search)
+          : wanted === "account"
+            ? "/?settings=account"
+            : "/?settings=";
+      window.history.pushState(null, "", destination);
+      return;
+    }
     if (wanted !== null && here !== wanted)
       window.history.replaceState(
         window.history.state as unknown,
         "",
         wanted === "account" ? "/?settings=account" : "/?settings=",
       );
-    if (wanted === null && here !== null)
-      window.history.replaceState(window.history.state as unknown, "", "/");
-  }, [view]);
-  // The browser's back and forward buttons between the account and the other settings: the desk shows the area that the
-  // address names, and that area starts with the topic of the address. The listener is put up once and reads the
-  // current rule through a reference, so that no event falls into the gap of a listener that is taken down and put up
-  // again with each render.
+    if (wanted === null && here !== null) {
+      const location = window.location;
+      const ticketId = ticketIdFromPath(location.pathname);
+      search.delete("settings");
+      search.delete("project");
+      const destination = ticketId ? ticketUrl(ticketId, search) : pathWithSearch("/", search);
+      window.history.replaceState(null, "", destination);
+    }
+  }, [view, listView]);
+  // Follow browser history for both tickets and settings.
   const settingsView = useRef(settingsViewOf);
   settingsView.current = settingsViewOf;
   useEffect(() => {
     const follow = () => {
+      const ticketId = ticketIdFromPath(window.location.pathname);
+      setSelected(ticketId);
+      if (ticketId) {
+        setView((previous) => (hasTicketList(previous) ? previous : "inbox"));
+        return;
+      }
       const named = new URLSearchParams(window.location.search).get("settings");
-      if (named === null) return;
+      if (named === null) {
+        setView((previous) =>
+          previous === "account" || previous === "settings" ? "inbox" : previous,
+        );
+        return;
+      }
       // The area comes from the address as it is: the list of the account is `account`, which is no topic.
       setEntry(fromLocation());
       setView(settingsView.current(named === "" ? null : named));
@@ -370,6 +404,9 @@ export function Desk({
   const [theme, setTheme] = useState<Theme>("system");
   const [now, setNow] = useState(serverTime);
   const messageList = useRef<HTMLDivElement>(null);
+  const conversationPane = useRef<HTMLElement>(null);
+  const scrolledTicket = useRef<string | null>(null);
+  const followsMessages = useRef(false);
   const currentTicket = useRef(selected);
   currentTicket.current = selected;
   useEffect(() => {
@@ -424,6 +461,8 @@ export function Desk({
       controller.abort();
     };
   }, [selected, ticketRetry]);
+  const latestMessage = conversation?.messages.at(-1)?.id;
+  const loadedTicket = conversation?.ticket.id;
   useEffect(() => {
     if (!workspaceEnabled || !selected) return;
     const controller = new AbortController();
@@ -440,11 +479,23 @@ export function Desk({
       controller.abort();
     };
   }, [workspaceEnabled, selected, now, serverTime]);
-  const messageCount = conversation?.messages.length ?? 0;
   useEffect(() => {
+    if (!selected) {
+      scrolledTicket.current = null;
+      followsMessages.current = false;
+      return;
+    }
     const list = messageList.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [selected, messageCount]);
+    if (!list || loadedTicket !== selected) return;
+    if (scrolledTicket.current !== selected) {
+      scrolledTicket.current = selected;
+      list.scrollTop = 0;
+      if (conversationPane.current) conversationPane.current.scrollTop = 0;
+      followsMessages.current = false;
+    } else if (followsMessages.current) {
+      list.scrollTop = list.scrollHeight;
+    }
+  }, [selected, loadedTicket, latestMessage]);
   // The AI work on a ticket goes on in the worker as well: follow it until it ends.
   const aiWorking =
     conversation?.aiWork?.state === "queued" || conversation?.aiWork?.state === "running";
@@ -630,9 +681,8 @@ export function Desk({
         ? t("hours", { count: Math.floor(minutes / 60) })
         : t("days", { count: Math.floor(minutes / 1440) });
   }
-  function refreshTicket() {
-    const ticketId = currentTicket.current;
-    if (ticketId) {
+  function refreshTicket(ticketId = currentTicket.current) {
+    if (ticketId && currentTicket.current === ticketId) {
       void fetch(`/api/v1/tickets/${ticketId}`)
         .then(async (response) => {
           if (!response.ok) return;
@@ -654,9 +704,25 @@ export function Desk({
   }
   function select(ticketId: string) {
     autoOpened.current = true;
+    pane.revealConversation();
     setSelected(ticketId);
     if (!listView) setView("inbox");
-    window.history.replaceState(null, "", `/?ticket=${ticketId}`);
+    const destination = ticketUrl(ticketId, window.location.search);
+    if (destination !== window.location.pathname + window.location.search)
+      window.history.pushState(null, "", destination);
+  }
+  function clearTicket(push = false) {
+    setSelected(null);
+    const destination = pathWithSearch("/", window.location.search);
+    if (push) window.history.pushState(null, "", destination);
+    else window.history.replaceState(null, "", destination);
+  }
+  function ticketErased(ticketId: string) {
+    if (currentTicket.current === ticketId) clearTicket();
+    refreshTicket(null);
+    requestAnimationFrame(() => {
+      document.getElementById("ticket-list")?.focus({ preventScroll: true });
+    });
   }
   function selectWork(item: DeskQueueItem) {
     if (item.ticketId) select(item.ticketId);
@@ -697,9 +763,7 @@ export function Desk({
       setError("error");
       return;
     }
-    setSelected(null);
-    setConversation(null);
-    window.history.replaceState(null, "", "/");
+    clearTicket();
     transition(() => {
       router.refresh();
     });
@@ -735,6 +799,18 @@ export function Desk({
     // A person who manages nothing has no settings of the workspace; their account is behind their name.
     ...(settingsAvailable ? [{ view: "settings" as const, icon: SettingsIcon }] : []),
   ];
+  const backToList = (
+    <button
+      type="button"
+      className="icon-button mobile-back"
+      aria-label={t("back")}
+      onClick={() => {
+        clearTicket(true);
+      }}
+    >
+      <ArrowLeft size={18} />
+    </button>
+  );
   return (
     <>
       <div className="desk-shell">
@@ -887,15 +963,31 @@ export function Desk({
         <main className="desk-main">
           <header className="topbar">
             <div className="topbar-title">
-              {listView && (
-                <ListToggle
-                  collapsed={pane.layout.listCollapsed}
-                  label={t(pane.layout.listCollapsed ? "listShow" : "listHide")}
-                  controls="ticket-list"
-                  onToggle={pane.toggle}
-                />
-              )}
               <h1>{t(view)}</h1>
+              {listView && selected && (
+                <div className="pane-toggles">
+                  <PaneToggle
+                    side="left"
+                    collapsed={pane.layout.listCollapsed}
+                    label={t(pane.layout.listCollapsed ? "listShow" : "listHide")}
+                    controls="ticket-list"
+                    onToggle={() => {
+                      pane.toggle("list");
+                    }}
+                  />
+                  <PaneToggle
+                    side="right"
+                    collapsed={pane.layout.conversationCollapsed}
+                    label={t(
+                      pane.layout.conversationCollapsed ? "conversationShow" : "conversationHide",
+                    )}
+                    controls="ticket-conversation"
+                    onToggle={() => {
+                      pane.toggle("conversation");
+                    }}
+                  />
+                </div>
+              )}
             </div>
             <div className="topbar-actions">
               {workspaceEnabled && listView && (
@@ -1134,6 +1226,7 @@ export function Desk({
                 id="ticket-list"
                 className="ticket-list"
                 aria-label={t("inbox")}
+                tabIndex={-1}
                 onKeyDown={moveRowFocus}
               >
                 <label className="search-field">
@@ -1288,72 +1381,91 @@ export function Desk({
                       }
                       const ticket = entry.ticket;
                       return (
-                        <button
-                          key={ticket.id}
-                          className={`ticket-row ${selected === ticket.id ? "selected" : ""}`}
-                          aria-current={selected === ticket.id ? "true" : undefined}
-                          onClick={() => {
-                            select(ticket.id);
-                          }}
-                        >
-                          <span className="ticket-row-top">
-                            <strong>{ticket.requesterName}</strong>
-                            <span className={overdue(ticket) ? "urgent-text" : "muted"}>
-                              {age(ticket)}
+                        <div className="ticket-list-item" key={ticket.id}>
+                          <button
+                            type="button"
+                            className={`ticket-row ${selected === ticket.id ? "selected" : ""}`}
+                            aria-current={selected === ticket.id ? "true" : undefined}
+                            onClick={() => {
+                              select(ticket.id);
+                            }}
+                          >
+                            <span className="ticket-row-top">
+                              <strong>{ticket.requesterName}</strong>
+                              <span className={overdue(ticket) ? "urgent-text" : "muted"}>
+                                {age(ticket)}
+                              </span>
                             </span>
-                          </span>
-                          <span className="ticket-row-subject">{ticket.subject}</span>
-                          {ticket.snippet && (
-                            <span className="ticket-row-snippet">{ticket.snippet}</span>
-                          )}
-                          {ticket.remindAt && (
-                            <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
-                              {t(reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort", {
-                                date: new Intl.DateTimeFormat(initialLocale, {
-                                  ...zone,
-                                  dateStyle: "medium",
-                                  timeStyle: "short",
-                                }).format(new Date(ticket.remindAt)),
-                              })}
-                            </span>
-                          )}
-                          {(priorityOf(ticket.priority) !== "normal" ||
-                            ticket.category !== null) && (
-                            <span className="ticket-row-triage">
-                              {priorityOf(ticket.priority) !== "normal" && (
-                                <span className={`priority-badge ${priorityOf(ticket.priority)}`}>
-                                  {t(priorityKey(priorityOf(ticket.priority)))}
-                                </span>
-                              )}
-                              {ticket.category !== null && (
-                                <span className="tag-chip">{ticket.category}</span>
-                              )}
-                            </span>
-                          )}
-                          {ticket.tags.length > 0 && (
-                            <span className="ticket-row-tags">
-                              {ticket.tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="tag-chip"
-                                  style={tagStyle(
-                                    projectById.get(ticket.projectId)?.tagColors[tag],
-                                    textOn,
-                                  )}
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </span>
-                          )}
-                          <OperatorAttention item={ticket.attention ?? attention.get(ticket.id)} />
-                          <span className="ticket-row-meta">
-                            <TicketBadge
-                              project={projectById.get(ticket.projectId)}
-                              number={ticket.number}
+                            <span className="ticket-row-subject">{ticket.subject}</span>
+                            {ticket.snippet && (
+                              <span className="ticket-row-snippet">{ticket.snippet}</span>
+                            )}
+                            {ticket.remindAt && (
+                              <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
+                                {t(reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort", {
+                                  date: new Intl.DateTimeFormat(initialLocale, {
+                                    ...zone,
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  }).format(new Date(ticket.remindAt)),
+                                })}
+                              </span>
+                            )}
+                            {(priorityOf(ticket.priority) !== "normal" ||
+                              ticket.category !== null) && (
+                              <span className="ticket-row-triage">
+                                {priorityOf(ticket.priority) !== "normal" && (
+                                  <span className={`priority-badge ${priorityOf(ticket.priority)}`}>
+                                    {t(priorityKey(priorityOf(ticket.priority)))}
+                                  </span>
+                                )}
+                                {ticket.category !== null && (
+                                  <span className="tag-chip">{ticket.category}</span>
+                                )}
+                              </span>
+                            )}
+                            {ticket.tags.length > 0 && (
+                              <span className="ticket-row-tags">
+                                {ticket.tags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="tag-chip"
+                                    style={tagStyle(
+                                      projectById.get(ticket.projectId)?.tagColors[tag],
+                                      textOn,
+                                    )}
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                            <OperatorAttention
+                              item={ticket.attention ?? attention.get(ticket.id)}
                             />
-                          </span>
-                        </button>
+                            <span className="ticket-row-meta">
+                              <TicketBadge
+                                project={projectById.get(ticket.projectId)}
+                                number={ticket.number}
+                              />
+                            </span>
+                          </button>
+                          <TicketQuickActions
+                            ticket={ticket}
+                            compact
+                            canClose={
+                              ticket.status !== "resolved" &&
+                              closableProjectIds.includes(ticket.projectId)
+                            }
+                            canErase={erasableProjectIds.includes(ticket.projectId)}
+                            onClosed={() => {
+                              refreshTicket(ticket.id);
+                            }}
+                            onErased={() => {
+                              ticketErased(ticket.id);
+                            }}
+                          />
+                        </div>
                       );
                     })}
                     {visible.length === 0 &&
@@ -1380,31 +1492,31 @@ export function Desk({
                   </>
                 )}
               </section>
-              {!pane.layout.listCollapsed && (
+              {selected && !pane.layout.listCollapsed && !pane.layout.conversationCollapsed && (
                 <PaneResizer
                   width={pane.layout.listWidth}
                   label={t("listResize")}
                   onResize={pane.setWidth}
                   onReset={pane.resetWidth}
-                  onCollapse={pane.toggle}
+                  onCollapse={() => {
+                    document.getElementById("toggle-ticket-list")?.focus();
+                    pane.toggle("list");
+                  }}
                 />
               )}
-              <section className="conversation" aria-label={t("ticket")}>
+              <section
+                id="ticket-conversation"
+                ref={conversationPane}
+                className="conversation"
+                aria-label={t("ticket")}
+              >
+                {(!conversation || loading || conversation.ticket.id !== selected) && backToList}
                 {loading || (conversation !== null && conversation.ticket.id !== selected) ? (
                   <div className="empty">{t("loading")}</div>
                 ) : conversation ? (
                   <>
                     <header className="conversation-header">
-                      <button
-                        className="icon-button mobile-back"
-                        aria-label={t("back")}
-                        onClick={() => {
-                          setSelected(null);
-                          window.history.replaceState(null, "", "/");
-                        }}
-                      >
-                        <X size={18} />
-                      </button>
+                      {backToList}
                       <div>
                         <div className="eyebrow">
                           <TicketBadge
@@ -1430,6 +1542,22 @@ export function Desk({
                       <span className="status-badge">
                         {t(conversation.ticket.junkAt ? "junk" : conversation.ticket.status)}
                       </span>
+                      <TicketQuickActions
+                        key={conversation.ticket.id}
+                        ticket={conversation.ticket}
+                        canClose={
+                          conversation.ticket.status !== "resolved" &&
+                          !conversation.ticket.junkAt &&
+                          conversation.actions.includes("ticket.resolve")
+                        }
+                        canErase={conversation.actions.includes("data.erase")}
+                        onClosed={() => {
+                          refreshTicket(conversation.ticket.id);
+                        }}
+                        onErased={() => {
+                          ticketErased(conversation.ticket.id);
+                        }}
+                      />
                       <button
                         type="button"
                         className="secondary inspector-toggle"
@@ -1549,26 +1677,16 @@ export function Desk({
                                 {t("moveToJunk")}
                               </button>
                             )}
-                          {conversation.actions.includes("data.erase") && (
-                            <EraseTicket
-                              key={`${conversation.ticket.id}:erase`}
-                              ticketId={conversation.ticket.id}
-                              onErased={() => {
-                                setSelected(null);
-                                setConversation(null);
-                                window.history.replaceState(null, "", "/");
-                                transition(() => {
-                                  router.refresh();
-                                });
-                              }}
-                            />
-                          )}
                         </div>
                       </div>
                     </header>
                     <div
                       className="message-list"
                       ref={messageList}
+                      onScroll={(event) => {
+                        const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+                        followsMessages.current = scrollHeight - scrollTop - clientHeight < 48;
+                      }}
                       role="region"
                       aria-label={t("messages")}
                       tabIndex={0}
@@ -1594,22 +1712,18 @@ export function Desk({
                                 timeStyle: "short",
                               }).format(new Date(message.createdAt))}
                             </time>
+                            {conversation.actions.includes("data.erase") && (
+                              <EraseMessage
+                                messageId={message.id}
+                                messageList={messageList}
+                                onErased={refreshTicket}
+                              />
+                            )}
                           </header>
                           <div
                             className="prose"
                             dangerouslySetInnerHTML={{ __html: message.html }}
                           />
-                          {message.authorType !== "system" && (
-                            <details className="message-translate">
-                              <summary>{t("translationsToggle")}</summary>
-                              <Translations
-                                messageId={message.id}
-                                messageLanguage={message.language}
-                                canRemove={conversation.actions.includes("ticket.reply")}
-                                locale={initialLocale}
-                              />
-                            </details>
-                          )}
                           {message.authorType === "customer" &&
                             (message.extraction === "ai" ||
                               message.extractionFailure !== null ||
@@ -1639,16 +1753,12 @@ export function Desk({
                                 )}
                               </div>
                             )}
-                          {message.authorType === "customer" && message.hasOriginal && (
-                            <p className="message-original">
-                              {message.extractionUncertain && (
-                                <span className="attention">{t("extractionUncertain")}</span>
-                              )}
-                              <OriginalPreview messageId={message.id} locale={initialLocale} />
-                              <a href={`/api/v1/messages/${message.id}/original`} download>
-                                {t("originalMail")}
-                              </a>
-                            </p>
+                          {message.authorType !== "system" && (
+                            <MessageActions
+                              message={message}
+                              canRemoveTranslation={conversation.actions.includes("ticket.reply")}
+                              locale={initialLocale}
+                            />
                           )}
                           {message.attachments.length > 0 && (
                             <ul className="attachments" aria-label={t("attachments")}>
@@ -1756,7 +1866,10 @@ export function Desk({
                           setError(key);
                           setErrorWait(key && seconds ? { key, seconds } : null);
                         }}
-                        onAccepted={refreshTicket}
+                        onAccepted={() => {
+                          followsMessages.current = true;
+                          refreshTicket();
+                        }}
                         onSendNext={
                           workspaceEnabled
                             ? () => {

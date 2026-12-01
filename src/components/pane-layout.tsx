@@ -7,11 +7,11 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import {
   applyPaneLayout,
   clampListWidth,
-  conversationMinWidth,
+  paneWidthBounds,
   defaultPaneLayout,
   listWidthLimits,
   paneLayoutKey,
@@ -35,6 +35,7 @@ export function usePaneLayout() {
     const next = parsePaneLayout(stored);
     current.current = next;
     setLayout(next);
+    applyPaneLayout(document.documentElement, next);
   }, []);
   const commit = useCallback((next: PaneLayout) => {
     current.current = next;
@@ -54,33 +55,54 @@ export function usePaneLayout() {
     resetWidth: () => {
       commit({ ...current.current, listWidth: defaultPaneLayout.listWidth });
     },
-    toggle: () => {
-      commit({ ...current.current, listCollapsed: !current.current.listCollapsed });
+    toggle: (pane: "list" | "conversation") => {
+      const { listWidth, listCollapsed, conversationCollapsed } = current.current;
+      commit({
+        listWidth,
+        listCollapsed: pane === "list" && !listCollapsed,
+        conversationCollapsed: pane === "conversation" && !conversationCollapsed,
+      });
+    },
+    revealConversation: () => {
+      if (current.current.conversationCollapsed)
+        commit({ ...current.current, conversationCollapsed: false });
     },
   };
 }
-export function ListToggle({
+export function PaneToggle({
+  side,
   collapsed,
   label,
   controls,
   onToggle,
 }: {
+  side: "left" | "right";
   collapsed: boolean;
   label: string;
   controls: string;
   onToggle: () => void;
 }) {
+  const Icon =
+    side === "left"
+      ? collapsed
+        ? PanelLeftOpen
+        : PanelLeftClose
+      : collapsed
+        ? PanelRightOpen
+        : PanelRightClose;
   return (
     <button
       type="button"
-      className="icon-button list-toggle"
+      id={`toggle-${controls}`}
+      className="icon-button pane-toggle"
       aria-expanded={!collapsed}
       aria-controls={controls}
       aria-label={label}
       title={label}
       onClick={onToggle}
     >
-      {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+      <Icon size={18} />
+      <span>{label}</span>
     </button>
   );
 }
@@ -103,13 +125,21 @@ export function PaneResizer({
 }) {
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; start: number; width: number; max: number } | null>(null);
-  function available(): number {
-    const container = handle.current?.parentElement?.clientWidth ?? Number.POSITIVE_INFINITY;
-    return Math.max(
-      listWidthLimits.min,
-      Math.min(listWidthLimits.max, container - conversationMinWidth),
-    );
-  }
+  const [bounds, setBounds] = useState<number>(width);
+  useEffect(() => {
+    const container = handle.current?.parentElement;
+    if (!container) return;
+    const resize = () => {
+      setBounds(paneWidthBounds(container.clientWidth));
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const visibleWidth = Math.min(width, bounds);
   function preview(next: number) {
     document.documentElement.style.setProperty("--list-width", `${String(next)}px`);
   }
@@ -121,23 +151,23 @@ export function PaneResizer({
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
     if (keep) onResize(state.width);
-    else preview(state.start);
+    else preview(width);
   }
   function key(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.shiftKey ? listWidthLimits.bigStep : listWidthLimits.step;
     const next =
       event.key === "ArrowRight"
-        ? width + step
+        ? visibleWidth + step
         : event.key === "ArrowLeft"
-          ? width - step
+          ? visibleWidth - step
           : event.key === "Home"
             ? listWidthLimits.min
             : event.key === "End"
-              ? available()
+              ? bounds
               : null;
     if (next !== null) {
       event.preventDefault();
-      onResize(Math.min(next, available()));
+      onResize(Math.min(next, bounds));
     } else if (event.key === "Enter") {
       event.preventDefault();
       onCollapse();
@@ -151,8 +181,8 @@ export function PaneResizer({
       aria-orientation="vertical"
       aria-label={label}
       aria-valuemin={listWidthLimits.min}
-      aria-valuemax={listWidthLimits.max}
-      aria-valuenow={width}
+      aria-valuemax={bounds}
+      aria-valuenow={visibleWidth}
       tabIndex={0}
       onKeyDown={key}
       onDoubleClick={onReset}
@@ -160,7 +190,7 @@ export function PaneResizer({
         if (event.button !== 0) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { x: event.clientX, start: width, width, max: available() };
+        drag.current = { x: event.clientX, start: visibleWidth, width: visibleWidth, max: bounds };
         document.documentElement.dataset.resizing = "true";
       }}
       onPointerMove={(event) => {
@@ -173,6 +203,9 @@ export function PaneResizer({
         end(event, true);
       }}
       onPointerCancel={(event) => {
+        end(event, false);
+      }}
+      onLostPointerCapture={(event) => {
         end(event, false);
       }}
     />

@@ -1,6 +1,5 @@
 import { expect, test } from "./fixtures";
-// The tools of a ticket (assignee, tags, reminder, link, junk, erase) are in groups under the title. Unless the screen is very
-// high (1100 pixels and more) they are closed behind Details, so that the conversation and the composer keep their room.
+// Quick actions stay in the header. The rest of the tools collapse behind Details on lower screens.
 test("keeps the composer in view on a low screen and opens the tools on request", async ({
   page,
   desk,
@@ -15,15 +14,15 @@ test("keeps the composer in view on a low screen and opens the tools on request"
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(720);
   const portal = page.getByRole("button", { name: "Create portal link" });
   await expect(portal).toBeHidden();
+  await expect(page.getByRole("button", { name: "Close ticket…", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Erase this ticket…", exact: true })).toBeVisible();
   const details = page.getByRole("button", { name: "Details", exact: true });
   await details.click();
   await expect(details).toHaveAttribute("aria-expanded", "true");
   await expect(portal).toBeVisible();
-  // The destructive actions are last and set apart.
+  // Moving to junk stays in Details.
   const junk = page.getByRole("button", { name: "Move to junk" });
-  const erase = page.getByRole("button", { name: "Erase this ticket…" });
   await expect(junk).toBeVisible();
-  await expect(erase).toBeVisible();
   const portalBox = await portal.boundingBox();
   const junkBox = await junk.boundingBox();
   expect(junkBox?.y ?? 0).toBeGreaterThan((portalBox?.y ?? 0) + 20);
@@ -34,4 +33,72 @@ test("shows the tools at once on a very high screen", async ({ page, desk, signI
   await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
   await expect(page.getByRole("button", { name: "Create portal link" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Details", exact: true })).toBeHidden();
+});
+
+test("reads long messages from the beginning in the split and compact layouts", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  const id = desk.projects.alpha.tickets[0];
+  const paragraphs = Array.from({ length: 85 }, (_, i) => `Email paragraph ${String(i + 1)}.`);
+  const html = paragraphs.map((paragraph) => `<p>${paragraph}</p>`).join("");
+  await page.route(`**/api/v1/tickets/${id}`, async (route) => {
+    const response = await route.fetch();
+    const ticket = (await response.json()) as {
+      messages: { html: string; hasOriginal: boolean }[];
+    };
+    const first = ticket.messages[0];
+    if (first) {
+      first.html = html;
+      first.hasOriginal = true;
+    }
+    await route.fulfill({ response, json: ticket });
+  });
+  await page.route("**/api/v1/messages/*/original/preview", (route) =>
+    route.fulfill({
+      json: {
+        subject: "Long original",
+        from: "fixture@example.test",
+        date: null,
+        html,
+        text: paragraphs.join("\n"),
+        remoteImagesBlocked: 0,
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto(`/tickets/${id}`);
+  const messages = page.getByRole("region", { name: "Messages" });
+  await expect(messages.getByText("Email paragraph 1.", { exact: true })).toBeInViewport();
+  const preview = messages.getByRole("button", { name: "Preview original" });
+  await expect(preview).not.toBeInViewport();
+  await messages.focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => messages.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "Preview original" });
+  await expect(dialog).toBeVisible();
+  const formatted = dialog.frameLocator("iframe");
+  await expect(formatted.getByText("Email paragraph 1.", { exact: true })).toBeInViewport();
+  await formatted.getByText(paragraphs.at(-1) ?? "", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(formatted.getByText(paragraphs.at(-1) ?? "", { exact: true })).toBeInViewport();
+  await dialog.getByRole("button", { name: "Plain text" }).click();
+  const text = dialog.getByRole("region", { name: "Plain text" });
+  await text.focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => text.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.reload();
+  await expect(messages.getByText("Email paragraph 1.", { exact: true })).toBeInViewport();
+  const conversation = page.getByRole("region", { name: "Ticket", exact: true });
+  await expect(page.getByRole("region", { name: "Inbox", exact: true })).toBeHidden();
+  await preview.scrollIntoViewIfNeeded();
+  await expect(preview).toBeInViewport();
+  expect(await conversation.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await conversation.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Inbox", exact: true })).toBeVisible();
 });

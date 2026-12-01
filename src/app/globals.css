@@ -515,7 +515,7 @@ label {
     min-height: 0;
 }
 .ticket-list {
-    width: 350px;
+    min-width: 0;
     background: var(--panel);
     border-right: 1px solid var(--line);
     overflow: auto;
@@ -592,6 +592,8 @@ label {
 }
 .conversation {
     min-width: 0;
+    min-height: 0;
+    overflow: auto;
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -599,6 +601,7 @@ label {
     background: var(--panel);
 }
 .conversation-header {
+    flex-shrink: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -627,15 +630,17 @@ label {
 .message-list {
     overflow: auto;
     padding: 30px;
-    flex: 1;
-    min-height: 0;
+    flex: 1 1 0;
+    min-height: min(6rem, 15dvh);
 }
 .message {
+    --message-content-inset: 39px;
     margin-bottom: 26px;
 }
 .message > header {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 9px;
     font-size: 12px;
     margin-bottom: 12px;
@@ -646,7 +651,7 @@ label {
     color: var(--muted);
 }
 .message .prose {
-    padding-left: 39px;
+    padding-inline-start: var(--message-content-inset);
     font-size: 13px;
     line-height: 1.75;
     overflow-wrap: anywhere;
@@ -725,6 +730,8 @@ label {
     font-weight: 600;
 }
 .composer {
+    --composer-control-inset: 12px;
+    flex-shrink: 0;
     border: 1px solid var(--line);
     border-radius: 12px;
     margin: 0 24px 24px;
@@ -769,7 +776,7 @@ label {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 8px 14px;
+    padding: 8px var(--composer-control-inset);
     border-top: 1px solid var(--line);
 }
 .assist-row input {
@@ -892,6 +899,38 @@ label {
     gap: 10px;
     margin-top: 8px;
 }
+.erase-message-trigger {
+    color: var(--muted);
+}
+.erase-message-trigger:hover,
+.erase-message-trigger:focus-visible {
+    color: var(--warning);
+}
+.erase-message-modal,
+.ticket-confirmation-modal {
+    max-width: calc(100% - 24px);
+    max-height: 92dvh;
+    overflow: auto;
+}
+.erase-message-modal .modal-actions,
+.ticket-confirmation-modal .modal-actions {
+    flex-wrap: wrap;
+}
+.ticket-confirmation-modal {
+    overflow-wrap: anywhere;
+}
+.ticket-confirmation-modal h2 {
+    margin-bottom: 8px;
+}
+.erase-message-summary {
+    display: grid;
+    gap: 8px;
+    font-size: 12px;
+}
+.erase-message-summary ul {
+    padding-inline-start: 1.25rem;
+    list-style: disc;
+}
 .login-shell {
     min-height: 100dvh;
     display: flex;
@@ -955,9 +994,6 @@ label {
     .nav-item {
         gap: 9px;
         padding-inline: 10px;
-    }
-    .ticket-list {
-        width: 290px;
     }
     .overview {
         padding: 32px;
@@ -1117,21 +1153,6 @@ label {
     }
     .row-subject small {
         font-size: 10px;
-    }
-    .ticket-list {
-        width: 100%;
-    }
-    .conversation {
-        display: none;
-    }
-    .has-selection .ticket-list {
-        display: none;
-    }
-    .has-selection .conversation {
-        display: flex;
-    }
-    .mobile-back {
-        display: flex;
     }
     .conversation-header {
         padding: 17px 12px;
@@ -1527,52 +1548,66 @@ label {
     align-items: center;
 }
 
-.message-original {
-    margin: 6px 0 0;
-    padding-left: 39px;
+.message-actions {
+    margin-top: 6px;
+    padding-inline-start: var(--message-content-inset);
+}
+.message-actions-row {
     display: flex;
-    gap: 10px;
-    align-items: baseline;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.message-actions-row .secondary {
+    min-height: 28px;
+    padding: 4px 9px;
     font-size: 12px;
+    text-align: center;
+    text-decoration: none;
 }
-.message-original a {
-    color: var(--accent);
+.message-actions-row [aria-expanded="true"] {
+    box-shadow: inset 0 0 0 1px var(--accent);
 }
-.message-original .attention {
+.message-actions .attention {
+    display: block;
+    margin-bottom: 4px;
     color: var(--warning);
     font-weight: 600;
 }
 
 .original-modal {
     width: min(900px, 94vw);
-    max-height: 90vh;
-    display: grid;
-    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+    max-height: 92dvh;
+    padding: clamp(12px, 3vw, 32px);
+    display: flex;
+    flex-direction: column;
     gap: 10px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+.original-modal > p {
+    margin: 0;
+}
+.original-content {
+    flex: 0 1 60dvh;
+    min-height: min(9rem, 40dvh);
+    width: 100%;
 }
 .original-frame {
-    width: 100%;
-    height: 60vh;
     border: 1px solid var(--line, #e3e5ee);
     border-radius: 8px;
     background: #fff;
 }
 .original-text {
     margin: 0;
-    max-height: 60vh;
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
 }
 .original-tabs {
     display: flex;
-    gap: 8px;
-}
-.message-original {
-    display: flex;
     flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
+    gap: 8px;
 }
 .portal-link {
     display: flex;
@@ -1928,19 +1963,6 @@ li.tag-chip button {
     white-space: pre-wrap;
     font: inherit;
     color: var(--muted);
-}
-
-.message-translate {
-    margin-top: 6px;
-}
-
-.message-translate summary {
-    display: inline-block;
-    min-height: 24px;
-    padding: 4px 8px;
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 13px;
 }
 
 .translations {
@@ -2443,6 +2465,7 @@ button.danger {
     gap: 8px;
     flex-wrap: wrap;
     margin: 4px 0 8px;
+    padding-inline: var(--composer-control-inset);
 }
 .mention-list {
     list-style: none;
@@ -3054,8 +3077,7 @@ select:not([multiple]) {
     }
 }
 
-/* The header of a ticket: the title with its sender and status, and under it the tools in groups with a small title
-   each, the destructive actions last and in the colour of a warning. On a narrow screen the tools open with Details. */
+/* Below the ticket title and its quick actions, the other tools open with Details on narrow screens. */
 .conversation-header {
     gap: 12px 18px;
     padding: 22px 28px 18px;
@@ -3167,9 +3189,6 @@ select:not([multiple]) {
     font-size: 15px;
     min-height: 110px;
 }
-.assist-row {
-    padding: 8px 12px;
-}
 .assist-row input {
     font-size: 13px;
 }
@@ -3220,8 +3239,7 @@ select:not([multiple]) {
     padding-block: 3px;
     font-size: 12px;
 }
-.ticket-knowledge summary,
-.message-translate summary {
+.ticket-knowledge summary {
     display: inline-block;
     padding: 5px 9px;
     border-radius: 8px;
@@ -3232,12 +3250,8 @@ select:not([multiple]) {
     cursor: pointer;
     list-style: none;
 }
-.ticket-knowledge summary::-webkit-details-marker,
-.message-translate summary::-webkit-details-marker {
+.ticket-knowledge summary::-webkit-details-marker {
     display: none;
-}
-.message-translate {
-    margin-top: 6px;
 }
 .ticket-tools button,
 .ticket-tools select,
@@ -3338,24 +3352,6 @@ section.notifications {
         overflow: visible;
     }
 }
-@media (max-width: 760px) {
-    /* On a phone the ticket (header, messages, composer) is higher than the window; the column scrolls as a whole, so
-       that the composer is not cut at the lower edge and does not lie over the tabs. */
-    .conversation {
-        overflow-y: auto;
-    }
-    .conversation .message-list {
-        flex: none;
-        overflow: visible;
-    }
-    .conversation .composer {
-        flex-shrink: 0;
-    }
-    .conversation-header {
-        max-height: none;
-        overflow: visible;
-    }
-}
 /* The header of a list view on a phone: the title in the first row, and in the second the project filter, the views and
    the button that saves the filters, which shows its icon only. */
 @media (max-width: 760px) {
@@ -3448,46 +3444,80 @@ section.notifications {
     padding: 8px 16px;
     border-top: 1px solid var(--line);
 }
-/* The inbox: the width and the visibility of the list, the handle between the list and the conversation, and
-   the finish of the list, the header and the composer. The rules for a narrow window stay where they are above:
-   below 761px the list and the conversation take turns and nothing here applies. */
-:root {
-    --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
-}
+/* The desk uses a split on wide windows and one pane at a time on narrow windows. */
 .topbar-title {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
 }
-.list-toggle {
-    color: var(--muted);
-    margin-left: -8px;
+.pane-toggles {
+    display: flex;
+    gap: 4px;
 }
-@media (max-width: 760px) {
-    .list-toggle,
+.pane-toggle {
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.inbox-layout:not(.has-selection) .ticket-list {
+    width: 100%;
+}
+.inbox-layout:not(.has-selection) .conversation {
+    display: none;
+}
+@media (max-width: 900px) {
+    .pane-toggles,
     .pane-resizer {
         display: none;
     }
-}
-@media (min-width: 761px) {
-    .ticket-list {
-        /* The stored width, but never so wide that the conversation is left with less than 400px. */
-        width: clamp(260px, var(--list-width, 350px), calc(100% - 400px));
-        transition: width 0.26s var(--ease-out);
+    .inbox-layout.has-selection .ticket-list {
+        display: none;
     }
-    html[data-list="collapsed"] .ticket-list {
-        width: 0;
-        border-right-width: 0;
+    .inbox-layout.has-selection .conversation,
+    .mobile-back {
+        display: flex;
+    }
+    .conversation > .mobile-back {
+        align-self: flex-start;
+        margin: 8px;
+    }
+    .conversation .message-list {
+        flex: none;
+        overflow: visible;
+        min-height: 0;
+    }
+    .conversation-header {
+        max-height: none;
+        overflow: visible;
+    }
+    .ticket-quick-actions:not(.compact) .ticket-action-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
         overflow: hidden;
-        visibility: hidden;
-        transition:
-            width 0.26s var(--ease-out),
-            visibility 0s linear 0.26s;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+@media (min-width: 901px) {
+    .topbar-title {
+        flex-wrap: wrap;
+    }
+    .inbox-layout.has-selection .ticket-list {
+        width: clamp(var(--list-min), var(--list-width), calc(100% - var(--conversation-min)));
+    }
+    html[data-list="collapsed"] .inbox-layout.has-selection .ticket-list,
+    html[data-conversation="collapsed"] .inbox-layout.has-selection .conversation {
+        display: none;
+    }
+    html[data-conversation="collapsed"] .inbox-layout.has-selection .ticket-list {
+        width: 100%;
     }
     .pane-resizer {
         position: relative;
-        /* One pixel wide, over the border of the list, so that it has a box that a pointer and a test can reach. */
         flex: 0 0 1px;
         margin-left: -1px;
         z-index: 3;
@@ -3495,19 +3525,17 @@ section.notifications {
         touch-action: none;
         outline: none;
     }
-    /* The handle is 10px wide to hit, and shows a line of 2px over the border of the list. */
     .pane-resizer::before {
         content: "";
         position: absolute;
-        inset: 0 -5px;
+        inset: 0 -9px;
     }
     .pane-resizer::after {
         content: "";
         position: absolute;
         inset: 0 auto 0 -1px;
         width: 2px;
-        background: transparent;
-        transition: background-color 0.15s ease;
+        background: var(--line);
     }
     .pane-resizer:hover::after,
     .pane-resizer:focus-visible::after,
@@ -3517,16 +3545,6 @@ section.notifications {
     html[data-resizing] {
         cursor: col-resize;
         user-select: none;
-    }
-    html[data-resizing] .ticket-list {
-        transition: none;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .ticket-list,
-    html[data-list="collapsed"] .ticket-list,
-    .pane-resizer::after {
-        transition: none;
     }
 }
 .ticket-list,
@@ -3611,6 +3629,57 @@ section.notifications {
 }
 .ticket-row-meta {
     margin-top: 2px;
+}
+.ticket-list-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    margin-inline: 8px;
+    border-radius: 10px;
+}
+.ticket-list-item > .ticket-row {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+.ticket-list-item:has(> .ticket-row.selected) {
+    background: var(--accent-soft);
+}
+.ticket-list-item + .ticket-list-item::before {
+    content: "";
+    position: absolute;
+    inset: -1px 12px auto;
+    height: 1px;
+    background: var(--line);
+    pointer-events: none;
+}
+.ticket-list-item:has(> .ticket-row.selected)::before,
+.ticket-list-item:has(> .ticket-row.selected) + .ticket-list-item::before {
+    opacity: 0;
+}
+.ticket-quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.ticket-quick-actions.compact {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding-inline-end: 4px;
+    color: var(--muted);
+}
+.ticket-quick-actions.compact .icon-button {
+    padding: 5px;
+    min-width: 28px;
+    min-height: 28px;
+    outline-offset: -2px;
+}
+.ticket-quick-actions:not(.compact) .secondary {
+    font-size: 12px;
+    padding: 4px 8px;
+    gap: 5px;
 }
 .conversation-header {
     padding: 20px 28px;
