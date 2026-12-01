@@ -2649,6 +2649,36 @@ failure of the transport is tried again after a growing pause (`maxAttempts` in 
 goes to review. The processing overview lists `operator_address` among what the used outgoing connection receives while any rule
 of the project is on.
 
+## Health of the work
+
+`/api/health/ready` says whether the web server reaches its database and its storage; an orchestrator restarts or
+routes by it. It does not say whether the work is done: a reachable installation can hold customer mail that was not
+turned into a ticket, replies that did not go out, or a connection whose password expired. `GET
+/api/v1/operations/work` (MCP `work_health`, with `project.manage`) says that, per project the caller manages
+(`src/server/work-health.ts`):
+
+- **Counts:** jobs that are `stuck` (running, but their lease ran out, so the process that held them is gone),
+  `backlog` (due for more than 5 minutes and not taken, with the age of the oldest), `review` (failed for good) and,
+  of those, `uncertain` (a reply, test mail or notification mail whose handoff may have reached the provider);
+  `unprocessedMail` (ingress waiting more than 5 minutes or held for review, with the age of the oldest), `failedReplies` (messages in
+  delivery review) and `failingConnections` (status `degraded`, with the code of the last failure).
+- **Incidents:** stuck and failed jobs grouped by kind, job type and error code, with count, first and last time and
+  the ids of up to five jobs. The ids are the `jobId` of the log lines, which ties an incident to what the worker
+  logged about it.
+- **Level:** per project and for the whole: `urgent` when a dispatch may have reached the provider, when work or
+  customer mail has waited 15 minutes or more, or when a connection failed to sign in (the code of its last attempt
+  names `auth`, a login, a credential or a password; how long it has failed is not kept, so the first such failure
+  counts); `attention` when any other count is not zero, or for the whole also when the installation is isolated
+  (`ISOLATED`) or outgoing mail is paused for the workspace; otherwise `ok`. A monitor reads it with an API token of a
+  scoped identity.
+
+`POST /api/v1/operations/jobs/{id}/resume` runs a job again that failed for good or whose process went away: it is
+queued with its attempts counted from zero, a reply that it was to send goes back to `queued`, and the worker checks
+everything again before it acts, as for any job. A dispatch that may already have reached the provider is resumed only
+with `{"acceptDuplicate": true}` (otherwise `409 duplicate_risk`), because the customer may get it twice. A managed
+agent's run is resumed from its ticket, not here. Each resume is an audit entry `job.resume`. Neither is offered over
+MCP for writing: whether failed work runs again is a person's decision.
+
 ## Production image
 
 `docker build --target production .` makes the image that runs: the web server, the worker

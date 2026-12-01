@@ -21,6 +21,8 @@ export class DomainError extends Error {
       | "project_export_too_large"
       // A project is deleted only after an export that was made once it was archived.
       | "export_required"
+      // A job may have reached its provider already; running it again needs the consent that it may arrive twice.
+      | "duplicate_risk"
       // A file that was sent is not accepted.
       | AttachmentRefusal
       // A task that asks a model ended without an answer.

@@ -861,6 +861,22 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "operations.work_health": {
+    operation: "getWorkHealth",
+    action: "project.manage",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: "src/server/mcp.ts",
+    difference: "docs/capabilities.md",
+  },
+  "operations.job_resume": {
+    operation: "resumeJob",
+    action: "project.manage",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "processing.list": {
     operation: "listProcessing",
     action: "config.read",
