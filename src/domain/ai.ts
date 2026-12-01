@@ -52,12 +52,11 @@ export const aiProfileWrite = z
 export type AiProfileWrite = z.infer<typeof aiProfileWrite>;
 // How a run of a task can end without an answer. The codes name no provider, no
 // host and no key.
-export const aiFailures = [
+// How a run of a model that was made ends without an answer. A file that a model read keeps it with the file.
+export const runFailures = [
   // No profile, or the connection of the profile is not ready or its host is not allowed.
   "ai_not_configured",
   "ai_disabled",
-  // The installation is isolated after a restore (ISOLATED): no model is asked until the owner lifts it.
-  "ai_paused",
   "ai_budget_exceeded",
   "ai_timeout",
   // The provider does not know the model of the profile (status 404), for example
@@ -73,7 +72,11 @@ export const aiFailures = [
   // Any other refusal or failure of the provider.
   "ai_provider_error",
 ] as const;
+// And the refusal of a run that is not made because the installation is isolated after a restore (ISOLATED): no model
+// is asked until the owner lifts it. Nothing keeps it, because the work that would keep it waits.
+export const aiFailures = [...runFailures, "ai_paused"] as const;
 export type AiFailure = (typeof aiFailures)[number];
+export type RunFailure = (typeof runFailures)[number];
 // A count of tokens that is high rather than exact: one for every three bytes of
 // the text, which is more than Latin text needs and about what other scripts need.
 // It decides how much of the budget a run holds while it is running.
