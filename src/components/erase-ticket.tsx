@@ -91,7 +91,7 @@ export function EraseTicket({
         title={compact ? label : undefined}
       >
         <Trash2 size={16} aria-hidden="true" />
-        {!compact && label}
+        {!compact && <span className="ticket-action-label">{label}</span>}
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="modal-backdrop" />

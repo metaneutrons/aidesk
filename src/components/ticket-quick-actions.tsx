@@ -67,7 +67,7 @@ function CloseTicket({
         title={compact ? label : undefined}
       >
         <Check size={16} aria-hidden="true" />
-        {!compact && label}
+        {!compact && <span className="ticket-action-label">{label}</span>}
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="modal-backdrop" />
