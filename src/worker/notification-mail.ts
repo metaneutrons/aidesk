@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { notificationKinds, preferenceDefaults } from "../domain/notifications";
 import { notificationMailMarkdown, notificationMailSubject } from "../domain/notification-mail";
+import { ticketUrl } from "../domain/navigation";
 import { workspaceControls } from "../server/controls";
 import { db } from "../server/db";
 import { connections, notificationPreferences, projects, tickets, user } from "../server/db/schema";
@@ -85,7 +86,7 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
       project: project.name,
       number: ticket.number,
       subject: ticket.subject,
-      url: `${env().APP_URL}/?ticket=${ticket.id}`,
+      url: new URL(ticketUrl(ticket.id), env().APP_URL).toString(),
     };
     const design = await activeEmailDesign(project.id, project.settings);
     const content = await renderEmail({

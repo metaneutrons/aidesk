@@ -24,7 +24,7 @@ test("rejects a wrong password and opens a deep-linked ticket after sign-in", as
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByLabel("Authentication code").fill(totp(desk.totpSecret));
   await page.getByRole("button", { name: "Verify" }).click();
-  await expect(page).toHaveURL(new RegExp(`\\?ticket=${ticket}$`));
+  await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}$`));
   await expect(conversation(page).getByRole("heading", { level: 2 })).toHaveText(
     `${desk.projects.alpha.name} request 1`,
   );
