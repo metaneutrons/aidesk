@@ -100,7 +100,11 @@ async function reading(
     },
     deps,
   );
-  if (!outcome.ok) return without(outcome.code);
+  if (!outcome.ok) {
+    // A refusal of an isolated installation is not a result of the file: the job is tried again once it is lifted.
+    if (outcome.code === "ai_paused") throw new Error("ai_paused");
+    return without(outcome.code);
+  }
   const text = outcome.text.trim();
   return {
     model: outcome.model,

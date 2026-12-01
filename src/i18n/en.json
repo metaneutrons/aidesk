@@ -703,7 +703,6 @@
   "connSecret_apiKey": "Key",
   "connSecret_apiToken": "API token",
   "connSecret_secretKey": "Secret key",
-  "connSecret_token": "Token",
   "auditTitle": "Audit log",
   "auditTitleWorkspace": "Audit of the workspace",
   "auditWorkspace": "the workspace",
@@ -1384,5 +1383,6 @@
   "ticketGroupHandling": "Handling",
   "ticketGroupOrganise": "Organise",
   "ticketGroupShare": "Share and sources",
-  "reminderCustom": "Pick a date…"
+  "reminderCustom": "Pick a date…",
+  "assistPaused": "No model is asked while the installation is isolated after a restore."
 }

@@ -131,8 +131,16 @@ done
 objects() { compose run --rm --no-deps -T --user "$(id -u):$(id -g)" -v "$work/$1:/backup" worker node_modules/.bin/tsx scripts/objects.ts "$2" /backup; }
 objects seed import >/dev/null
 # The services come back after a restart.
-step=$(seconds); compose restart app worker >/dev/null 2>&1; ready
-echo "web server and worker restarted, ready after: $(($(seconds) - step)) s"
+# A stop sends SIGTERM: the web server closes its connections, the worker ends its pass, the receiver closes. A
+# process that is still there when the grace period ends is killed, which shows as exit code 137.
+step=$(seconds); compose stop app worker >/dev/null 2>&1
+for service in app worker; do
+  code="$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -a -q "$service")")"
+  [ "$code" != 137 ] || { echo "$service did not stop on SIGTERM and was killed" >&2; exit 1; }
+done
+echo "web server and worker stopped on SIGTERM: $(($(seconds) - step)) s"
+step=$(seconds); compose start app worker >/dev/null 2>&1; ready
+echo "web server and worker started again, ready after: $(($(seconds) - step)) s"
 # Back up, lose everything, restore.
 step=$(seconds); sh scripts/production-backup.sh backup "$work/backup" >/dev/null
 echo "backup: $(($(seconds) - step)) s"
@@ -140,8 +148,16 @@ compose down -v >/dev/null 2>&1
 step=$(seconds); compose up -d >/dev/null 2>&1; ready
 echo "clean start again until ready: $(($(seconds) - step)) s"
 [ "$(psql -c "select count(*) from ticket")" = 0 ]
-step=$(seconds); sh scripts/production-backup.sh restore "$work/backup" >/dev/null; ready
+step=$(seconds); restored="$(sh scripts/production-backup.sh restore "$work/backup")"; ready
 echo "restore until ready: $(($(seconds) - step)) s"
+# The restore erases again what the journal of erasures names (nothing here, the stack was empty), and it starts
+# the services isolated; only the resume lifts that.
+echo "$restored" | grep -q '"event":"erasure.reapplied"'
+# The restore starts the services isolated, and only the resume lifts it.
+[ "$(compose exec -T worker printenv ISOLATED)" = true ]
+compose logs worker 2>/dev/null | grep -q '"event":"worker.isolated"'
+sh scripts/production-backup.sh resume >/dev/null 2>&1; ready
+[ "$(compose exec -T worker printenv ISOLATED)" = false ]
 echo "data: $(psql -c "select count(*) from ticket") tickets, $(psql -c "select count(*) from message") messages, $(psql -c "select pg_size_pretty(pg_database_size('aidesk'))") in the database, $((bulk_objects + 3)) objects"
 [ "$(psql -c "select count(*) from ticket")" = "$((bulk_tickets + 1))" ]
 [ "$(psql -c "select count(*) from ticket t join message m on m.ticket_id = t.id join attachment a on a.message_id = m.id where t.id = '$ticket' and m.markdown = 'Hello check' and a.object_key = '$file'")" = 1 ]

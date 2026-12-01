@@ -12,6 +12,7 @@ import { scanResponseClock } from "../server/response-clock";
 import { reconcileIssues } from "../server/issues";
 import { claimSlot } from "../server/schedule";
 import { exportErasureJournal } from "../server/erasure-journal";
+import { isolated } from "../server/env";
 import { scanMailjetStatus } from "../server/mailjet-status";
 // The work of the worker, in passes that end: one pass looks at the clock, polls the mailboxes and
 // takes the next job of each kind once. The same pass serves the worker of the Docker stack, which
@@ -38,6 +39,26 @@ export function slowStages(stages: Record<string, number>, ceiling = slowPassMs)
     stages: Object.fromEntries(Object.entries(stages).filter(([, ms]) => ms >= 250)),
   };
 }
+// The stages of a pass that take jobs, in order, and whether they reach outside the installation: a mail server, a
+// webhook, a push service, a mailbox or a model (the ingest reads with a model when the project uses one, and moves
+// junk in the mailbox). Those are left out while ISOLATED is set (see env.ts); their jobs wait, untouched.
+const stages = [
+  ["ingest", runIngest, true],
+  ["replies", runNext, true],
+  ["testMail", runTestSend, true],
+  ["webhooks", runWebhooks, true],
+  ["notificationMail", runNotificationMail, true],
+  ["extractions", runExtractions, false],
+  ["imageReadings", runImageReadings, true],
+  ["agents", runAgents, true],
+  ["translations", runTranslations, true],
+] as const satisfies readonly (readonly [string, () => Promise<boolean>, boolean])[];
+export function passStages(isolated: boolean) {
+  return stages
+    .filter(([, , outside]) => !isolated || !outside)
+    .map(([name, run]) => [name, run] as const);
+}
+let isolationReported = false;
 export async function runPass(): Promise<boolean> {
   const spent: Record<string, number> = {};
   const timed = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
@@ -48,11 +69,17 @@ export async function runPass(): Promise<boolean> {
       spent[name] = Date.now() - at;
     }
   };
+  const alone = isolated();
+  if (alone && !isolationReported) {
+    isolationReported = true;
+    console.log(JSON.stringify({ event: "worker.isolated" }));
+  }
   if (Date.now() >= nextClockScan) {
     nextClockScan = Date.now() + 30_000;
     if (await claimSlot("clock", 30_000)) await timed("clock", scanResponseClock);
   }
-  if (Date.now() >= nextIssueRefresh) {
+  // The issues are read from GitHub and the status of mail from Mailjet: neither while isolated.
+  if (!alone && Date.now() >= nextIssueRefresh) {
     nextIssueRefresh = Date.now() + 5 * 60_000;
     if (await claimSlot("issues", 5 * 60_000)) await timed("issues", reconcileIssues);
   }
@@ -72,7 +99,7 @@ export async function runPass(): Promise<boolean> {
   }
   // The status of replies that went out through Mailjet: a check is due a minute after the send and then at
   // growing distances, so every two minutes is often enough.
-  if (Date.now() >= nextMailjetStatus) {
+  if (!alone && Date.now() >= nextMailjetStatus) {
     nextMailjetStatus = Date.now() + 2 * 60_000;
     if (await claimSlot("mailjetStatus", 2 * 60_000))
       await timed("mailjetStatus", async () => {
@@ -83,7 +110,8 @@ export async function runPass(): Promise<boolean> {
         }
       });
   }
-  // The entries of the erasure journal leave the database as soon as they can (see erasure-journal.ts).
+  // The entries of the erasure journal leave the database as soon as they can (see erasure-journal.ts); they go to
+  // the storage of the installation, so they are copied while it is isolated as well.
   await timed("erasureJournal", async () => {
     try {
       await exportErasureJournal();
@@ -91,18 +119,9 @@ export async function runPass(): Promise<boolean> {
       console.log(JSON.stringify({ event: "erasure.journal_export_failed" }));
     }
   });
-  await timed("mailboxes", pollMailboxes);
-  const done = [
-    await timed("ingest", runIngest),
-    await timed("replies", runNext),
-    await timed("testMail", runTestSend),
-    await timed("webhooks", runWebhooks),
-    await timed("notificationMail", runNotificationMail),
-    await timed("extractions", runExtractions),
-    await timed("imageReadings", runImageReadings),
-    await timed("agents", runAgents),
-    await timed("translations", runTranslations),
-  ];
+  if (!alone) await timed("mailboxes", pollMailboxes);
+  const done: boolean[] = [];
+  for (const [name, run] of passStages(alone)) done.push(await timed(name, () => run()));
   const slow = slowStages(spent);
   if (slow) console.log(JSON.stringify(slow));
   return done.some(Boolean);

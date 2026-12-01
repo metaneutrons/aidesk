@@ -32,9 +32,11 @@ test("confirms and erases one message while keeping the ticket and its other mes
   await expect(note).toHaveCount(0);
   await expect(original).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${path}$`));
-  // The erasure refreshes the page data; a reload during that refresh is aborted in Firefox.
-  await page.waitForLoadState("networkidle");
-  await page.reload();
+  // The erasure refreshes the page data, and a reload during that refresh is aborted in Firefox: reload until one
+  // gets through. Waiting for the network to be idle does not work, because the desk keeps asking in the background.
+  await expect(async () => {
+    await page.reload();
+  }).toPass({ timeout: 15_000 });
   await expect(original).toBeVisible();
   await expect(note).toHaveCount(0);
 });

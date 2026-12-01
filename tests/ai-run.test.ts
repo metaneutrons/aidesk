@@ -28,7 +28,7 @@ import { runAiTask, type AiRequest } from "../src/server/ai-run";
 import type { Answer, Call } from "../src/server/ai-provider";
 import { estimateFileTokens, estimateTokens } from "../src/domain/ai";
 import { seal } from "../src/server/crypto";
-import { env } from "../src/server/env";
+import { env, resetEnv } from "../src/server/env";
 import { startFakeModels, type FakeModels, type Kind } from "./support/models";
 const projectId = randomUUID();
 const otherProject = randomUUID();
@@ -161,6 +161,24 @@ describe("a run that cannot start", () => {
       profileVersion: 1,
       model: "model-one",
     });
+  });
+  it("asks no model while the installation is isolated, whatever the profile says", async () => {
+    await profile();
+    vi.stubEnv("ISOLATED", "true");
+    resetEnv();
+    try {
+      const { calls, generate } = fakeGenerate(answer());
+      expect(await runAiTask(request(), { generate })).toMatchObject({
+        ok: false,
+        code: "ai_paused",
+      });
+      expect(calls).toHaveLength(0);
+      expect(await charged()).toBe(0);
+      expect((await runs())[0]).toMatchObject({ outcome: "ai_paused" });
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
   });
   it("needs a connection that is ready, of the project, to a model provider and with a key", async () => {
     const cases = [

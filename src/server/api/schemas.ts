@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiFailures, aiTasks } from "../../domain/ai";
+import { aiTasks, runFailures } from "../../domain/ai";
 import { configDocument } from "../../domain/configuration";
 import { connectionDirections, connectionKinds } from "../../domain/connections";
 import { emailDesignConfig } from "../../domain/email-design";
@@ -228,7 +228,7 @@ export const attachmentText = z.object({
       "timeout",
       "empty",
       "failed",
-      ...aiFailures,
+      ...runFailures,
     ])
     .optional()
     .describe(

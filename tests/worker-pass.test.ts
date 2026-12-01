@@ -10,7 +10,7 @@ vi.mock("../src/worker/pass", async (importOriginal) => {
     },
   };
 });
-import { runBounded, slowPassMs, slowStages } from "../src/worker/pass";
+import { passStages, runBounded, slowPassMs, slowStages } from "../src/worker/pass";
 import { GET, POST } from "../src/app/api/worker/tick/route";
 const secret = "s".repeat(40);
 const call = (method: "GET" | "POST", headers: Record<string, string> = {}, query = "") =>
@@ -120,5 +120,23 @@ describe("the tick route", () => {
     ])
       await call("GET", headers, query);
     expect(budgets).toEqual([5000, 50_000, 45_000, 45_000, 45_000]);
+  });
+});
+
+describe("a pass while the installation is isolated", () => {
+  it("leaves out every stage that reaches outside the installation and keeps the others in order", () => {
+    const names = (isolated: boolean) => passStages(isolated).map(([name]) => name);
+    expect(names(false)).toEqual([
+      "ingest",
+      "replies",
+      "testMail",
+      "webhooks",
+      "notificationMail",
+      "extractions",
+      "imageReadings",
+      "agents",
+      "translations",
+    ]);
+    expect(names(true)).toEqual(["extractions"]);
   });
 });

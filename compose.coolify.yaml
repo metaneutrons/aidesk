@@ -32,6 +32,7 @@ x-environment: &environment
   DATABASE_URL: postgresql://aidesk:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@aidesk-postgres:5432/aidesk
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?32 characters or more}
   OPERATOR_WORKSPACE_ENABLED: ${OPERATOR_WORKSPACE_ENABLED:-true}
+  ISOLATED: ${ISOLATED:-false}
   APNS_TEAM_ID: ${APNS_TEAM_ID:-}
   APNS_KEY_ID: ${APNS_KEY_ID:-}
   APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
@@ -115,6 +116,8 @@ services:
   app:
     <<: *image
     restart: unless-stopped
+    # On a stop the process finishes what it is doing; only after this time is it killed.
+    stop_grace_period: 30s
     read_only: true
     tmpfs: ["/tmp"]
     environment:
@@ -149,6 +152,8 @@ services:
     <<: *image
     command: ["node_modules/.bin/tsx", "src/worker/index.ts"]
     restart: unless-stopped
+    # On a stop the process finishes what it is doing; only after this time is it killed.
+    stop_grace_period: 60s
     # The check of the image asks the web server, which the worker does not run.
     healthcheck: { disable: true }
     read_only: true

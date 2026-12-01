@@ -2713,6 +2713,11 @@ deployment tool.
   nothing but the web server is published. TLS is for a proxy in front; the standalone
   server's `KEEP_ALIVE_TIMEOUT` is 65 000 ms here, longer than the idle time of common
   proxies.
+- **Stopping:** a stop sends SIGTERM. The web server stops taking connections and lets the open ones
+  finish, the worker ends the pass it is in (so no job is left with a lease that has to run out), and the
+  SMTP receiver closes. `stop_grace_period` gives them 30 s (worker 60 s, the length of a pass with slow
+  mail servers) before Docker kills them; `scripts/check-production.sh` fails when a stop ends in a kill
+  (exit code 137).
 - **Proxy and TLS:** the profile `proxy` (`COMPOSE_PROFILES=bundled,proxy`) adds Caddy in front of the web
   server, with the configuration in `config/caddy/Caddyfile.production`. `SITE_ADDRESS` is the host name that the
   product is reached at; for a public name Caddy gets and renews a certificate from Let's Encrypt by itself, and
@@ -2749,8 +2754,18 @@ yet, which the sweep removes, while the other order could leave a row without it
 `sh scripts/production-backup.sh restore <directory>` checks the sums, stops the web server
 and the worker, restores the dump (`pg_restore --clean --if-exists`), imports the objects only
 if every file matches the manifest (a damaged copy changes nothing), and starts the services
-again. The directory has to be on the machine that runs Docker (on Docker Desktop or Colima, in
-a folder that the VM shares). Run the sweep afterwards, as the script prints.
+again isolated (`ISOLATED=true`). The directory has to be on the machine that runs Docker (on Docker Desktop or
+Colima, in a folder that the VM shares). Run the sweep afterwards, as the script prints.
+
+The restored database holds the replies, notification mails, webhook events and push wake-ups that were queued when the
+backup was taken, and some of them went out since; it also holds work that would hand data to a model. While
+`ISOLATED` is `true` nothing leaves the installation: the worker leaves out every stage that reaches a mail server, a
+webhook, a push service, a mailbox, a model, GitHub or Mailjet (the log says `worker.isolated`), and every call of a
+model is refused with `ai_paused`, also one that a person starts in the desk. What stays inside goes on: time limits,
+reminders, retention and the local reading of documents. The switch lives in the environment and not with the
+switches of the workspace, because a restore replaces those. Look at the queued work, then
+`sh scripts/production-backup.sh resume` starts the web server and the worker without it. On a platform such as
+Coolify, set `ISOLATED=true` for the services before the restore and remove it afterwards.
 
 `ENV_FILE=<file> sh scripts/check-production.sh` qualifies the setup on a machine and the CI
 job "Production image" runs it with throwaway values: it starts the project `aidesk-check`
