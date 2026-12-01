@@ -192,6 +192,49 @@ describe("the router", () => {
       expect(await response.json()).toEqual({ error: "not_found" });
     }
   });
+  it("keeps every answer for one caller out of shared and later caches, unless the route says otherwise", async () => {
+    const base = {
+      method: "GET",
+      tag: "Test",
+      summary: "A route of the cache test",
+      access: "any",
+      mcp: { not: "A route of the test" },
+      response: z.object({ ok: z.literal(true) }),
+      run: () => Promise.resolve({ ok: true as const }),
+    } as const;
+    const plain: Route = { ...base, id: "test.cache_plain", path: "/test-cache-plain" };
+    const own: Route = {
+      ...base,
+      id: "test.cache_own",
+      path: "/test-cache-own",
+      headers: { "Cache-Control": "no-store" },
+    };
+    const file: Route = {
+      ...base,
+      id: "test.cache_file",
+      path: "/test-cache-file",
+      binary: true,
+      run: () => fetch("data:text/plain,content"),
+    };
+    routes.push(plain, own, file);
+    added.push(plain, own, file);
+    const header = async (path: string) =>
+      (await handle(request(path), owner)).headers.get("cache-control");
+    expect(await header("/test-cache-plain")).toBe("private, no-store");
+    expect(await header("/test-cache-own")).toBe("no-store");
+    // A file that came from fetch has headers that cannot be changed; it is copied.
+    const copied = await handle(request("/test-cache-file"), owner);
+    expect(copied.headers.get("cache-control")).toBe("private, no-store");
+    expect(await copied.text()).toBe("content");
+    expect(await header("/nothing")).toBe("private, no-store");
+    expect((await dispatch(request("/projects"))).headers.get("cache-control")).toBe(
+      "private, no-store",
+    );
+    // The definition and the guide describe the API, not data, and stay cacheable.
+    expect((await dispatch(request("/openapi.json"))).headers.get("cache-control")).toBe(
+      "public, max-age=300",
+    );
+  });
   it("turns a response that differs from its schema into an error outside production", async () => {
     const wrong: Route = {
       id: "test.wrong",
