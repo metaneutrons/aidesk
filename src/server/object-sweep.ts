@@ -1,3 +1,4 @@
+import { journalPrefix } from "./erasure-journal";
 import { db } from "./db";
 import { attachments, ingress, messages, portalBranding, projectExports } from "./db/schema";
 import { deleteObjects, listObjects } from "./storage";
@@ -51,7 +52,8 @@ export async function sweepObjects(
   };
   for await (const object of listObjects(options.prefix, options.pageSize)) {
     result.scanned += 1;
-    if (named.has(object.key)) result.referenced += 1;
+    // The erasure journal is named by no row on purpose: it outlives the database it was written from.
+    if (named.has(object.key) || object.key.startsWith(journalPrefix)) result.referenced += 1;
     else if (now - object.lastModified.getTime() < grace) result.tooYoung += 1;
     else result.unreferenced.push({ key: object.key, size: object.size });
   }

@@ -351,6 +351,13 @@
       "when": 1796063117425,
       "tag": "0049_operator_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796137822256,
+      "tag": "0050_erasure_journal",
+      "breakpoints": true
     }
   ]
 }

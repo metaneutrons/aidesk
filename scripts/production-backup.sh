@@ -51,6 +51,8 @@ case "$mode" in
     # gone out since, and work that would hand data to a model. Nothing leaves the installation until the owner has
     # looked.
     ISOLATED=true compose up -d
+    # What people erased after the backup was taken is in the journal in the storage; it is erased again.
+    compose run --rm -T worker node_modules/.bin/tsx scripts/reapply-erasures.ts
     echo "Restored from $directory. The installation is isolated: no mail, webhook, push, mailbox or model."
     echo "Check /api/health/ready and the queued work, remove objects that no row names:"
     echo "  docker compose --env-file $env_file -f compose.production.yaml run --rm --no-deps -T worker node_modules/.bin/tsx scripts/sweep-objects.ts"

@@ -148,8 +148,11 @@ compose down -v >/dev/null 2>&1
 step=$(seconds); compose up -d >/dev/null 2>&1; ready
 echo "clean start again until ready: $(($(seconds) - step)) s"
 [ "$(psql -c "select count(*) from ticket")" = 0 ]
-step=$(seconds); sh scripts/production-backup.sh restore "$work/backup" >/dev/null; ready
+step=$(seconds); restored="$(sh scripts/production-backup.sh restore "$work/backup")"; ready
 echo "restore until ready: $(($(seconds) - step)) s"
+# The restore erases again what the journal of erasures names (nothing here, the stack was empty), and it starts
+# the services isolated; only the resume lifts that.
+echo "$restored" | grep -q '"event":"erasure.reapplied"'
 # The restore starts the services isolated, and only the resume lifts it.
 [ "$(compose exec -T worker printenv ISOLATED)" = true ]
 compose logs worker 2>/dev/null | grep -q '"event":"worker.isolated"'
