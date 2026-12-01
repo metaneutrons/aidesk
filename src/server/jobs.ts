@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
+import { deliveryPaused } from "./env";
 import { jobOfOpenProject } from "./archive";
 import { ingress, jobs } from "./db/schema";
 import { processIngress } from "./inbound";
@@ -33,6 +34,8 @@ const handlers = {
 type IdempotentJob = keyof typeof handlers;
 const types = Object.keys(handlers) as IdempotentJob[];
 const retryAfterLease = types.filter((type) => type !== "operator.suggestion");
+// A wake-up leaves the installation, so it waits while delivery is paused (DELIVERY_PAUSED, see env.ts).
+const delivering: readonly IdempotentJob[] = [operatorPushWakeupJobType];
 const permanent = new Set([
   "inbound_sender_missing",
   "ingress_missing",
@@ -90,6 +93,7 @@ export async function runIdempotentJob(
         inScope,
       ),
     );
+  const claimable = deliveryPaused() ? types.filter((type) => !delivering.includes(type)) : types;
   const leaseToken = randomUUID();
   const job = await db().transaction(async (tx) => {
     const [due] = await tx
@@ -98,7 +102,7 @@ export async function runIdempotentJob(
       .where(
         and(
           inArray(jobs.status, ["queued", "retry"]),
-          inArray(jobs.type, types),
+          inArray(jobs.type, claimable),
           sql`${jobs.runAfter} <= now()`,
           jobOfOpenProject,
           inScope,

@@ -106,7 +106,9 @@ compose="docker compose --env-file .env.production -f compose.production.yaml"
 $compose --profile updater cp updater:/backups/<the dump of the update> ./restore.dump
 $compose stop app worker
 $compose exec -T postgres pg_restore -U aidesk -d aidesk --clean --if-exists --no-owner < restore.dump
-$compose up -d app worker
+DELIVERY_PAUSED=true $compose up -d app worker
+# Look at the queued replies, notifications and webhooks of the restored state, then:
+DELIVERY_PAUSED=false $compose up -d app worker
 ```
 
 The `pg_restore` and the start of the two services were tried against a dump that an update made. The copy out of the volume of

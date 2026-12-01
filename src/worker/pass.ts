@@ -11,6 +11,7 @@ import { pruneNotifications } from "../server/notifications";
 import { scanResponseClock } from "../server/response-clock";
 import { reconcileIssues } from "../server/issues";
 import { claimSlot } from "../server/schedule";
+import { deliveryPaused } from "../server/env";
 import { scanMailjetStatus } from "../server/mailjet-status";
 // The work of the worker, in passes that end: one pass looks at the clock, polls the mailboxes and
 // takes the next job of each kind once. The same pass serves the worker of the Docker stack, which
@@ -37,6 +38,25 @@ export function slowStages(stages: Record<string, number>, ceiling = slowPassMs)
     stages: Object.fromEntries(Object.entries(stages).filter(([, ms]) => ms >= 250)),
   };
 }
+// The stages of a pass that take jobs, in order. Those that deliver outside the installation are left out while
+// DELIVERY_PAUSED is set (see env.ts); their jobs wait, untouched, until it is lifted.
+const stages = [
+  ["ingest", runIngest, false],
+  ["replies", runNext, true],
+  ["testMail", runTestSend, true],
+  ["webhooks", runWebhooks, true],
+  ["notificationMail", runNotificationMail, true],
+  ["extractions", runExtractions, false],
+  ["imageReadings", runImageReadings, false],
+  ["agents", runAgents, false],
+  ["translations", runTranslations, false],
+] as const satisfies readonly (readonly [string, () => Promise<boolean>, boolean])[];
+export function passStages(paused: boolean) {
+  return stages
+    .filter(([, , delivers]) => !paused || !delivers)
+    .map(([name, run]) => [name, run] as const);
+}
+let pauseReported = false;
 export async function runPass(): Promise<boolean> {
   const spent: Record<string, number> = {};
   const timed = async <T>(name: string, run: () => Promise<T>): Promise<T> => {
@@ -83,17 +103,13 @@ export async function runPass(): Promise<boolean> {
       });
   }
   await timed("mailboxes", pollMailboxes);
-  const done = [
-    await timed("ingest", runIngest),
-    await timed("replies", runNext),
-    await timed("testMail", runTestSend),
-    await timed("webhooks", runWebhooks),
-    await timed("notificationMail", runNotificationMail),
-    await timed("extractions", runExtractions),
-    await timed("imageReadings", runImageReadings),
-    await timed("agents", runAgents),
-    await timed("translations", runTranslations),
-  ];
+  const paused = deliveryPaused();
+  if (paused && !pauseReported) {
+    pauseReported = true;
+    console.log(JSON.stringify({ event: "worker.delivery_paused" }));
+  }
+  const done: boolean[] = [];
+  for (const [name, run] of passStages(paused)) done.push(await timed(name, () => run()));
   const slow = slowStages(spent);
   if (slow) console.log(JSON.stringify(slow));
   return done.some(Boolean);

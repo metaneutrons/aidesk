@@ -6,6 +6,7 @@
 #
 #   sh scripts/production-backup.sh backup  <directory>   the directory must not exist yet
 #   sh scripts/production-backup.sh restore <directory>   into a stack that is up (postgres and storage)
+#   sh scripts/production-backup.sh resume                lifts the pause of delivery that a restore sets
 #
 # The database is dumped first and the objects after it: an object is stored before the row
 # that names it, so a copy of the objects that is newer than the dump holds objects that no
@@ -17,7 +18,9 @@ compose() { docker compose --env-file "$env_file" -f compose.production.yaml "$@
 digest() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 mode="${1:-}"
 directory="${2:-}"
-[ -n "$mode" ] && [ -n "$directory" ] || { echo "Usage: $0 backup|restore <directory>" >&2; exit 2; }
+usage() { echo "Usage: $0 backup|restore <directory> | resume" >&2; exit 2; }
+[ -n "$mode" ] || usage
+[ "$mode" = resume ] || [ -n "$directory" ] || usage
 objects() {
   # The directory of the copy is mounted into a container of the image, as the user that
   # owns it on this machine.
@@ -43,13 +46,21 @@ case "$mode" in
     compose up -d postgres storage
     compose exec -T postgres pg_restore -U aidesk -d aidesk --clean --if-exists --no-owner < "$directory/database.dump"
     objects import
-    # Migrations run again (they change nothing) and the services start.
-    compose up -d
-    echo "Restored from $directory. Check /api/health/ready, then:"
+    # Migrations run again (they change nothing) and the services start, with delivery paused: the restored
+    # database holds replies, notifications, webhook events and wake-ups that were queued when the backup was
+    # taken and may have gone out since. Nothing leaves the installation until the owner has looked.
+    DELIVERY_PAUSED=true compose up -d
+    echo "Restored from $directory. Delivery is paused: replies, notification mails, webhooks and push wait."
+    echo "Check /api/health/ready and the queued work, remove objects that no row names:"
     echo "  docker compose --env-file $env_file -f compose.production.yaml run --rm --no-deps -T worker node_modules/.bin/tsx scripts/sweep-objects.ts"
+    echo "then lift the pause:"
+    echo "  sh $0 resume"
+    ;;
+  resume)
+    DELIVERY_PAUSED=false compose up -d app worker
+    echo "Delivery resumed."
     ;;
   *)
-    echo "Usage: $0 backup|restore <directory>" >&2
-    exit 2
+    usage
     ;;
 esac

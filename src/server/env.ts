@@ -6,6 +6,11 @@ const optionalSetting = z.preprocess(
 const schema = z.object({
   APP_URL: z.url().default("http://localhost:3000"),
   OPERATOR_WORKSPACE_ENABLED: z.enum(["true", "false"]).default("true"),
+  // Holds back everything that leaves the installation: replies, test mails, notification mails, webhook
+  // deliveries and push wake-ups stay queued. It is set while a backup is restored, so that a restored database
+  // does not send again what it sent before, and lives in the environment because a restore replaces the
+  // switches that are kept in the database.
+  DELIVERY_PAUSED: z.enum(["true", "false"]).default("false"),
   APNS_TEAM_ID: optionalSetting,
   APNS_KEY_ID: optionalSetting,
   APNS_PRIVATE_KEY: optionalSetting,
@@ -111,3 +116,4 @@ export function env(): z.infer<typeof schema> {
 }
 
 export const operatorWorkspaceEnabled = () => env().OPERATOR_WORKSPACE_ENABLED === "true";
+export const deliveryPaused = () => env().DELIVERY_PAUSED === "true";
