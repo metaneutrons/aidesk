@@ -14,6 +14,7 @@ export async function GET(request: Request) {
       principal,
       inboxQuery.parse({
         view: params.get("view"),
+        sort: params.get("sort") ?? undefined,
         projects: params.getAll("project"),
         tag: params.get("tag") ?? undefined,
         priority: params.get("priority") ?? undefined,

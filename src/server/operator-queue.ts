@@ -26,6 +26,9 @@ const queueInput = z.strictObject({
   projects: z.array(id).max(100).optional(),
   cursor: z.string().min(1).max(256).optional(),
   limit: z.number().int().min(1).max(100).default(50),
+  // `urgent` (default): due snoozes and stale drafts first, then the tickets that wait longest. `newest`: strictly by
+  // arrival, the item that came in last first.
+  sort: z.enum(["urgent", "newest"]).default("urgent"),
 });
 type QueueInput = z.input<typeof queueInput>;
 type Reason = (typeof reasons)[number];
@@ -98,10 +101,16 @@ function minTime(values: (Date | null | undefined)[]): Date | null {
   return finite.length ? new Date(Math.min(...finite.map((value) => value.getTime()))) : null;
 }
 
-function sorted(items: SortableItem[]): SnapshotPayload[] {
+function sorted(items: SortableItem[], order: "urgent" | "newest"): SnapshotPayload[] {
   const cmp = (a: number | null, b: number | null) =>
     a === null ? (b === null ? 0 : 1) : b === null ? -1 : a - b;
   items.sort((a, b) => {
+    if (order === "newest")
+      return (
+        b.stablePendingAt.getTime() - a.stablePendingAt.getTime() ||
+        b.value.item.projectId.localeCompare(a.value.item.projectId) ||
+        b.workId.localeCompare(a.workId)
+      );
     if (a.queueClass !== b.queueClass) return a.queueClass - b.queueClass;
     if (a.queueClass === 0) {
       const due = cmp(time(a.dueAt), time(b.dueAt));
@@ -190,6 +199,7 @@ async function createSnapshotItems(
   principal: Principal,
   projectIds: string[],
   asOf: Date,
+  order: "urgent" | "newest" = "urgent",
 ): Promise<SnapshotPayload[]> {
   if (projectIds.length === 0) return [];
   const projectRows = await tx
@@ -396,7 +406,7 @@ async function createSnapshotItems(
       dueAt,
     });
   }
-  return sorted(sortable);
+  return sorted(sortable, order);
 }
 
 async function saveSnapshot(
@@ -678,7 +688,7 @@ export async function listOperatorQueue(
     const visible = await activeProjectIds(principal, "ticket.read", requested);
     const items = await db().transaction(async (tx) => {
       await tx.execute(sql`set transaction isolation level repeatable read`);
-      return createSnapshotItems(tx, principal, [...new Set(visible)], snapshotAt);
+      return createSnapshotItems(tx, principal, [...new Set(visible)], snapshotAt, input.sort);
     });
     if (items.length > maxQueueItems) tooManyItems();
     if (items.length <= input.limit)

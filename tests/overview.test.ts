@@ -168,6 +168,111 @@ describe("loading the list in steps", () => {
   });
 });
 
+it("lists the newest arrival first when asked to, pages in that order and keeps tickets without a clock last", async () => {
+  const stamps = [hoursAgo(9), hoursAgo(5), hoursAgo(1), null, hoursAgo(7)];
+  const created = await db()
+    .insert(tickets)
+    .values(
+      stamps.map((pendingSince) => ({
+        projectId,
+        subject: "Newest first fixture",
+        requesterEmail: "newest@example.test",
+        requesterName: "Newest",
+        language: "en",
+        status: pendingSince === null ? ("waiting" as const) : ("open" as const),
+        pendingSince,
+        updatedAt: hoursAgo(1),
+        tags: ["newest-first"],
+      })),
+    )
+    .returning({ id: tickets.id, pendingSince: tickets.pendingSince });
+  try {
+    const query = {
+      view: "inbox" as const,
+      sort: "newest" as const,
+      projects: [projectId],
+      tag: "newest-first",
+    };
+    const page = await readInbox(reader, query, now);
+    const byStamp = (id: string) => created.find((row) => row.id === id)?.pendingSince ?? null;
+    expect(page.rows.map(({ id }) => byStamp(id)?.getTime() ?? null)).toEqual([
+      hoursAgo(1).getTime(),
+      hoursAgo(5).getTime(),
+      hoursAgo(7).getTime(),
+      hoursAgo(9).getTime(),
+      null,
+    ]);
+    // The order of waiting longest first is unchanged.
+    const urgent = await readInbox(reader, { ...query, sort: "urgent" }, now);
+    expect(urgent.rows.map(({ id }) => byStamp(id)?.getTime() ?? null)).toEqual([
+      hoursAgo(9).getTime(),
+      hoursAgo(7).getTime(),
+      hoursAgo(5).getTime(),
+      hoursAgo(1).getTime(),
+      null,
+    ]);
+  } finally {
+    await db()
+      .delete(tickets)
+      .where(
+        inArray(
+          tickets.id,
+          created.map(({ id }) => id),
+        ),
+      );
+  }
+});
+
+it("pages newest first across the boundary without losing, repeating or reordering a row", async () => {
+  const created = await db()
+    .insert(tickets)
+    .values(
+      Array.from({ length: 53 }, (_, index) => ({
+        projectId,
+        subject: "Newest first paging fixture",
+        requesterEmail: "newest-paging@example.test",
+        requesterName: "Newest paging",
+        language: "en",
+        status: index === 0 ? ("waiting" as const) : ("open" as const),
+        // One ticket has no clock, the others arrived a minute apart, two of them at the same moment.
+        pendingSince: index === 0 ? null : hoursAgo(10 - Math.floor(index / 2) / 60),
+        updatedAt: hoursAgo(1),
+        tags: ["newest-paging"],
+      })),
+    )
+    .returning({ id: tickets.id, pendingSince: tickets.pendingSince });
+  try {
+    const query = {
+      view: "inbox" as const,
+      sort: "newest" as const,
+      projects: [projectId],
+      tag: "newest-paging",
+    };
+    const first = await readInbox(reader, query, now);
+    expect(first.rows).toHaveLength(50);
+    const second = await readInbox(reader, { ...query, cursor: first.cursor ?? undefined }, now);
+    expect(second.cursor).toBeNull();
+    const ids = [...first.rows, ...second.rows].map(({ id }) => id);
+    expect(ids).toHaveLength(53);
+    expect(new Set(ids).size).toBe(53);
+    const stamps = [...first.rows, ...second.rows].map((row) => row.pendingSince);
+    const times = stamps.map((stamp) =>
+      stamp === null ? Number.NEGATIVE_INFINITY : stamp.getTime(),
+    );
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(stamps.at(-1)).toBeNull();
+  } finally {
+    await db()
+      .delete(tickets)
+      .where(
+        inArray(
+          tickets.id,
+          created.map(({ id }) => id),
+        ),
+      );
+  }
+});
+
 it("filters before paging and does not skip rows with the same ordering timestamps", async () => {
   const created = await db()
     .insert(tickets)

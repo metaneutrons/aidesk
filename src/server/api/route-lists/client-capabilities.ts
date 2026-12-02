@@ -27,6 +27,7 @@ export const ClientCapabilityRoutes: Route[] = [
       features: z.object({
         pairing: z.boolean(),
         queue: z.boolean(),
+        queueSort: z.boolean(),
         drafts: z.boolean(),
         draftRecovery: z.boolean(),
         composerContext: z.boolean(),
@@ -49,6 +50,7 @@ export const ClientCapabilityRoutes: Route[] = [
         features: {
           pairing: enabled,
           queue: enabled,
+          queueSort: enabled,
           drafts: enabled,
           draftRecovery: enabled,
           composerContext: enabled,

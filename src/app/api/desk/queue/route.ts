@@ -17,6 +17,7 @@ export async function GET(request: Request) {
       projects: projectIds,
       cursor: query.get("cursor") ?? undefined,
       limit: 30,
+      sort: query.get("sort") === "newest" ? "newest" : undefined,
     });
     const ticketIds = page.items.flatMap(({ ticketId }) => (ticketId ? [ticketId] : []));
     const draftIds = page.items.flatMap(({ ticketId, draftId }) =>
