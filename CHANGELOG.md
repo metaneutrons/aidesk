@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/metaneutrons/aidesk/compare/v0.13.0...v0.14.0) (2026-12-02)
+
+
+### Features
+
+* **desk:** streamline the operator workspace and contextual AI ([#352](https://github.com/metaneutrons/aidesk/issues/352)) ([6af2eab](https://github.com/metaneutrons/aidesk/commit/6af2eab65a8afddaaa58cc065891570f53bd0322))
+
 ## [0.13.0](https://github.com/metaneutrons/aidesk/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
