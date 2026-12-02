@@ -38,12 +38,14 @@ import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
 import { pathWithSearch, ticketIdFromPath, ticketUrl } from "../domain/navigation";
 import { actions } from "../domain/permissions";
+import { latestIncomingLanguage } from "../domain/translation";
 import { Assignment } from "./assignment";
 import { Issues } from "./issues";
 import { Knowledge } from "./knowledge";
 import { aiWorkStates, stopLevels } from "../domain/agent-work";
 import { areaOf, fromLocation, Settings } from "./settings";
 import { Notifications } from "./notifications";
+import { ProjectFilter } from "./project-filter";
 import { SavedViews } from "./saved-views";
 import type { SavedView } from "../domain/views";
 import { useCompositionDrafts } from "./use-composition-drafts";
@@ -373,7 +375,6 @@ export function Desk({
     };
   }, []);
   const [filters, setFilters] = useState<string[]>(start?.projects ?? []);
-  const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [tagFilter, setTagFilter] = useState<string | null>(start?.tag ?? null);
   const [priorityFilter, setPriorityFilter] = useState<Priority | "">(start?.priority ?? "");
@@ -465,6 +466,9 @@ export function Desk({
     };
   }, [selected, ticketRetry]);
   const latestMessage = conversation?.messages.at(-1)?.id;
+  const incomingLanguage = conversation
+    ? latestIncomingLanguage(conversation.messages, conversation.ticket.language)
+    : "en";
   const loadedTicket = conversation?.ticket.id;
   useEffect(() => {
     if (!workspaceEnabled || !selected) return;
@@ -1031,55 +1035,7 @@ export function Desk({
               )}
               {view !== "settings" && view !== "account" && view !== "notifications" && (
                 <>
-                  <div className="project-filter">
-                    <button
-                      className="secondary filter-trigger"
-                      aria-expanded={filterOpen}
-                      onClick={() => {
-                        setFilterOpen(!filterOpen);
-                      }}
-                    >
-                      <Layers3 size={16} />
-                      <span className="filter-label">
-                        {!filters.length
-                          ? t("allProjects")
-                          : projects
-                              .filter((project) => filters.includes(project.id))
-                              .map((project) => project.name)
-                              .join(", ")}
-                      </span>
-                      <ChevronDown size={14} />
-                    </button>
-                    {filterOpen && (
-                      <div className="filter-menu">
-                        <button
-                          onClick={() => {
-                            setFilters([]);
-                          }}
-                        >
-                          <span>{t("allProjects")}</span>
-                          {!filters.length && <Check size={14} />}
-                        </button>
-                        {projects.map((project) => (
-                          <label key={project.id}>
-                            <input
-                              type="checkbox"
-                              checked={filters.includes(project.id)}
-                              onChange={(event) => {
-                                setFilters(
-                                  event.target.checked
-                                    ? [...filters, project.id]
-                                    : filters.filter((id) => id !== project.id),
-                                );
-                              }}
-                            />
-                            <i style={{ background: project.color }} />
-                            {project.name}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <ProjectFilter projects={projects} selected={filters} onChange={setFilters} />
                   <SavedViews
                     views={views}
                     current={{
@@ -1785,6 +1741,7 @@ export function Desk({
                             <MessageActions
                               message={message}
                               canRemoveTranslation={conversation.actions.includes("ticket.reply")}
+                              incomingLanguage={incomingLanguage}
                               locale={initialLocale}
                             />
                           )}
@@ -1886,6 +1843,7 @@ export function Desk({
                       <TicketComposer
                         key={conversation.ticket.id}
                         conversation={conversation}
+                        incomingLanguage={incomingLanguage}
                         composer={composer}
                         workspaceEnabled={workspaceEnabled}
                         operatorId={operator.id}

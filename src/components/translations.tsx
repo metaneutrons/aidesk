@@ -2,8 +2,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
-import { locales } from "../domain/locale";
-import { translationStatuses } from "../domain/translation";
+import {
+  preferredTranslationLanguage,
+  translationDefaultTarget,
+  translationStatuses,
+  translationTargets,
+} from "../domain/translation";
 // The machine translations of one message, next to the source: ask for one into a language, see
 // its state, and remove them. A translation never replaces the message, is marked as made by a
 // machine with the model and the revision of the profile, and says why there is none when it
@@ -24,11 +28,13 @@ const languageName = (locale: string, code: string) =>
 export function Translations({
   messageId,
   messageLanguage,
+  defaultLanguage,
   canRemove,
   locale,
 }: {
   messageId: string;
   messageLanguage: string;
+  defaultLanguage: string;
   canRemove: boolean;
   locale: string;
 }) {
@@ -77,10 +83,15 @@ export function Translations({
     if (!response?.ok) setFailed(true);
     await load();
   }
-  const targets = locales.filter((code) => code !== messageLanguage.split("-")[0]);
+  const targets = translationTargets(messageLanguage, defaultLanguage);
+  const defaultTarget = translationDefaultTarget(messageLanguage, defaultLanguage);
+  const unsupportedDefault = preferredTranslationLanguage(defaultLanguage) === undefined;
   return (
     <div className="translations">
       <div className="translations-actions">
+        {unsupportedDefault && (
+          <small className="muted">{t("translationDefaultUnavailable")}</small>
+        )}
         {targets.map((code) => (
           <button
             key={code}
@@ -95,7 +106,9 @@ export function Translations({
               void request(code);
             }}
           >
-            {t("translateInto", { language: languageName(locale, code) })}
+            {t(code === defaultTarget ? "translateIntoDefault" : "translateInto", {
+              language: languageName(locale, code),
+            })}
           </button>
         ))}
         {canRemove && items !== null && items.length > 0 && (

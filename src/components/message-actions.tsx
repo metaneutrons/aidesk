@@ -8,16 +8,19 @@ import { Translations } from "./translations";
 export function MessageActions({
   message,
   canRemoveTranslation,
+  incomingLanguage,
   locale,
 }: {
   message: {
     id: string;
     authorType: string;
+    internal: boolean;
     language: string;
     hasOriginal: boolean;
     extractionUncertain: boolean;
   };
   canRemoveTranslation: boolean;
+  incomingLanguage: string;
   locale: string;
 }) {
   const t = useTranslations();
@@ -52,12 +55,17 @@ export function MessageActions({
         )}
       </div>
       <div id={translationPanelId} hidden={!translationsOpen}>
-        <Translations
-          messageId={message.id}
-          messageLanguage={message.language}
-          canRemove={canRemoveTranslation}
-          locale={locale}
-        />
+        {translationsOpen && (
+          <Translations
+            messageId={message.id}
+            messageLanguage={message.language}
+            defaultLanguage={
+              message.authorType === "customer" || message.internal ? locale : incomingLanguage
+            }
+            canRemove={canRemoveTranslation}
+            locale={locale}
+          />
+        )}
       </div>
     </div>
   );

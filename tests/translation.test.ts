@@ -12,7 +12,14 @@ import {
   listTranslations,
   requestTranslation,
 } from "../src/server/translation";
-import { checkProtected, protectedSegments } from "../src/domain/translation";
+import {
+  checkProtected,
+  latestIncomingLanguage,
+  preferredTranslationLanguage,
+  protectedSegments,
+  translationDefaultTarget,
+  translationTargets,
+} from "../src/domain/translation";
 import type { Principal } from "../src/domain/permissions";
 const projectId = randomUUID();
 const otherProject = randomUUID();
@@ -37,6 +44,34 @@ const source =
   "Der Build schlägt fehl:\n\n```\nnpm run build --prod\n```\n\nSiehe `config.json` und https://example.test/log?id=7, Mail an ops@example.test, Platzhalter {{name}}.";
 const translated =
   "The build fails:\n\n```\nnpm run build --prod\n```\n\nSee `config.json` and https://example.test/log?id=7, mail to ops@example.test, placeholder {{name}}.";
+
+describe("translation defaults", () => {
+  it("uses the latest incoming language for replies and the interface language for incoming text", () => {
+    expect(
+      latestIncomingLanguage(
+        [
+          { authorType: "customer", language: "en" },
+          { authorType: "human", language: "en" },
+          { authorType: "customer", language: "de-DE" },
+        ],
+        "en",
+      ),
+    ).toBe("de-DE");
+    expect(latestIncomingLanguage([{ authorType: "human", language: "de" }], "en")).toBe("en");
+    expect(translationTargets("fr", "en")).toEqual(["en", "de"]);
+    expect(translationDefaultTarget("fr", "en")).toBe("en");
+    expect(translationTargets("en", "en")).toEqual(["de"]);
+    expect(translationDefaultTarget("en", "en")).toBeUndefined();
+  });
+
+  it("leaves unsupported incoming languages without an invented default", () => {
+    expect(preferredTranslationLanguage("fr")).toBeUndefined();
+    expect(translationTargets("fr", "fr")).toEqual(["en", "de"]);
+    expect(translationDefaultTarget("fr", "fr")).toBeUndefined();
+    expect(preferredTranslationLanguage("de-DE")).toBe("de");
+  });
+});
+
 async function message(options: { internal?: boolean; state?: string; junk?: boolean } = {}) {
   const [ticket] = await db()
     .insert(tickets)

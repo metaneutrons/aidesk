@@ -49,6 +49,7 @@ test("puts a draft into the field as text to edit, and undoes it", async ({
   await field.fill("Dear Kim,\n\nit ships on Friday.");
   await expect(page.getByRole("article").filter({ hasText: "it ships tomorrow" })).toHaveCount(0);
   // With text in the field and an instruction, both go with the request.
+  await page.getByText("Instruction for this draft (optional)", { exact: true }).click();
   await page.getByLabel("Instruction for this draft (optional)").fill("Mention the 5 % voucher");
   await page.getByRole("button", { name: "Draft with AI" }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -67,6 +68,29 @@ test("puts a draft into the field as text to edit, and undoes it", async ({
     .exclude("[data-base-ui-focus-guard]")
     .analyze();
   expect(scan.violations.map((violation) => violation.id)).toEqual([]);
+});
+test("does not silently clip typed text beyond the AI context limit", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  const ticket = desk.projects.alpha.tickets[0];
+  let requests = 0;
+  await page.route(`**/api/v1/tickets/${ticket}/draft-assist`, async (route) => {
+    requests += 1;
+    await route.fulfill({ json: { text: "Unexpected draft", truncated: false } });
+  });
+  await signIn();
+  await page.goto(`/?ticket=${ticket}`);
+  const field = page.getByRole("textbox", { name: "Write your reply in Markdown…" });
+  const text = "x".repeat(8001);
+  await field.fill(text);
+  await page.getByRole("button", { name: "Draft with AI" }).click();
+  await expect(page.locator(".conversation-error")).toContainText(
+    "The draft is too long for one AI request.",
+  );
+  expect(requests).toBe(0);
+  await expect(field).toHaveValue(text);
 });
 test("drafts a note in note mode and tells when the draft was cut", async ({
   page,

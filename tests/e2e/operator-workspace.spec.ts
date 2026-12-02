@@ -314,7 +314,9 @@ test("recovers a first-email draft created during an interruption and previews A
   await expect(dialog.getByText(/^From:/)).toContainText(
     `${project.name} <${desk.prefix}-alpha@support.local>`,
   );
+  let assistRequests = 0;
   await page.route(`**/api/v1/projects/${project.id}/outbound/draft-assist`, async (route) => {
+    assistRequests += 1;
     expect(route.request().postDataJSON()).toMatchObject({
       subject,
       current: "Our introduction.",
@@ -322,9 +324,7 @@ test("recovers a first-email draft created during an interruption and previews A
     });
     await route.fulfill({ json: { text: "Suggested introduction." } });
   });
-  await dialog
-    .getByRole("button", { name: "Instruction for this draft (optional)" })
-    .click();
+  await dialog.getByText("Instruction for this draft (optional)", { exact: true }).click();
   await dialog
     .getByLabel("Instruction for this draft (optional)")
     .fill("Use a concise, formal introduction.");
@@ -334,6 +334,12 @@ test("recovers a first-email draft created during an interruption and previews A
   await expect(field).toHaveValue("Suggested introduction.");
   await dialog.getByRole("button", { name: "Undo AI draft" }).click();
   await expect(field).toHaveValue("Our introduction.");
+  const tooLong = "x".repeat(8001);
+  await field.fill(tooLong);
+  await dialog.getByRole("button", { name: "Draft with AI" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Shorten it to 8,000 characters first.");
+  expect(assistRequests).toBe(1);
+  await expect(field).toHaveValue(tooLong);
 });
 
 test("asks for browser push permission only on opt-in and revokes only this registration", async ({

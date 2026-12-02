@@ -15,6 +15,8 @@ import { beginDelivery, forgetDelivery } from "./delivery-attempt";
 import { OperatorDraftConflict } from "./operator-draft-conflict";
 import { MentionPicker } from "./mention-picker";
 import { CannedPicker } from "./canned-picker";
+import { assistLimits } from "../domain/assist";
+import { preferredTranslationLanguage, translateLimits } from "../domain/translation";
 
 interface Address {
   name: string;
@@ -57,6 +59,7 @@ interface Props {
     sender: Address | null;
     recipients: Address[];
   };
+  incomingLanguage: string;
   composer: ReturnType<typeof useWorkspaceTicketDraft>;
   operatorId: string;
   initialLocale: string;
@@ -68,6 +71,7 @@ interface Props {
 
 export function TicketComposer({
   conversation,
+  incomingLanguage,
   composer,
   operatorId,
   initialLocale,
@@ -77,6 +81,7 @@ export function TicketComposer({
   workspaceEnabled,
 }: Props) {
   const t = useTranslations();
+  const draftTranslationLanguage = preferredTranslationLanguage(incomingLanguage);
   const selected = conversation.ticket.id;
   const { internal, text: draft, mentions, edit: editDraft } = composer;
   const place = useRef({ active: false, internal, revision: conversation.ticket.revision, draft });
@@ -138,12 +143,24 @@ export function TicketComposer({
   const [assisting, setAssisting] = useState(false);
   const [instruction, setInstruction] = useState("");
   const [undo, setUndo] = useState<string | null>(null);
+  const [undoLanguage, setUndoLanguage] = useState<string | null>(null);
+  const [translatedLanguages, setTranslatedLanguages] = useState<{
+    reply: string | null;
+    note: string | null;
+  }>({ reply: null, note: null });
   const [assistNote, setAssistNote] = useState<
     "assistDone" | "assistTruncated" | "translateDone" | null
   >(null);
   const [translating, setTranslating] = useState(false);
   const [useKnowledge, setUseKnowledge] = useState(false);
   const [assistSources, setAssistSources] = useState(0);
+  const translatedLanguage = internal ? translatedLanguages.note : translatedLanguages.reply;
+  function setTranslatedLanguage(language: string | null) {
+    setTranslatedLanguages((current) => ({
+      ...current,
+      [internal ? "note" : "reply"]: language,
+    }));
+  }
   // Ask the project's AI task to draft a reply, note or selected-text rewrite.
   async function assist(rewrite = false): Promise<void> {
     if (!canWrite || !composer.ready || composer.needsAudience) return;
@@ -151,13 +168,14 @@ export function TicketComposer({
     const before = draft;
     const baseRevision = conversation.ticket.revision;
     const selection = rewrite ? readDraftSelection(editor.current) : undefined;
-    if (rewrite && before.length > 8000) {
+    if (before.trim() && before.length > assistLimits.current) {
       showError("operatorAssistTooLong");
       return;
     }
     setAssisting(true);
     showError(null);
     setUndo(null);
+    setUndoLanguage(null);
     setAssistNote(null);
     try {
       const response = await fetch(`/api/v1/tickets/${selected}/draft-assist`, {
@@ -166,7 +184,7 @@ export function TicketComposer({
         body: JSON.stringify({
           mode: internal ? "note" : "reply",
           ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
-          ...(draft.trim() ? { current: draft.slice(0, 8000) } : {}),
+          ...(draft.trim() ? { current: draft } : {}),
           ...(useKnowledge ? { knowledge: true } : {}),
           ...(workspaceEnabled ? { draftVersion: composer.version } : {}),
           ...(rewrite ? { rewrite: selection ? { selection } : {} } : {}),
@@ -200,7 +218,9 @@ export function TicketComposer({
         });
       } else {
         setUndo(before);
+        setUndoLanguage(translatedLanguage);
         editDraft(result.text);
+        setTranslatedLanguage(null);
         setAssistNote(result.truncated ? "assistTruncated" : "assistDone");
       }
       setAssistSources(result.knowledgePassages);
@@ -212,21 +232,33 @@ export function TicketComposer({
   }
   // The text in the field in the language of the customer, to read and edit; nothing is sent.
   async function translateDraft(): Promise<void> {
-    if (!canWrite || !composer.ready || !draft.trim() || composer.needsAudience) return;
+    if (
+      !canWrite ||
+      !composer.ready ||
+      !draft.trim() ||
+      composer.needsAudience ||
+      !draftTranslationLanguage
+    )
+      return;
+    if (draft.length > translateLimits.chars) {
+      showError("translateTextTooLong");
+      return;
+    }
     const asked = internal;
     const before = draft;
     const baseRevision = conversation.ticket.revision;
     setTranslating(true);
     showError(null);
     setUndo(null);
+    setUndoLanguage(null);
     setAssistNote(null);
     try {
       const response = await fetch(`/api/v1/tickets/${selected}/translate-draft`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          markdown: draft.slice(0, 20_000),
-          language: conversation.ticket.language,
+          markdown: draft,
+          language: draftTranslationLanguage,
         }),
       });
       if (!response.ok) {
@@ -242,7 +274,9 @@ export function TicketComposer({
       )
         return;
       setUndo(before);
+      setUndoLanguage(translatedLanguage);
       editDraft(result.text);
+      setTranslatedLanguage(draftTranslationLanguage);
       setAssistNote("translateDone");
     } catch {
       showError("assistFailed");
@@ -258,7 +292,7 @@ export function TicketComposer({
       markdown: draft,
       internal,
       ...(internal && mentions.length > 0 ? { mentions: mentions.map((entry) => entry.id) } : {}),
-      language: conversation.ticket.language,
+      language: translatedLanguage ?? conversation.ticket.language,
     };
     sendingRef.current = true;
     setSending(true);
@@ -283,6 +317,8 @@ export function TicketComposer({
       composer.clearSent(audience, draft);
       if (place.current.active) {
         setUndo(null);
+        setUndoLanguage(null);
+        setTranslatedLanguage(null);
         setAssistNote(null);
       }
       if (advance && place.current.active) onSendNext?.();
@@ -311,6 +347,7 @@ export function TicketComposer({
             onClick={() => {
               composer.setAudience("reply");
               setUndo(null);
+              setUndoLanguage(null);
               setAssistNote(null);
               setSuggestion(null);
             }}
@@ -326,6 +363,7 @@ export function TicketComposer({
             onClick={() => {
               composer.setAudience("note");
               setUndo(null);
+              setUndoLanguage(null);
               setAssistNote(null);
               setSuggestion(null);
             }}
@@ -408,7 +446,9 @@ export function TicketComposer({
             }}
             onApply={(value) => {
               setUndo(draft);
+              setUndoLanguage(translatedLanguage);
               editDraft(value);
+              setTranslatedLanguage(null);
               setAssistNote(suggestion.truncated ? "assistTruncated" : "assistDone");
               setSuggestion(null);
             }}
@@ -422,21 +462,26 @@ export function TicketComposer({
             disabled={assisting || translating || sending || composer.needsAudience}
             onPick={(text) => {
               setUndo(draft);
+              setUndoLanguage(translatedLanguage);
+              setTranslatedLanguage(null);
               editDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
               setAssistNote(null);
             }}
           />
         )}
-        <input
-          type="text"
-          aria-label={t("assistInstruction")}
-          placeholder={t("assistInstruction")}
-          maxLength={1000}
-          value={instruction}
-          onChange={(event) => {
-            setInstruction(event.target.value);
-          }}
-        />
+        <details className="assist-prompt">
+          <summary>{t("assistInstruction")}</summary>
+          <input
+            type="text"
+            aria-label={t("assistInstruction")}
+            placeholder={t("assistInstructionPlaceholder")}
+            maxLength={assistLimits.instruction}
+            value={instruction}
+            onChange={(event) => {
+              setInstruction(event.target.value);
+            }}
+          />
+        </details>
         <button
           type="button"
           disabled={assisting || sending || !composer.ready || composer.needsAudience || !canWrite}
@@ -484,6 +529,7 @@ export function TicketComposer({
             !composer.ready ||
             composer.needsAudience ||
             !draft.trim() ||
+            !draftTranslationLanguage ||
             !canWrite
           }
           onClick={() => {
@@ -496,10 +542,17 @@ export function TicketComposer({
             : t("translateDraftButton", {
                 language:
                   new Intl.DisplayNames(initialLocale, { type: "language" }).of(
-                    conversation.ticket.language,
-                  ) ?? conversation.ticket.language,
+                    draftTranslationLanguage ?? incomingLanguage,
+                  ) ??
+                  draftTranslationLanguage ??
+                  incomingLanguage,
               })}
         </button>
+        {!draftTranslationLanguage && (
+          <small className="attention" role="status">
+            {t("translateDraftLanguageUnavailable")}
+          </small>
+        )}
         <label className="assist-knowledge">
           <input
             type="checkbox"
@@ -515,7 +568,9 @@ export function TicketComposer({
             type="button"
             onClick={() => {
               editDraft(undo);
+              setTranslatedLanguage(undoLanguage);
               setUndo(null);
+              setUndoLanguage(null);
               setAssistNote(null);
             }}
           >

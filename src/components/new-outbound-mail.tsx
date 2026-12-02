@@ -21,6 +21,7 @@ import {
   recipientQuery,
   recipientResults,
 } from "../domain/outbound-mail";
+import { assistLimits } from "../domain/assist";
 
 interface Project {
   id: string;
@@ -78,7 +79,11 @@ export function NewOutboundMail({
   const [suggestion, setSuggestion] = useState<CompositionSuggestion | null>(null);
   const [undo, setUndo] = useState<string | null>(null);
   const [assisting, setAssisting] = useState(false);
-  const [assistFailed, setAssistFailed] = useState(false);
+  const [instruction, setInstruction] = useState("");
+  const [assistError, setAssistError] = useState<"assistFailed" | "operatorAssistTooLong" | null>(
+    null,
+  );
+  const [assistStatus, setAssistStatus] = useState<"assistDone" | "assistTruncated" | null>(null);
   const [snooze, setSnooze] = useState<string | null>(null);
   const [sender, setSender] = useState<{
     projectId: string;
@@ -107,6 +112,9 @@ export function NewOutboundMail({
     setSubject(saved.subject);
     setMarkdown(saved.contentMarkdown);
     setSnooze(saved.snoozedUntil);
+    setInstruction("");
+    setAssistError(null);
+    setAssistStatus(null);
     setSuggestion(null);
     setUndo(null);
     selectedSuggestion.current = null;
@@ -241,6 +249,8 @@ export function NewOutboundMail({
 
   function edit(field: "name" | "subject" | "markdown", value: string) {
     setSubmissionError(null);
+    setAssistError(null);
+    setAssistStatus(null);
     const set = { name: setName, subject: setSubject, markdown: setMarkdown };
     set[field](value);
     save({ [field]: value });
@@ -280,6 +290,7 @@ export function NewOutboundMail({
       visibleVersion.current = null;
       setEditing(null);
       setSnooze(null);
+      setInstruction("");
     }
     selectedSuggestion.current = null;
     setSuggestion(null);
@@ -288,10 +299,16 @@ export function NewOutboundMail({
   }
 
   async function assist(rewrite: boolean) {
-    if (!selectedProjectId || assisting || markdown.length > 8000 || !navigator.onLine) return;
+    if (!selectedProjectId || assisting || !navigator.onLine) return;
+    if (markdown.trim() && markdown.length > assistLimits.current) {
+      setAssistError("operatorAssistTooLong");
+      setAssistStatus(null);
+      return;
+    }
     const selection = rewrite ? readDraftSelection(editor.current) : undefined;
     setAssisting(true);
-    setAssistFailed(false);
+    setAssistError(null);
+    setAssistStatus(null);
     setSuggestion(null);
     try {
       const response = await fetch(`/api/v1/projects/${selectedProjectId}/outbound/draft-assist`, {
@@ -300,20 +317,24 @@ export function NewOutboundMail({
         body: JSON.stringify({
           subject,
           recipientName: name,
-          current: markdown,
+          ...(markdown.trim() ? { current: markdown } : {}),
+          ...(instruction.trim() ? { instruction: instruction.trim() } : {}),
           draftVersion: remote?.version ?? 0,
           ...(rewrite ? { rewrite: selection ? { selection } : {} } : {}),
         }),
       });
       if (!response.ok) throw new Error("draft_assist_unavailable");
-      const result = z.object({ text: z.string() }).parse(await response.json());
+      const result = z
+        .object({ text: z.string(), truncated: z.boolean().default(false) })
+        .parse(await response.json());
       setSuggestion({
         original: markdown,
         replacement: result.text,
+        truncated: result.truncated,
         ...(selection ? { selection } : {}),
       });
     } catch {
-      setAssistFailed(true);
+      setAssistError("assistFailed");
     } finally {
       setAssisting(false);
     }
@@ -404,9 +425,11 @@ export function NewOutboundMail({
     setSubject("");
     setMarkdown("");
     setSnooze(null);
+    setInstruction("");
     setUndo(null);
     setSuggestion(null);
-    setAssistFailed(false);
+    setAssistError(null);
+    setAssistStatus(null);
     setSubmissionError(null);
     setSenderFailed(false);
   }
@@ -605,6 +628,21 @@ export function NewOutboundMail({
             </label>
             {drafts.enabled && (
               <div className="composition-tools">
+                <details className="assist-prompt">
+                  <summary>{t("assistInstruction")}</summary>
+                  <input
+                    type="text"
+                    aria-label={t("assistInstruction")}
+                    placeholder={t("assistInstructionPlaceholder")}
+                    maxLength={assistLimits.instruction}
+                    value={instruction}
+                    onChange={(event) => {
+                      setInstruction(event.target.value);
+                      setAssistError(null);
+                      setAssistStatus(null);
+                    }}
+                  />
+                </details>
                 <button
                   type="button"
                   className="secondary"
@@ -635,11 +673,12 @@ export function NewOutboundMail({
                 )}
               </div>
             )}
-            {assistFailed && (
+            {assistError && (
               <p role="alert" className="error">
-                {t("assistFailed")}
+                {t(assistError)}
               </p>
             )}
+            {assistStatus && <p role="status">{t(assistStatus)}</p>}
             {suggestion && (
               <DraftSuggestion
                 suggestion={suggestion}
@@ -650,6 +689,7 @@ export function NewOutboundMail({
                 onApply={(value) => {
                   setUndo(markdown);
                   edit("markdown", value);
+                  setAssistStatus(suggestion.truncated ? "assistTruncated" : "assistDone");
                   setSuggestion(null);
                 }}
               />

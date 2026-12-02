@@ -116,3 +116,25 @@ test.describe("in German", () => {
     await expect(page.getByRole("heading", { name: "Übersicht", level: 1 })).toBeVisible();
   });
 });
+
+test("keeps the project picker on screen and restores focus on Escape", async ({
+  page,
+  signIn,
+  desk,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  await expect(page.locator(".conversation-header h2")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const picker = page.locator(".filter-trigger");
+  await picker.click();
+  const popup = page.getByRole("dialog", { name: "All projects" });
+  await expect(popup).toBeVisible();
+  const bounds = await popup.boundingBox();
+  expect(bounds?.x).toBeGreaterThanOrEqual(0);
+  expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(picker).toBeFocused();
+});

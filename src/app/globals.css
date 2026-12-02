@@ -373,11 +373,14 @@ label {
     font-size: 12px;
     max-width: 320px;
 }
+.filter-positioner {
+    z-index: 20;
+}
 .filter-menu {
-    position: absolute;
-    top: 45px;
-    right: 0;
-    width: 250px;
+    width: min(250px, var(--available-width));
+    max-height: var(--available-height);
+    overflow: auto;
+    overflow-wrap: anywhere;
     padding: 8px;
     background: var(--panel);
     border: 1px solid var(--line);
@@ -795,6 +798,22 @@ label {
     gap: 8px;
     padding: 8px var(--composer-control-inset);
     border-top: 1px solid var(--line);
+}
+.assist-prompt {
+    flex: 1 0 100%;
+    min-width: 0;
+}
+.assist-prompt summary {
+    width: fit-content;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 12px;
+}
+.assist-prompt input {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: 6px;
 }
 .assist-row input {
     flex: 1 1 200px;
@@ -3884,8 +3903,15 @@ section.notifications {
 
 .composition-tools {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.3rem;
     align-items: center;
+}
+.composition-tools .assist-prompt {
+    flex-basis: 100%;
+}
+.composition-tools .assist-prompt summary {
+    font-size: 13px;
 }
 
 .conversation:has(> .operator-compose-focused) > .message-list,
@@ -3994,8 +4020,11 @@ section.notifications {
     }
 }
 @media (pointer: coarse) {
-    .next-ticket, .new-outbound-mail-trigger, .message-actions-row .secondary,
-    .conversation-header .icon-button, .conversation-header .secondary,
+    .next-ticket,
+    .new-outbound-mail-trigger,
+    .message-actions-row .secondary,
+    .conversation-header .icon-button,
+    .conversation-header .secondary,
     .ticket-quick-actions.compact .icon-button {
         min-height: 44px;
         min-width: 44px;

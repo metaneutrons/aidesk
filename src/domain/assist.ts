@@ -19,9 +19,18 @@ export const assistInput = z
     mode: z.enum(assistModes),
     // A wish for this one draft, from the person who asks, in addition to the
     // standard instruction of the project.
-    instruction: z.string().trim().max(assistLimits.instruction).optional(),
+    instruction: z
+      .string()
+      .trim()
+      .max(assistLimits.instruction)
+      .optional()
+      .describe("Optional instruction for this draft only"),
     // What is in the field now; the draft continues or improves it.
-    current: z.string().max(assistLimits.current).optional(),
+    current: z
+      .string()
+      .max(assistLimits.current)
+      .optional()
+      .describe("Text already typed in the editor; the draft continues or improves it"),
     // Search the sources of knowledge of the project for the draft.
     knowledge: z.boolean().optional(),
     rewrite: rewriteOptions.optional(),

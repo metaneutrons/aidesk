@@ -279,7 +279,7 @@ export const TicketsRoutes: Route[] = [
     path: "/tickets/{ticketId}/draft-assist",
     tag: "Tickets",
     summary:
-      "A draft of a reply (needs ticket.reply) or an internal note (needs ticket.note), written by the AI task reply.draft or note.draft of the project from the conversation. The text is for the person to edit and is never sent by itself",
+      "Draft a reply (needs ticket.reply) or internal note (needs ticket.note) from the conversation and any text already typed. An optional instruction applies to this request only. The text is for the person to edit and is never sent by itself",
     access: "any",
     body: assistInput,
     response: z.object({
@@ -332,7 +332,8 @@ export const TicketsRoutes: Route[] = [
     method: "POST",
     path: "/tickets/{ticketId}/reply",
     tag: "Tickets",
-    summary: "Queue a reply or record an internal note",
+    summary:
+      "Queue a reply in the ticket's language or the latest incoming customer's language, or record an internal note",
     access: "ticket.reply",
     body: replyInput,
     response: out.replyResult,

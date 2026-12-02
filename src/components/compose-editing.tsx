@@ -11,6 +11,7 @@ export interface CompositionSuggestion {
   original: string;
   replacement: string;
   selection?: DraftSelection;
+  truncated?: boolean;
 }
 export function readDraftSelection(input: HTMLTextAreaElement | null): DraftSelection | undefined {
   return input && input.selectionStart !== input.selectionEnd
@@ -113,6 +114,7 @@ export function DraftSuggestion({
     <section className="operator-draft-conflict" role="group" aria-label={t("operatorAiPreview")}>
       <strong>{t("operatorAiPreview")}</strong>
       <pre>{suggestionText(suggestion)}</pre>
+      {suggestion.truncated && <p role="status">{t("assistTruncatedReview")}</p>}
       {stale && <p role="status">{t("operatorAiStale")}</p>}
       <div className="modal-actions">
         <button type="button" className="secondary" onClick={onDismiss}>
