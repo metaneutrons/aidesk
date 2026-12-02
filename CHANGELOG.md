@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/metaneutrons/aidesk/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* **desk:** order the inbox and the operator queue newest first on request ([#350](https://github.com/metaneutrons/aidesk/issues/350)) ([7431411](https://github.com/metaneutrons/aidesk/commit/74314110e4c3893dfa1e1654e7917d92da71d4a5))
+
 ## [0.12.0](https://github.com/metaneutrons/aidesk/compare/v0.11.0...v0.12.0) (2026-12-02)
 
 
