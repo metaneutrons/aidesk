@@ -194,6 +194,7 @@
   "email": "Email address",
   "password": "Password",
   "signIn": "Sign in",
+  "signInProvider": "Sign in with {provider}",
   "signInSso": "Continue with SSO",
   "loginError": "Sign-in failed. Check your account or contact your administrator.",
   "ssoEmailHint": "Enter your work email to use the configured SSO provider.",

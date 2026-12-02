@@ -194,6 +194,7 @@
   "email": "E-Mail-Adresse",
   "password": "Passwort",
   "signIn": "Anmelden",
+  "signInProvider": "Anmelden mit {provider}",
   "signInSso": "Mit SSO fortfahren",
   "loginError": "Die Anmeldung ist fehlgeschlagen. Prüfe deine Zugangsdaten oder wende dich an den Administrator.",
   "ssoEmailHint": "Gib deine geschäftliche E-Mail-Adresse für den eingerichteten SSO-Anbieter ein.",

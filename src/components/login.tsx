@@ -6,10 +6,12 @@ import { startAuthentication } from "@simplewebauthn/browser";
 type Step = "credentials" | "code";
 export function Login({
   returnTo,
+  providers,
   development,
   ssoFailed,
 }: {
   returnTo: string;
+  providers: string[];
   development: boolean;
   ssoFailed: boolean;
 }) {
@@ -39,13 +41,14 @@ export function Login({
       body: JSON.stringify(body),
     });
   }
-  async function signIn(sso: boolean): Promise<void> {
+  // With a provider named, the sign-in needs no address: the provider is the one of the button.
+  async function signIn(sso: boolean, providerId?: string): Promise<void> {
     setBusy(true);
     setFailed(null);
     try {
       if (sso) {
         const response = await post("/sign-in/sso", {
-          email,
+          ...(providerId === undefined ? { email } : { providerId }),
           callbackURL: returnTo,
           errorCallbackURL: `/login?sso=failed&next=${encodeURIComponent(returnTo)}`,
         });
@@ -204,78 +207,97 @@ export function Login({
             </fieldset>
           </form>
         ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void signIn(!withPassword);
-            }}
-          >
-            <fieldset disabled={!hydrated}>
-              <label>
-                {t("email")}
-                <input
-                  type="email"
-                  autoComplete="username"
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value);
-                  }}
-                  required
-                />
-              </label>
-              {withPassword && (
+          <>
+            {providers.length > 0 && (
+              <div className="login-providers">
+                {providers.map((providerId) => (
+                  <button
+                    key={providerId}
+                    className="primary"
+                    type="button"
+                    disabled={busy || !hydrated}
+                    onClick={() => {
+                      void signIn(true, providerId);
+                    }}
+                  >
+                    {t("signInProvider", { provider: providerId })}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void signIn(!withPassword);
+              }}
+            >
+              <fieldset disabled={!hydrated}>
                 <label>
-                  {t("password")}
+                  {t("email")}
                   <input
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
+                    type="email"
+                    autoComplete="username"
+                    value={email}
                     onChange={(event) => {
-                      setPassword(event.target.value);
+                      setEmail(event.target.value);
                     }}
                     required
                   />
                 </label>
-              )}
-              {loginError}
-              {withPassword && (
-                <button className="primary" type="submit" disabled={busy}>
-                  {busy ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />}
-                  {t("signIn")}
-                </button>
-              )}
-              <button
-                className={withPassword ? "secondary" : "primary"}
-                type={withPassword ? "button" : "submit"}
-                disabled={busy || !email}
-                onClick={
-                  withPassword
-                    ? () => {
-                        void signIn(true);
-                      }
-                    : undefined
-                }
-              >
-                {t("signInSso")}
-              </button>
-              {!withPassword && (
+                {withPassword && (
+                  <label>
+                    {t("password")}
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(event) => {
+                        setPassword(event.target.value);
+                      }}
+                      required
+                    />
+                  </label>
+                )}
+                {loginError}
+                {withPassword && (
+                  <button className="primary" type="submit" disabled={busy}>
+                    {busy ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />}
+                    {t("signIn")}
+                  </button>
+                )}
                 <button
-                  className="text-button"
-                  type="button"
-                  onClick={() => {
-                    setWithPassword(true);
-                  }}
+                  className={withPassword || providers.length > 0 ? "secondary" : "primary"}
+                  type={withPassword ? "button" : "submit"}
+                  disabled={busy || !email}
+                  onClick={
+                    withPassword
+                      ? () => {
+                          void signIn(true);
+                        }
+                      : undefined
+                  }
                 >
-                  {t("ownerPassword")}
+                  {t("signInSso")}
                 </button>
-              )}
-              {withPassword && (
-                <a className="text-button" href="/recover">
-                  {t("forgotPassword")}
-                </a>
-              )}
-            </fieldset>
-          </form>
+                {!withPassword && (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => {
+                      setWithPassword(true);
+                    }}
+                  >
+                    {t("ownerPassword")}
+                  </button>
+                )}
+                {withPassword && (
+                  <a className="text-button" href="/recover">
+                    {t("forgotPassword")}
+                  </a>
+                )}
+              </fieldset>
+            </form>
+          </>
         )}
         <p className="hint">{t(development ? "devLoginHint" : "ssoEmailHint")}</p>
       </section>

@@ -39,6 +39,7 @@ import {
   enableSsoProvider,
   listSsoProviders,
   registerSsoProvider,
+  signInProviders,
   requestSsoDomainRecord,
   setSsoProvisioning,
   testSsoProvider,
@@ -426,6 +427,17 @@ describe("switching a provider off and on", () => {
     await verifySsoDomain(owner, headers, id);
     return id;
   }
+  it("offers a provider on the login page only while its domain is proved and it is on", async () => {
+    const unproved = provider("login-unproved");
+    await registerSsoProvider(owner, headers, oidc(unproved));
+    const id = await verified("login");
+    expect(await signInProviders()).toContain(id);
+    expect(await signInProviders()).not.toContain(unproved);
+    await disableSsoProvider(owner, id);
+    expect(await signInProviders()).not.toContain(id);
+    await enableSsoProvider(owner, id);
+    expect(await signInProviders()).toContain(id);
+  });
   it("refuses sign-in through the plugin while it is off, leaves the operators linked and gives the domain back on", async () => {
     const id = await verified("switch");
     await db()
