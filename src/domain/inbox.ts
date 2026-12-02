@@ -3,8 +3,15 @@ import { z } from "zod";
 import { priorities } from "./triage";
 import { viewLists } from "./views";
 
+// How a list of tickets is ordered: the ones that wait longest first (`urgent`, the default), or the ones that came in
+// last first (`newest`).
+export const listOrders = ["urgent", "newest"] as const;
+export const listOrder = z.enum(listOrders);
+export type ListOrder = z.infer<typeof listOrder>;
+
 export const inboxQuery = z.object({
   view: z.enum([...viewLists, "unassigned", "remindersDue"]),
+  sort: listOrder.default("urgent"),
   projects: z.array(z.uuid()).max(50),
   tag: z.string().max(100).optional(),
   priority: z.enum(priorities).optional(),
@@ -12,7 +19,11 @@ export const inboxQuery = z.object({
   text: z.string().trim().max(100).optional(),
   cursor: z
     .object({
-      first: z.union([z.iso.datetime({ offset: true }), z.literal("infinity")]),
+      first: z.union([
+        z.iso.datetime({ offset: true }),
+        z.literal("infinity"),
+        z.literal("-infinity"),
+      ]),
       updated: z.iso.datetime({ offset: true }),
       id: z.uuid(),
       asOf: z.iso.datetime(),
@@ -20,6 +31,7 @@ export const inboxQuery = z.object({
     .optional(),
 });
 export type InboxQuery = z.infer<typeof inboxQuery>;
+export type InboxQueryInput = z.input<typeof inboxQuery>;
 
 export const ticketSchema = z.object({
   id: z.uuid(),

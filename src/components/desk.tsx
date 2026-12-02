@@ -26,7 +26,7 @@ import { z } from "zod";
 import { MessageActions } from "./message-actions";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
-import { ticketSchema, type InboxQuery } from "../domain/inbox";
+import { listOrders, ticketSchema, type InboxQuery, type ListOrder } from "../domain/inbox";
 import { readDeskQueue, useDeskQueue } from "./use-desk-queue";
 import { OperatorAttention, TicketBadge } from "./operator-attention";
 import { operatorAttention } from "../domain/operator-attention";
@@ -377,6 +377,8 @@ export function Desk({
   const [tagFilter, setTagFilter] = useState<string | null>(start?.tag ?? null);
   const [priorityFilter, setPriorityFilter] = useState<Priority | "">(start?.priority ?? "");
   const [categoryFilter, setCategoryFilter] = useState(start?.category ?? "");
+  // Waiting longest first, or the newest arrival first.
+  const [order, setOrder] = useState<ListOrder>("urgent");
   const [selected, setSelected] = useState(initialTicketId);
   const [openDraft, setOpenDraft] = useState<{ id: string; stamp: number } | null>(null);
   const autoOpened = useRef(
@@ -567,6 +569,7 @@ export function Desk({
     categoryFilter,
     search,
     serverTime,
+    order,
   );
   const plainQueue =
     workspaceEnabled &&
@@ -582,6 +585,7 @@ export function Desk({
     workspaceEnabled && listView,
     filters,
     `${String(serverTime)}:${String(now)}:${draftStamp}`,
+    order,
   );
   const attention = new Map(
     (queue.page?.items ?? []).flatMap((item) =>
@@ -1275,6 +1279,21 @@ export function Desk({
                   </div>
                 )}
                 <div className="triage-filter" role="group" aria-label={t("triageFilter")}>
+                  <label>
+                    {t("sortLabel")}
+                    <select
+                      value={order}
+                      onChange={(event) => {
+                        setOrder(event.target.value === "newest" ? "newest" : "urgent");
+                      }}
+                    >
+                      {listOrders.map((entry) => (
+                        <option key={entry} value={entry}>
+                          {t(entry === "newest" ? "sortNewest" : "sortUrgent")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <label>
                     {t("priorityLabel")}
                     <select

@@ -9,7 +9,7 @@ import { activeProjectIds } from "./archive";
 import { db } from "./db";
 import { messages, projects, tickets } from "./db/schema";
 import { overdueLimit } from "./response-clock";
-import { type InboxQuery } from "../domain/inbox";
+import { type InboxQueryInput } from "../domain/inbox";
 
 const id = z.uuid();
 const nonJunk = isNull(tickets.junkAt);
@@ -232,7 +232,8 @@ export async function searchTickets(principal: Principal, text: unknown, request
   });
 }
 
-export async function readInbox(principal: Principal, query: InboxQuery, now = new Date()) {
+export async function readInbox(principal: Principal, query: InboxQueryInput, now = new Date()) {
+  const newest = query.sort === "newest";
   const accessible = await activeProjectIds(principal, "ticket.read");
   const ids = query.projects.length
     ? accessible.filter((project) => query.projects.includes(project))
@@ -256,9 +257,13 @@ export async function readInbox(principal: Principal, query: InboxQuery, now = n
     query.view === "reminders" || query.view === "remindersDue"
       ? tickets.remindAt
       : tickets.pendingSince;
-  const first = sql`coalesce(${sortDate}, 'infinity'::timestamptz)`;
+  // Waiting longest first puts the tickets without a clock last (infinity); newest first puts them last too (-infinity).
+  const first = newest
+    ? sql`coalesce(${sortDate}, '-infinity'::timestamptz)`
+    : sql`coalesce(${sortDate}, 'infinity'::timestamptz)`;
   const dateKey = (date: ReturnType<typeof sql> | typeof tickets.updatedAt) =>
     sql<string>`case when ${date} = 'infinity'::timestamptz then 'infinity'
+      when ${date} = '-infinity'::timestamptz then '-infinity'
       else to_char(${date} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end`;
   const matchingMessage =
     search.length >= 2
@@ -296,14 +301,14 @@ export async function readInbox(principal: Principal, query: InboxQuery, now = n
           search ? matchingText(pattern, search.length >= 2) : undefined,
           after
             ? sql`(
-          ${first} > ${after.first}::timestamptz or
+          ${first} ${newest ? sql`<` : sql`>`} ${after.first}::timestamptz or
           (${first} = ${after.first}::timestamptz and
             (${tickets.updatedAt}, ${tickets.id}) < (${after.updated}::timestamptz, ${after.id}::uuid))
         )`
             : undefined,
         ),
       )
-      .orderBy(asc(first), desc(tickets.updatedAt), desc(tickets.id))
+      .orderBy(newest ? desc(first) : asc(first), desc(tickets.updatedAt), desc(tickets.id))
       .limit(size + 1);
 
     for (const { ticket, settings, first, updated, snippet } of candidates) {

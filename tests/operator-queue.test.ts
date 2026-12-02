@@ -332,6 +332,29 @@ describe("the operator queue", () => {
     });
   });
 
+  it("orders strictly by arrival, newest first, when asked to, and pages in that order", async () => {
+    const oldest = await ticket(projectA, { pendingSince: at(-30) });
+    const dueButOld = await ticket(projectA, {
+      status: "waiting",
+      pendingSince: null,
+      createdAt: at(-60),
+      remindAt: at(-5),
+    });
+    const middle = await ticket(projectA, { pendingSince: at(-10) });
+    const newest = await ticket(projectA, { pendingSince: at(-2) });
+    const wanted = [newest.id, middle.id, oldest.id, dueButOld.id];
+    const first = await listOperatorQueue(principal([projectA]), { limit: 2, sort: "newest" }, now);
+    expect(first.items.map((item) => item.ticketId)).toEqual(wanted.slice(0, 2));
+    const second = await listOperatorQueue(
+      principal([projectA]),
+      { limit: 2, sort: "newest", cursor: first.next ?? undefined },
+      now,
+    );
+    expect(second.items.map((item) => item.ticketId)).toEqual(wanted.slice(2, 4));
+    // Without the option a due snooze still comes first, as before.
+    const urgent = await listOperatorQueue(principal([projectA]), { limit: 10 }, now);
+    expect(urgent.items[0]?.ticketId).toBe(dueButOld.id);
+  });
   it("keeps cursor ordering stable while masking deleted tickets and discarded drafts", async () => {
     const first = await ticket(projectA, { pendingSince: at(-10) });
     const deleted = await ticket(projectA, { pendingSince: at(-9) });

@@ -7,6 +7,7 @@ import {
   readInboxDepth,
   type InboxPage,
   type InboxQuery,
+  type ListOrder,
 } from "../domain/inbox";
 
 type Page = InboxPage;
@@ -30,6 +31,7 @@ export function useInbox(
   category: string,
   search: string,
   revision: number,
+  order: ListOrder = "urgent",
 ) {
   const params = new URLSearchParams();
   if (view) params.set("view", view);
@@ -37,6 +39,7 @@ export function useInbox(
   if (tag) params.set("tag", tag);
   if (priority) params.set("priority", priority);
   if (category) params.set("category", category);
+  if (order === "newest") params.set("sort", order);
   if (search.trim()) params.set("q", search.trim());
   const query = params.toString();
   const [attempt, setAttempt] = useState(0);

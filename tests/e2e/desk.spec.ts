@@ -61,6 +61,26 @@ test("shows only granted projects and filters without losing the open draft", as
     conversation(page).getByRole("textbox", { name: /Write your reply|Add a private note/ }),
   ).toHaveValue("Draft that survives filtering");
 });
+test("orders the list newest first on request and back by waiting time", async ({
+  page,
+  signIn,
+}) => {
+  await signIn();
+  await openInbox(page);
+  const list = page.getByRole("region", { name: "Inbox" });
+  await expect(list.locator("button.ticket-row").first()).toBeVisible();
+  const asked = page.waitForRequest(
+    (request) =>
+      /\/api\/desk\/(inbox|queue)\?/.test(request.url()) && request.url().includes("sort=newest"),
+  );
+  await list.getByLabel("Order").selectOption("newest");
+  await asked;
+  await expect(list.locator("button.ticket-row").first()).toBeVisible();
+  await expect(list.getByLabel("Order")).toHaveValue("newest");
+  await list.getByLabel("Order").selectOption("urgent");
+  await expect(list.getByLabel("Order")).toHaveValue("urgent");
+  await expect(list.locator("button.ticket-row").first()).toBeVisible();
+});
 test("denies access to a project without a grant", async ({ page, desk, signIn }) => {
   const ticket = desk.projects.hidden.tickets[0];
   await signIn();

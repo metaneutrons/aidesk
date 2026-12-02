@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { deskQueuePage } from "../domain/desk-queue";
+import type { ListOrder } from "../domain/inbox";
 import type { z } from "zod";
 
 type Page = z.infer<typeof deskQueuePage>;
@@ -54,8 +55,15 @@ export function sameDeskQueueContent(left: Page, right: Page): boolean {
   );
 }
 
-export function useDeskQueue(enabled: boolean, projects: string[], revision: string | number) {
-  const query = new URLSearchParams(projects.map((id) => ["project", id])).toString();
+export function useDeskQueue(
+  enabled: boolean,
+  projects: string[],
+  revision: string | number,
+  order: ListOrder = "urgent",
+) {
+  const params = new URLSearchParams(projects.map((id) => ["project", id]));
+  if (order === "newest") params.set("sort", order);
+  const query = params.toString();
   const key = query;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Queue>();
