@@ -61,6 +61,7 @@ export function OperatorDevicePairing() {
   const [devicesFailed, setDevicesFailed] = useState(false);
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [codeCopied, setCodeCopied] = useState(false);
   const [working, setWorking] = useState<"create" | "cancel" | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -150,6 +151,7 @@ export function OperatorDevicePairing() {
     }
     setNow(Date.now());
     setPairing(created);
+    setCodeCopied(false);
     setNotice("operatorPairingCreated");
   }
 
@@ -256,7 +258,20 @@ export function OperatorDevicePairing() {
                     </p>
                     <p className="operator-pairing-manual">
                       <strong>{t("operatorPairingManualCode")}</strong>
-                      <code>{pairing.code}</code>
+                      <span className="operator-pairing-code">
+                        <code>{pairing.code}</code>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(pairing.code).then(() => {
+                              setCodeCopied(true);
+                            });
+                          }}
+                        >
+                          {t(codeCopied ? "operatorPairingCodeCopied" : "operatorPairingCopyCode")}
+                        </button>
+                      </span>
                     </p>
                     <a className="secondary operator-pairing-mac-link" href={deepLink}>
                       {t("operatorPairingMacLink")}

@@ -33,6 +33,8 @@
   "operatorPairingServer": "Server",
   "operatorPairingAccount": "Konto",
   "operatorPairingManualCode": "Code manuell eingeben",
+  "operatorPairingCopyCode": "Code kopieren",
+  "operatorPairingCodeCopied": "Code kopiert",
   "operatorPairingMacLink": "In AIdesk für Mac öffnen",
   "operatorPairingExpiresAt": "Gültig bis",
   "operatorPairingExpiresIn": "Verbleibende Zeit: {time}",
