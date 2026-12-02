@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.12.0](https://github.com/metaneutrons/aidesk/compare/v0.11.0...v0.12.0) (2026-12-02)
+
+
+### Features
+
+* **auth:** sign in with a button per identity provider, without an email address ([#349](https://github.com/metaneutrons/aidesk/issues/349)) ([2c5e77d](https://github.com/metaneutrons/aidesk/commit/2c5e77dd380a312ef2b724ab9fcf16d8fb48b591))
+* **desk:** ticket links, single-message erasure and list quick actions ([#338](https://github.com/metaneutrons/aidesk/issues/338)) ([05d08c3](https://github.com/metaneutrons/aidesk/commit/05d08c38bf7517418740fb6a463eac71360b18b3))
+* **ops:** report work that needs a person and resume failed jobs ([#343](https://github.com/metaneutrons/aidesk/issues/343)) ([9e628ec](https://github.com/metaneutrons/aidesk/commit/9e628ec8d5aaaa46479717d15dee47efce647bc8))
+* **pairing:** copy the one-time code with one click ([#348](https://github.com/metaneutrons/aidesk/issues/348)) ([6e8e3ec](https://github.com/metaneutrons/aidesk/commit/6e8e3ece4ac9521326f6bfa7ffd5cf3fcc67ab9b))
+* **privacy:** keep a journal of erasures outside the database and apply it again after a restore ([#344](https://github.com/metaneutrons/aidesk/issues/344)) ([fa7fcd0](https://github.com/metaneutrons/aidesk/commit/fa7fcd0b285919adb1ee5324a10db1cc8fd2a507))
+* **push:** send APNs wake-ups through a push relay ([#334](https://github.com/metaneutrons/aidesk/issues/334)) ([38baeb1](https://github.com/metaneutrons/aidesk/commit/38baeb1fc2ecd2a3be65e3eeb262f9aa2165fe95))
+* **settings:** show the health of the work and run failed jobs again ([#345](https://github.com/metaneutrons/aidesk/issues/345)) ([a73d128](https://github.com/metaneutrons/aidesk/commit/a73d1288cab76662eecf826101f186f91aaab5a9))
+* **worker:** isolate the installation from outside services during a restore ([#342](https://github.com/metaneutrons/aidesk/issues/342)) ([b2021a8](https://github.com/metaneutrons/aidesk/commit/b2021a8d843fd087213062a794978168164893f7))
+
+
+### Bug Fixes
+
+* **api:** keep answers for one caller out of shared caches ([#340](https://github.com/metaneutrons/aidesk/issues/340)) ([d0c89b5](https://github.com/metaneutrons/aidesk/commit/d0c89b590fb696a587aa81740dfe899df8ff4b60))
+* **deploy:** let app, worker and receiver finish their work on a stop ([#341](https://github.com/metaneutrons/aidesk/issues/341)) ([4485ce3](https://github.com/metaneutrons/aidesk/commit/4485ce3aaca38b46c8ef91c656f918adcb3210ba))
+* **deps:** raise cross-spawn to 7.1.2 for GHSA-ghv9-86vm-4v8m ([#335](https://github.com/metaneutrons/aidesk/issues/335)) ([0358120](https://github.com/metaneutrons/aidesk/commit/0358120353ca8a3d9567db74060d4015b68725b9))
+* **desk:** refresh the inbox in the background without losing loaded pages ([#337](https://github.com/metaneutrons/aidesk/issues/337)) ([76d212c](https://github.com/metaneutrons/aidesk/commit/76d212c88c0b27c61c3efa34c2fd48bc62599ffd))
+
 ## [0.11.0](https://github.com/metaneutrons/aidesk/compare/v0.10.1...v0.11.0) (2026-11-30)
 
 
