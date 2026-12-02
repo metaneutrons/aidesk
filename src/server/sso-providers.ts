@@ -1,6 +1,6 @@
 import { X509Certificate } from "node:crypto";
 import { APIError } from "better-auth/api";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
 import {
@@ -111,6 +111,18 @@ function refused(error: unknown): never {
     throw new DomainError("invalid_input", 400);
   }
   throw error;
+}
+// The providers that a person can sign in with from the login page, for anybody: the domain is proved and the provider
+// is not switched off (switching off sets the domain to not verified, and the state row says so as well). Only the
+// identifiers leave here, the same ones that appear in the address of the sign-in.
+export async function signInProviders(): Promise<string[]> {
+  const rows = await db()
+    .select({ providerId: ssoProvider.providerId })
+    .from(ssoProvider)
+    .leftJoin(ssoProviderState, eq(ssoProviderState.providerId, ssoProvider.providerId))
+    .where(and(eq(ssoProvider.domainVerified, true), isNull(ssoProviderState.providerId)))
+    .orderBy(asc(ssoProvider.providerId));
+  return rows.map((row) => row.providerId);
 }
 export async function listSsoProviders(principal: Principal) {
   owner(principal);

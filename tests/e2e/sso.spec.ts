@@ -45,6 +45,21 @@ test("signs in a provisioned operator through OIDC", async ({ page, desk }) => {
   expect(sessionCookieSet(elsewhere?.headers() ?? {})).toBe(false);
   await stranger?.close();
 });
+// Before the tests that end access of this operator.
+test("signs in through the button of a provider without an email address", async ({
+  page,
+  desk,
+}) => {
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Sign in with keycloak-saml" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign in with keycloak-oidc" }).click();
+  await page.waitForURL(/^http:\/\/localhost:8080\/realms\/aidesk\//);
+  await page.locator("#username").fill(desk.sso.oidc);
+  await page.locator("#password").fill(desk.idpPassword);
+  await page.locator("#kc-login").click();
+  await expect(page).toHaveURL("http://localhost:3000/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Inbox");
+});
 test("signs in a provisioned operator through SAML and rejects a replayed response", async ({
   page,
   desk,

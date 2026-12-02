@@ -532,11 +532,14 @@ describe("publishing a draft", () => {
     expect(await db().select().from(ticketIssues)).toHaveLength(1);
   });
   it("keeps the draft when GitHub refuses, and publishes it on the next try", async () => {
-    const { draft: draftId } = await draft();
+    const { id, draft: draftId } = await draft();
     behaviour = { create: { status: 422, created: false } };
     const refused = await publishIssue(publisher, draftId, { expectedVersion: 1 });
     expect(refused).toMatchObject({ state: "failed", errorCode: "http_422", version: 2 });
-    expect(await db().select().from(ticketIssues)).toHaveLength(0);
+    // Only the links of this ticket: the table is shared with the other test files that run at the same time.
+    expect(
+      await db().select().from(ticketIssues).where(eq(ticketIssues.ticketId, id)),
+    ).toHaveLength(0);
     behaviour = {};
     const retried = await publishIssue(publisher, draftId, { expectedVersion: 2 });
     expect(retried).toMatchObject({ state: "published", number: 100 });

@@ -893,6 +893,13 @@ label {
     padding: 0;
     border: 0;
 }
+.login-providers {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 18px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+}
 .modal-actions {
     display: flex;
     justify-content: flex-end;
