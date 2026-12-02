@@ -122,14 +122,14 @@ test("uses the latest incoming language for an outgoing translation and its send
   await panel.getByRole("button", { name: "Translate to German" }).click();
   await expect(field).toHaveValue("Der Fehler wurde gefunden und behoben.");
   expect(draftTarget).toBe("de");
-  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await panel.getByRole("button", { name: "Send reply", exact: true }).click();
   await expect.poll(() => sentLanguage).toBe("de");
 
   const tooLong = "x".repeat(20_001);
   await expect(field).toBeEditable();
   await field.fill(tooLong);
   await panel.getByRole("button", { name: "Translate to German" }).click();
-  await expect(page.locator(".conversation-error")).toContainText(
+  await expect(panel.getByRole("alert")).toContainText(
     "This text is longer than 20,000 characters.",
   );
   expect(draftTarget).toBe("de");
