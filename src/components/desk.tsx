@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Bell,
   BellRing,
@@ -790,16 +791,16 @@ export function Desk({
     });
   }
   // On a narrow screen these views are in the panel of the last tab; the others have a tab.
-  const secondary: View[] = ["reminders", "waiting", "resolved", "junk"];
+  const secondary: View[] = ["overview", "reminders", "waiting", "resolved", "junk"];
   const navigation: { view: View; icon: typeof Inbox }[] = [
-    { view: "overview", icon: LayoutDashboard },
     { view: "inbox", icon: Inbox },
     { view: "overdue", icon: Clock3 },
     { view: "reminders", icon: BellRing },
     { view: "waiting", icon: ArrowUpRight },
     { view: "resolved", icon: Check },
-    { view: "notifications", icon: Bell },
     { view: "junk", icon: ShieldAlert },
+    { view: "overview", icon: LayoutDashboard },
+    { view: "notifications", icon: Bell },
     // A person who manages nothing has no settings of the workspace; their account is behind their name.
     ...(settingsAvailable ? [{ view: "settings" as const, icon: SettingsIcon }] : []),
   ];
@@ -830,7 +831,7 @@ export function Desk({
               <button
                 key={item.view}
                 aria-current={view === item.view ? "page" : undefined}
-                className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}`}
+                className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}${item.view === "overview" || item.view === "settings" ? " nav-section-start" : ""}`}
                 onClick={() => {
                   setMore(false);
                   setEntry(null);
@@ -856,7 +857,7 @@ export function Desk({
             ))}
             <button
               type="button"
-              className="nav-item nav-more"
+              className={`nav-item nav-more ${more || secondary.includes(view) ? "active" : ""}`}
               aria-expanded={more}
               onClick={() => {
                 setMore(!more);
@@ -965,7 +966,7 @@ export function Desk({
           </div>
         </aside>
         <main className="desk-main">
-          <header className="topbar">
+          <header className={`topbar${listView && selected ? " reading-ticket" : ""}`}>
             <div className="topbar-title">
               <h1>{t(view)}</h1>
               {listView && selected && (
@@ -997,13 +998,14 @@ export function Desk({
               {workspaceEnabled && listView && (
                 <button
                   type="button"
-                  className="secondary"
+                  className="primary next-ticket"
                   disabled={advancing}
                   onClick={() => {
                     void nextWork(currentTicket.current);
                   }}
                 >
                   {t("operatorNextTicket")}
+                  <ArrowRight size={15} aria-hidden />
                 </button>
               )}
               {queueError && (
@@ -1038,12 +1040,14 @@ export function Desk({
                       }}
                     >
                       <Layers3 size={16} />
-                      {!filters.length
-                        ? t("allProjects")
-                        : projects
-                            .filter((project) => filters.includes(project.id))
-                            .map((project) => project.name)
-                            .join(", ")}
+                      <span className="filter-label">
+                        {!filters.length
+                          ? t("allProjects")
+                          : projects
+                              .filter((project) => filters.includes(project.id))
+                              .map((project) => project.name)
+                              .join(", ")}
+                      </span>
                       <ChevronDown size={14} />
                     </button>
                     {filterOpen && (
@@ -1581,13 +1585,18 @@ export function Desk({
                         type="button"
                         className="secondary inspector-toggle"
                         aria-expanded={inspector}
+                        aria-controls="ticket-inspector"
                         onClick={() => {
                           setInspector(!inspector);
                         }}
                       >
                         {t("ticketDetails")}
+                        <ChevronDown size={14} aria-hidden />
                       </button>
-                      <div className={`ticket-tools${inspector ? " open" : ""}`}>
+                      <div
+                        id="ticket-inspector"
+                        className={`ticket-tools${inspector ? " open" : ""}`}
+                      >
                         <div className="inspector-group">
                           <span className="inspector-title">{t("ticketGroupHandling")}</span>
                           {!conversation.ticket.junkAt && (

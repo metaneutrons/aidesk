@@ -1,15 +1,16 @@
 @import "tailwindcss";
 :root {
-    --control: light-dark(#eceef5, #262a39);
-    --accent-text: light-dark(#3f4fd0, #9daaff);
-    --bg: light-dark(#f6f7fb, #151720);
-    --panel: light-dark(#fff, #1d202c);
-    --sidebar: light-dark(#f1f2f7, #181b25);
-    --text: light-dark(#202333, #edf0ff);
-    --muted: light-dark(#62677b, #a0a7be);
-    --line: light-dark(#e3e5ee, #32374a);
-    --accent: light-dark(#4f60e0, #9daaff);
-    --accent-soft: light-dark(#edf0ff, #303852);
+    --control: light-dark(#e9edf3, #30333c);
+    --accent-text: light-dark(#394eb8, #b0bdff);
+    --bg: light-dark(#f3f5f8, #191b21);
+    --panel: light-dark(#fff, #24262d);
+    --sidebar: light-dark(#eaf0f6, #1e2129);
+    --text: light-dark(#18212f, #f1f3f8);
+    --muted: light-dark(#586576, #aab3c2);
+    --line: light-dark(#dce1ea, #3b404a);
+    --accent: light-dark(#4054c7, #acb8ff);
+    --accent-soft: light-dark(#e5eafa, #353d58);
+    --surface-shadow: 0 1px 3px light-dark(#1728400c, #0003);
     --warning: light-dark(#a8461f, #ffb08c);
     --warning-bg: light-dark(#fff3ea, #382b28);
     /* Follow the operating system unless the operator chose a theme. */
@@ -186,7 +187,7 @@ label {
 .sidebar {
     width: 218px;
     flex-shrink: 0;
-    background: var(--sidebar);
+    background: linear-gradient(160deg, var(--sidebar), var(--bg));
     padding: 28px 16px 16px;
     border-right: 1px solid var(--line);
     display: flex;
@@ -194,7 +195,7 @@ label {
 }
 .sidebar .brand {
     padding: 0 12px;
-    margin-bottom: 44px;
+    margin-bottom: 32px;
 }
 .sidebar nav {
     display: grid;
@@ -218,13 +219,16 @@ label {
 }
 .nav-item.active {
     background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 2px 5px #10102005;
+    color: var(--accent-text);
+    box-shadow: var(--surface-shadow);
 }
 .nav-more {
     display: none;
 }
 .nav-count {
+    flex: none;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
     margin-left: auto;
     font-size: 11px;
     background: var(--warning-bg);
@@ -332,7 +336,7 @@ label {
     flex-direction: column;
 }
 .topbar {
-    min-height: 76px;
+    min-height: 64px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -344,7 +348,8 @@ label {
     background: var(--panel);
 }
 .topbar h1 {
-    font-size: 19px;
+    font-size: 22px;
+    font-weight: 650;
 }
 .topbar-actions {
     display: flex;
@@ -355,6 +360,14 @@ label {
 }
 .project-filter {
     position: relative;
+}
+.filter-label {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.filter-trigger svg {
+    flex: none;
 }
 .filter-trigger {
     font-size: 12px;
@@ -584,9 +597,7 @@ label {
     color: var(--muted);
     font-size: 11px;
 }
-.ticket-row-meta span {
-    margin-left: auto;
-}
+
 .urgent-text {
     color: var(--warning);
 }
@@ -598,7 +609,7 @@ label {
     display: flex;
     flex-direction: column;
     position: relative;
-    background: var(--panel);
+    background: var(--bg);
 }
 .conversation-header {
     flex-shrink: 0;
@@ -635,7 +646,12 @@ label {
 }
 .message {
     --message-content-inset: 39px;
-    margin-bottom: 26px;
+    padding: clamp(12px, 1.3vw, 20px);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--surface-shadow);
+    margin-bottom: 14px;
 }
 .message > header {
     display: flex;
@@ -731,6 +747,7 @@ label {
 }
 .composer {
     --composer-control-inset: 12px;
+    container: composer / inline-size;
     flex-shrink: 0;
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -1566,6 +1583,8 @@ label {
     gap: 6px;
 }
 .message-actions-row .secondary {
+    background: transparent;
+    color: var(--accent-text);
     min-height: 28px;
     padding: 4px 9px;
     font-size: 12px;
@@ -3057,12 +3076,12 @@ select:not([multiple]) {
     display: none;
 }
 @media (max-width: 760px) {
-    /* Six tabs share the width; a long name is replaced by a short one. */
+    /* The tabs share the width; a long name is replaced by a short one. */
     .sidebar nav .nav-item {
         flex: 1 1 0;
         min-width: 0;
         padding-inline: 0;
-        font-size: 9.5px;
+        font-size: 10px;
         letter-spacing: -0.01em;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -3157,7 +3176,7 @@ select:not([multiple]) {
 }
 /* Unless the screen is very high the tools would take the room of the conversation (about 340px under the title,
    which leaves a single line of messages on a laptop and on a monitor of 1080 pixels); they open with Details. */
-@media (max-width: 760px), (max-height: 1100px) {
+@media (max-width: 900px), (max-height: 1100px) {
     .inspector-toggle {
         display: inline-flex;
         margin-left: auto;
@@ -3345,7 +3364,7 @@ section.notifications {
 }
 /* Opened on a narrow or a low screen, the header with its tools is at most as high as half the window and scrolls inside
    itself, so that the conversation and the composer stay in reach. */
-@media (max-width: 760px), (max-height: 1100px) {
+@media (max-width: 900px), (max-height: 1100px) {
     .conversation-header {
         max-height: 55dvh;
         overflow-y: auto;
@@ -3353,7 +3372,7 @@ section.notifications {
     }
 }
 @media (max-width: 760px) {
-    /* The six tabs share the width, so the bar does not scroll; a scroll container made a browser report the tabs as
+    /* The tabs share the width, so the bar does not scroll; a scroll container made a browser report the tabs as
        partly covered. */
     .sidebar nav {
         overflow: visible;
@@ -3569,6 +3588,9 @@ section.notifications {
 .ticket-list .search-field:focus-within {
     box-shadow: 0 0 0 2px var(--accent);
 }
+.ticket-list .search-field input {
+    background: transparent;
+}
 .ticket-list .search-field input:focus-visible {
     outline: none;
 }
@@ -3613,7 +3635,8 @@ section.notifications {
     font-size: 12px;
 }
 .ticket-row-top strong {
-    font-weight: 600;
+    color: var(--muted);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3625,8 +3648,8 @@ section.notifications {
 }
 .ticket-row-subject {
     margin: 0;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 14px;
+    font-weight: 620;
     line-height: 1.4;
     letter-spacing: 0;
     display: -webkit-box;
@@ -3651,7 +3674,11 @@ section.notifications {
     margin: 0;
 }
 .ticket-list-item:has(> .ticket-row.selected) {
+    box-shadow: inset 3px 0 var(--accent);
     background: var(--accent-soft);
+}
+.ticket-list-item > .ticket-row.selected {
+    background: transparent;
 }
 .ticket-list-item + .ticket-list-item::before {
     content: "";
@@ -3696,8 +3723,9 @@ section.notifications {
     min-width: 0;
 }
 .conversation-header h2 {
-    margin: 4px 0 2px;
-    font-size: 20px;
+    margin: 5px 0 3px;
+    font-weight: 650;
+    font-size: clamp(18px, 1.6vw, 24px);
     line-height: 1.25;
     letter-spacing: -0.015em;
     overflow-wrap: anywhere;
@@ -3897,4 +3925,101 @@ section.notifications {
 }
 .work-incident code {
     overflow-wrap: anywhere;
+}
+
+/* The command bar keeps the queue action prominent and the mailbox tools quiet. */
+.topbar .secondary,
+.conversation-header .secondary {
+    background: var(--control);
+    color: var(--text);
+}
+.topbar .saved-views .label-wide,
+.pane-toggle span {
+    display: none;
+}
+.pane-toggles {
+    border-inline-start: 1px solid var(--line);
+    padding-inline-start: 6px;
+}
+.conversation-header {
+    background: var(--panel);
+}
+.inspector-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+.message header strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.conversation-header .eyebrow {
+    text-transform: none;
+    letter-spacing: normal;
+}
+@media (min-width: 761px) {
+    .sidebar nav > .nav-section-start {
+        margin-top: 8px;
+    }
+}
+@media (max-width: 900px) {
+    .reading-ticket .project-filter,
+    .reading-ticket .saved-views {
+        display: none;
+    }
+    .topbar.reading-ticket {
+        min-height: 52px;
+        padding: 6px 16px;
+    }
+    .topbar.reading-ticket .topbar-actions {
+        display: flex;
+        width: auto;
+        margin-inline-start: auto;
+    }
+    .reading-ticket .new-outbound-mail-trigger span {
+        display: none;
+    }
+    .conversation-header {
+        padding: 14px 16px;
+    }
+    .conversation-header > div:first-of-type {
+        flex-basis: calc(100% - 65px);
+    }
+    .message .prose,
+    .message-actions,
+    .attachments,
+    .delivery-state {
+        padding-inline-start: 0;
+    }
+    .message-list {
+        padding: 16px;
+    }
+}
+@media (pointer: coarse) {
+    .next-ticket, .new-outbound-mail-trigger, .message-actions-row .secondary,
+    .conversation-header .icon-button, .conversation-header .secondary,
+    .ticket-quick-actions.compact .icon-button {
+        min-height: 44px;
+        min-width: 44px;
+    }
+}
+
+@container composer (max-width: 32rem) {
+    .compose-footer {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+    .compose-footer .compose-identity {
+        flex-basis: 100%;
+        align-items: flex-start;
+    }
+    .assist-row > input[type="text"] {
+        flex-basis: 100%;
+    }
+}
+@media (max-width: 360px) {
+    .reading-ticket .next-ticket svg {
+        display: none;
+    }
+    .topbar.reading-ticket {
+        gap: 4px;
+    }
 }

@@ -13,7 +13,7 @@ import {
   readDraftSelection,
   type CompositionSuggestion,
 } from "./compose-editing";
-import { X } from "lucide-react";
+import { SquarePen, X } from "lucide-react";
 import {
   outboundMailLimits,
   outboundMailInput,
@@ -435,8 +435,13 @@ export function NewOutboundMail({
       }}
     >
       {projects.length > 0 && (
-        <Dialog.Trigger className="primary new-outbound-mail-trigger">
-          {t("newOutboundMail")}
+        <Dialog.Trigger
+          className="secondary new-outbound-mail-trigger"
+          aria-label={t("newOutboundMail")}
+          title={t("newOutboundMail")}
+        >
+          <SquarePen size={16} aria-hidden />
+          <span>{t("newOutboundMail")}</span>
         </Dialog.Trigger>
       )}
       <Dialog.Portal>

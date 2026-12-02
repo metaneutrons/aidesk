@@ -127,6 +127,7 @@ export function SavedViews({
               type="button"
               className="secondary"
               aria-label={t("viewsSaveCurrent")}
+              title={t("viewsSaveCurrent")}
               onClick={() => {
                 setNaming(true);
               }}

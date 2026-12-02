@@ -102,3 +102,21 @@ test("reads long messages from the beginning in the split and compact layouts", 
   await conversation.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("region", { name: "Inbox", exact: true })).toBeVisible();
 });
+
+test("keeps the message ahead of inspector tools on a portrait tablet", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await signIn();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Create portal link" })).toBeHidden();
+  const first = page.locator(".message").first();
+  await expect(first).toBeInViewport();
+  expect((await first.boundingBox())?.y).toBeLessThan(1180 / 3);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("button", { name: "All projects" })).toBeVisible();
+});
