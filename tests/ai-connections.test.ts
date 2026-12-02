@@ -162,6 +162,33 @@ describe("defining a connection to a model provider", () => {
       outcome: "applied",
     });
   });
+  it("accepts endpoint path prefixes but rejects credentials, queries and fragments", async () => {
+    dns.table.set("gateway.example.test", ["93.184.216.34"]);
+    const pathPrefix = await createConnection(
+      manager,
+      projectId,
+      definition("openai", { endpoint: "https://gateway.example.test/openai" }),
+    );
+    expect(pathPrefix).toMatchObject({ outcome: "applied" });
+
+    for (const endpoint of [
+      "https://user:password@gateway.example.test",
+      "https://gateway.example.test?api_key=secret",
+      "https://gateway.example.test#fragment",
+      "not a URL",
+    ]) {
+      const error = await createConnection(
+        manager,
+        projectId,
+        definition("openai", { endpoint }),
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ZodError);
+      expect((error as ZodError).issues.map((issue) => issue.path)).toContainEqual([
+        "config",
+        "endpoint",
+      ]);
+    }
+  });
   it("is proposed by an agent under the review policy with the key sealed, and a person decides", async () => {
     const proposed = await createConnection(agent, projectId, definition("anthropic"));
     expect(proposed).toMatchObject({ outcome: "proposed" });
@@ -300,6 +327,25 @@ describe("testing a connection to a model provider", () => {
       const [called] = spy.mock.calls[0] ?? [];
       expect(typeof called === "string" ? called : "").toBe(`${base}${path}`);
       spy.mockRestore();
+    }
+  });
+  it("preserves a versioned path prefix when discovering models", async () => {
+    for (const { kind } of kinds) {
+      provider.requests.length = 0;
+      const version = kind === "google" ? "v1beta" : "v1";
+      const created = await createConnection(
+        manager,
+        projectId,
+        definition(kind, {
+          endpoint: `${provider.url}/api/${version}`,
+          developmentOnly: true,
+        }),
+      );
+
+      expect(await testConnection(manager, projectId, created.connectionId ?? "")).toMatchObject({
+        status: "ready",
+      });
+      expect(provider.requests[0]?.url).toBe(`/api/${version}/models`);
     }
   });
   it("records a code for a key that is refused, a provider that asks for fewer requests and one that fails", async () => {

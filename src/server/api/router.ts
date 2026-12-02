@@ -63,6 +63,8 @@ const nativeOperations = new Set([
   "tickets.tags",
   "tickets.assist_draft",
   "tickets.translate_draft",
+  "translations.list",
+  "translations.request",
   "attachments.get",
   "attachments.read",
   "messages.original_text",

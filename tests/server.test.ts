@@ -252,6 +252,53 @@ describe("persistent project boundaries", () => {
   });
 });
 describe("durable replies and private notes", () => {
+  it("accepts a reply in a later incoming message's language while keeping the ticket language", async () => {
+    const multilingualTicket = randomUUID();
+    const idempotencyKey = randomUUID();
+    await db().insert(tickets).values({
+      id: multilingualTicket,
+      projectId,
+      subject: "A language changed in the conversation",
+      requesterName: "Customer",
+      requesterEmail: "customer@example.test",
+      language: "en",
+      pendingSince: new Date(),
+    });
+    await db()
+      .insert(messages)
+      .values([
+        {
+          ticketId: multilingualTicket,
+          authorType: "customer",
+          authorName: "Customer",
+          markdown: "First message in English",
+          language: "en",
+          createdAt: new Date(Date.now() - 10_000),
+        },
+        {
+          ticketId: multilingualTicket,
+          authorType: "customer",
+          authorName: "Customer",
+          markdown: "Neue Nachricht auf Deutsch",
+          language: "de",
+        },
+      ]);
+    const detail = await getTicket(principal, multilingualTicket);
+    expect(detail.ticket.language).toBe("en");
+    const sent = await reply(principal, multilingualTicket, {
+      markdown: "Antwort auf Deutsch",
+      expectedRevision: detail.ticket.revision,
+      idempotencyKey,
+      language: "de",
+    });
+    const [stored] = await db().select().from(messages).where(eq(messages.id, sent.id));
+    expect(stored?.language).toBe("de");
+    await db()
+      .delete(jobs)
+      .where(eq(jobs.dedupKey, `reply:${principal.id}:${idempotencyKey}`));
+    await db().delete(tickets).where(eq(tickets.id, multilingualTicket));
+  });
+
   it("requires permissions, valid direction, language and fresh revision", async () => {
     const input = {
       markdown: "Answer",

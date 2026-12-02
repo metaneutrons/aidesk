@@ -318,16 +318,21 @@ test.describe("with a dark system appearance", () => {
     await page.goto("/");
     const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await expect(page.locator("html")).not.toHaveAttribute("data-theme");
-    await expect.poll(background).toBe("rgb(21, 23, 32)");
+    const darkBackground = await background();
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(background).not.toBe(darkBackground);
+    const lightBackground = await background();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(background).toBe(darkBackground);
     const light = page.getByRole("button", { name: "Light appearance" });
     await light.click();
     await expect(light).toHaveAttribute("aria-pressed", "true");
-    await expect.poll(background).toBe("rgb(246, 247, 251)");
+    await expect.poll(background).toBe(lightBackground);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await expect.poll(background).toBe("rgb(246, 247, 251)");
+    await expect.poll(background).toBe(lightBackground);
     await page.getByRole("button", { name: "Use system appearance" }).click();
-    await expect.poll(background).toBe("rgb(21, 23, 32)");
+    await expect.poll(background).toBe(darkBackground);
   });
 });
 test.describe("before hydration", () => {

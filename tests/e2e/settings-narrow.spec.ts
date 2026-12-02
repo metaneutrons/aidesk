@@ -96,14 +96,14 @@ test("the last tab opens language, appearance and sign-out above the bar", async
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
   await expect(language).toBeHidden();
 });
-// The German names are longer; all six tabs still lie inside the window and none is cut off.
+// The German names are longer; all five tabs still lie inside the window and none is cut off.
 test.describe("in German", () => {
   test.use({ locale: "de-DE" });
   test("shows every tab whole", async ({ page, signIn }) => {
     await signIn();
     await page.goto("/");
     const tabs = page.getByRole("navigation").getByRole("button");
-    await expect(tabs).toHaveCount(6);
+    await expect(tabs).toHaveCount(5);
     for (const tab of await tabs.all()) {
       const box = await tab.boundingBox();
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(391);
@@ -111,5 +111,30 @@ test.describe("in German", () => {
         true,
       );
     }
+    await page.getByRole("button", { name: "Mehr", exact: true }).click();
+    await page.getByRole("button", { name: "Übersicht", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Übersicht", level: 1 })).toBeVisible();
   });
+});
+
+test("keeps the project picker on screen and restores focus on Escape", async ({
+  page,
+  signIn,
+  desk,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signIn();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  await expect(page.locator(".conversation-header h2")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  const picker = page.locator(".filter-trigger");
+  await picker.click();
+  const popup = page.getByRole("dialog", { name: "All projects" });
+  await expect(popup).toBeVisible();
+  const bounds = await popup.boundingBox();
+  expect(bounds?.x).toBeGreaterThanOrEqual(0);
+  expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await expect(picker).toBeFocused();
 });

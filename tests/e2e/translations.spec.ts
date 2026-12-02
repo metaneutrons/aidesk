@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { z } from "zod";
 import { expect, remote, test } from "./fixtures";
 // Translations in the desk: asking for one on a message, what is shown when none can be made, and
 // the translation of a draft. No model is set up in the stack, so the worker and the routes answer
@@ -48,4 +49,89 @@ test("asks for a translation, shows why there is none, and translates a draft", 
   await expect(field).toHaveValue(
     "Hallo, wir haben den Fehler gefunden und behoben. Bitte versuche es noch einmal.",
   );
+});
+
+test("uses the latest incoming language for an outgoing translation and its send metadata", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  const ticket = desk.projects.alpha.tickets[0];
+  let messageTarget = "";
+  let draftTarget = "";
+  let sentLanguage = "";
+  await signIn();
+  await page.route(`**/api/v1/tickets/${ticket}`, async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = z
+      .object({
+        messages: z.array(z.object({ authorType: z.string(), language: z.string() }).loose()),
+      })
+      .loose()
+      .parse(await response.json());
+    const incoming = [...body.messages]
+      .reverse()
+      .find((message) => message.authorType === "customer");
+    if (incoming) incoming.language = "de";
+    await route.fulfill({ response, json: body });
+  });
+  await page.route("**/api/v1/messages/*/translations", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: [] });
+      return;
+    }
+    messageTarget = z
+      .object({ language: z.string() })
+      .parse(route.request().postDataJSON()).language;
+    await route.fulfill({
+      status: 202,
+      json: {
+        id: "00000000-0000-4000-8000-000000000001",
+        language: messageTarget,
+        status: "queued",
+      },
+    });
+  });
+  await page.route(`**/api/v1/tickets/${ticket}/translate-draft`, async (route) => {
+    draftTarget = z.object({ language: z.string() }).parse(route.request().postDataJSON()).language;
+    await route.fulfill({ json: { text: "Der Fehler wurde gefunden und behoben." } });
+  });
+  await page.route(`**/api/v1/tickets/${ticket}/reply`, async (route) => {
+    sentLanguage = z
+      .object({ language: z.string() })
+      .parse(route.request().postDataJSON()).language;
+    await route.fulfill({ json: { id: "00000000-0000-4000-8000-000000000002", duplicate: false } });
+  });
+  await page.goto(`/?ticket=${ticket}`);
+  const panel = page.getByRole("region", { name: "Ticket" });
+  const firstMessage = panel.locator(".message-actions").first();
+  await firstMessage.getByRole("button", { name: "Translate", exact: true }).click();
+  const incomingDefault = firstMessage.getByRole("button", {
+    name: "Translate into English (default)",
+  });
+  await expect(incomingDefault).toBeVisible();
+  await incomingDefault.click();
+  await expect.poll(() => messageTarget).toBe("en");
+
+  const field = panel.getByRole("textbox", { name: "Write your reply in Markdown…" });
+  await field.fill("We found the issue and fixed it.");
+  await panel.getByRole("button", { name: "Translate to German" }).click();
+  await expect(field).toHaveValue("Der Fehler wurde gefunden und behoben.");
+  expect(draftTarget).toBe("de");
+  await panel.getByRole("button", { name: "Send reply", exact: true }).click();
+  await expect.poll(() => sentLanguage).toBe("de");
+
+  const tooLong = "x".repeat(20_001);
+  await expect(field).toBeEditable();
+  await field.fill(tooLong);
+  await panel.getByRole("button", { name: "Translate to German" }).click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "This text is longer than 20,000 characters.",
+  );
+  expect(draftTarget).toBe("de");
+  await expect(field).toHaveValue(tooLong);
 });

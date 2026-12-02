@@ -23,8 +23,17 @@ import { mayCompose } from "./outbound-mail";
 export const firstEmailAssistInput = z.strictObject({
   subject: z.string().max(outboundMailLimits.subject),
   recipientName: z.string().max(outboundMailLimits.name).optional(),
-  current: z.string().max(assistLimits.current).optional(),
-  instruction: z.string().trim().max(assistLimits.instruction).optional(),
+  current: z
+    .string()
+    .max(assistLimits.current)
+    .optional()
+    .describe("Text already typed in the editor; the draft continues or improves it"),
+  instruction: z
+    .string()
+    .trim()
+    .max(assistLimits.instruction)
+    .optional()
+    .describe("Optional instruction for this draft only"),
   rewrite: rewriteOptions.optional(),
   draftVersion,
 });

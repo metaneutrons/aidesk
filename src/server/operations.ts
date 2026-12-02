@@ -15,6 +15,7 @@ import { emitEvent } from "./webhooks";
 import { aiWorkOf } from "./ai-work";
 import type { Tx } from "./changes";
 import { businessSettingsOf } from "../domain/business-hours";
+import { latestIncomingLanguage } from "../domain/translation";
 import { defaultOverdueHours, defaultWarnHours, priorityLimitsOf } from "../domain/response-clock";
 import { categoriesOf } from "../domain/triage";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -1053,14 +1054,18 @@ export const replyInput = z.object({
   internal: z.boolean().default(false),
   expectedRevision: z.number().int().positive(),
   idempotencyKey: z.uuid(),
-  language: z.string().min(2).max(35),
+  language: z
+    .string()
+    .min(2)
+    .max(35)
+    .describe("Language of the ticket or of its latest incoming customer message"),
   resolve: z.boolean().default(false),
   // The people that an internal note names (their ids); they are told of it when the project's rules say so.
   mentions: z.array(z.string().min(1).max(100)).max(10).default([]),
 });
 export async function reply(principal: Principal, ticketId: string, input: unknown) {
   const values = replyInput.parse(input);
-  const { ticket } = await getTicket(principal, ticketId);
+  const { ticket, messages: conversation } = await getTicket(principal, ticketId);
   const action = values.internal ? "ticket.note" : "ticket.reply";
   if (
     !permits(principal, ticket.projectId, action) ||
@@ -1095,7 +1100,12 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
     const outgoingId = project?.settings.outboundConnectionId;
     if (!values.internal && typeof outgoingId !== "string")
       throw new DomainError("invalid_input", 400);
-    if (!values.internal && values.language !== ticket.language)
+    const incomingLanguage = latestIncomingLanguage(conversation, ticket.language);
+    if (
+      !values.internal &&
+      values.language !== ticket.language &&
+      values.language !== incomingLanguage
+    )
       throw new DomainError("invalid_input", 400);
     const [operator] =
       principal.kind === "human"

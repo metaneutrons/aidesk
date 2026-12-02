@@ -1,3 +1,5 @@
+import { locales, type Locale } from "./locale";
+
 // What a translation must carry over unchanged: code, links, addresses and
 // placeholders. Meaning is judged by qualification of the real provider (M4);
 // this check only refuses a result that altered what must stay literal.
@@ -18,33 +20,145 @@ export function protectedSegments(markdown: string): string[] {
   }
   return found.sort();
 }
-// The numbers of a text, as digits: amounts, quantities, dates, order numbers. A translation may
-// write them in the other language's way (1.250,50 and 1,250.50, 03.02. and 3 February) but
-// not change them, so what is compared is the digit groups without separators and zeros in front.
-const months =
-  "jan(?:uary|uar)?|feb(?:ruary|ruar)?|mar(?:ch)?|märz|apr(?:il)?|may|mai|jun[ei]?|jul[iy]?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|dez(?:ember)?";
-// A date is written in the way of its language and cannot be compared digit by digit: 03.02.2026
-// is 3 February 2026. Dates are left out of the comparison, in the source and in the translation.
-const dates = new RegExp(
-  [
-    String.raw`\b\d{4}-\d{1,2}-\d{1,2}\b`,
-    String.raw`\b\d{1,2}[./]\d{1,2}[./]\d{2,4}\b`,
-    String.raw`\b\d{1,2}(?:st|nd|rd|th|\.)?\s+(?:${months})\b\.?(?:,?\s+\d{4})?`,
-    String.raw`\b(?:${months})\b\.?\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4})?`,
-  ].join("|"),
-  "gi",
-);
+// Compare amounts as digit groups, but compare recognized dates by calendar date. This accepts
+// German and English date forms such as 03.02.2026 and 3 February 2026 without ignoring a deadline.
+const monthNumbers: Record<string, number> = {
+  jan: 1,
+  january: 1,
+  januar: 1,
+  feb: 2,
+  february: 2,
+  februar: 2,
+  mar: 3,
+  march: 3,
+  märz: 3,
+  maerz: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  mai: 5,
+  jun: 6,
+  june: 6,
+  juni: 6,
+  jul: 7,
+  july: 7,
+  juli: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  okt: 10,
+  oktober: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
+  dez: 12,
+  dezember: 12,
+};
+const months = Object.keys(monthNumbers)
+  .sort((left, right) => right.length - left.length)
+  .join("|");
+function dateToken(yearText: string | undefined, month: number, day: number): string | undefined {
+  if (month < 1 || month > 12 || day < 1) return undefined;
+  const year = yearText === undefined ? undefined : Number(yearText);
+  const leap = year === undefined || (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0));
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day > (daysInMonth[month - 1] ?? 0)) return undefined;
+  const date = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (year === undefined) return `date:--${date}`;
+  return `date:${String(year).padStart(4, "0")}-${date}`;
+}
+function namedMonth(value: string): number | undefined {
+  return monthNumbers[value.toLowerCase()];
+}
+const recognizedDatePatterns: {
+  pattern: RegExp;
+  token: (match: RegExpMatchArray) => string | undefined;
+}[] = [
+  {
+    pattern: /(?<![\p{L}\d])(\d{4})-(\d{1,2})-(\d{1,2})(?![\p{L}\d])/gu,
+    token: (match) => dateToken(match[1], Number(match[2]), Number(match[3])),
+  },
+  {
+    // Dotted numeric dates use the German day-month-year order.
+    pattern: /(?<![\p{L}\d])(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\p{L}\d])/gu,
+    token: (match) => dateToken(match[3], Number(match[2]), Number(match[1])),
+  },
+  {
+    // Slash dates with two valid interpretations keep their written order as an opaque token.
+    pattern: /(?<![\p{L}\d])(\d{1,2})\/(\d{1,2})\/(\d{4})(?![\p{L}\d])/gu,
+    token: (match) => {
+      const first = Number(match[1]);
+      const second = Number(match[2]);
+      if (first > 12 && second <= 12) return dateToken(match[3], second, first);
+      if (second > 12 && first <= 12) return dateToken(match[3], first, second);
+      if (first === second) return dateToken(match[3], first, second);
+      if (
+        first > 0 &&
+        first <= 12 &&
+        second > 0 &&
+        second <= 12 &&
+        dateToken(match[3], first, second) !== undefined &&
+        dateToken(match[3], second, first) !== undefined
+      )
+        return `date:ambiguous:${String(first)}/${String(second)}/${String(Number(match[3]))}`;
+      return undefined;
+    },
+  },
+  {
+    pattern: new RegExp(
+      String.raw`(?<![\p{L}\d])(\d{1,2})(?:st|nd|rd|th|\.)?\s+(${months})\b\.?(?:,?\s+(\d{4}))?(?![\p{L}\d])`,
+      "giu",
+    ),
+    token: (match) => {
+      const month = namedMonth(match[2] ?? "");
+      return month === undefined ? undefined : dateToken(match[3], month, Number(match[1]));
+    },
+  },
+  {
+    pattern: new RegExp(
+      String.raw`(?<![\p{L}\d])(${months})\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?:,?\s+(\d{4}))?(?![\p{L}\d])`,
+      "giu",
+    ),
+    token: (match) => {
+      const month = namedMonth(match[1] ?? "");
+      return month === undefined ? undefined : dateToken(match[3], month, Number(match[2]));
+    },
+  },
+];
 export function numbersOf(markdown: string): string[] {
-  const joined = markdown
-    .replace(dates, " ")
-    .replace(/(?<=\d)[.,\u00a0\u202f ](?=\d{3}(?!\d))/g, "");
-  return (joined.match(/\d+/g) ?? []).map((digits) => digits.replace(/^0+(?=\d)/, "")).sort();
+  const matches: { start: number; end: number; token: string }[] = [];
+  for (const { pattern, token } of recognizedDatePatterns) {
+    for (const match of markdown.matchAll(pattern)) {
+      const value = token(match);
+      if (value !== undefined)
+        matches.push({ start: match.index, end: match.index + match[0].length, token: value });
+    }
+  }
+  matches.sort((left, right) => left.start - right.start || right.end - left.end);
+  const dateTokens: string[] = [];
+  let dateFree = "";
+  let cursor = 0;
+  for (const match of matches) {
+    if (match.start < cursor) continue;
+    dateFree += `${markdown.slice(cursor, match.start)} `;
+    dateTokens.push(match.token);
+    cursor = match.end;
+  }
+  dateFree += markdown.slice(cursor);
+  const joined = dateFree.replace(/(?<=\d)[.,\u00a0\u202f ](?=\d{3}(?!\d))/g, "");
+  const digitGroups = (joined.match(/\d+/g) ?? []).map((digits) => digits.replace(/^0+(?=\d)/, ""));
+  return [...digitGroups, ...dateTokens].sort();
 }
 export interface ProtectedCheck {
   ok: boolean;
   missing: string[];
   added: string[];
-  // Numbers that the translation lost or added.
+  // Numbers and recognized dates that the translation lost or added.
   numbersMissing: string[];
   numbersAdded: string[];
 }
@@ -81,6 +195,48 @@ export function checkProtected(source: string, translated: string): ProtectedChe
 }
 export const translationStatuses = ["queued", "ready", "failed", "stale"] as const;
 export type TranslationStatus = (typeof translationStatuses)[number];
+
+const supportedLocale = (language: string | null | undefined): Locale | undefined => {
+  const base = language?.toLowerCase().split(/[-_]/)[0];
+  return locales.find((locale) => locale === base);
+};
+
+// The most recent customer message is the text a reply answers. Keep its
+// detected language even when it differs from the ticket's original language.
+export function latestIncomingLanguage(
+  messages: readonly { authorType: string; language: string }[],
+  fallback: string,
+): string {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.authorType === "customer" && message.language.trim()) return message.language;
+  }
+  return fallback;
+}
+
+// Translations are offered only into supported languages. Put the contextual
+// default first when it is supported and differs from the source; otherwise
+// leave every available target as a manual choice.
+export function translationTargets(sourceLanguage: string, preferredLanguage: string): Locale[] {
+  const source = sourceLanguage.toLowerCase().split(/[-_]/)[0];
+  const targets = locales.filter((locale) => locale !== source);
+  const preferred = translationDefaultTarget(sourceLanguage, preferredLanguage);
+  return preferred ? [preferred, ...targets.filter((locale) => locale !== preferred)] : targets;
+}
+
+export function translationDefaultTarget(
+  sourceLanguage: string,
+  preferredLanguage: string,
+): Locale | undefined {
+  const preferred = supportedLocale(preferredLanguage);
+  const source = sourceLanguage.toLowerCase().split(/[-_]/)[0];
+  return preferred && preferred !== source ? preferred : undefined;
+}
+
+export function preferredTranslationLanguage(language: string): Locale | undefined {
+  return supportedLocale(language);
+}
+
 // What a translation task is told. The text is data from a stranger or from a colleague, between
 // markers that cannot be guessed; the model answers with the translation and nothing else.
 export const translateLimits = {

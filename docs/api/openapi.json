@@ -1063,6 +1063,9 @@
                         "queueSort": {
                           "type": "boolean"
                         },
+                        "messageTranslations": {
+                          "type": "boolean"
+                        },
                         "drafts": {
                           "type": "boolean"
                         },
@@ -1092,6 +1095,7 @@
                         "pairing",
                         "queue",
                         "queueSort",
+                        "messageTranslations",
                         "drafts",
                         "draftRecovery",
                         "composerContext",
@@ -16229,7 +16233,7 @@
         "tags": [
           "Operator workspace"
         ],
-        "summary": "Generate a preview or rewrite for a first email without queuing delivery",
+        "summary": "Draft or rewrite a first email from its subject, recipient and any text already typed. An optional instruction applies to this request only; nothing is queued for delivery",
         "x-required-access": "ticket.reply",
         "parameters": [
           {
@@ -16258,10 +16262,12 @@
                     "maxLength": 160
                   },
                   "current": {
+                    "description": "Text already typed in the editor; the draft continues or improves it",
                     "type": "string",
                     "maxLength": 8000
                   },
                   "instruction": {
+                    "description": "Optional instruction for this draft only",
                     "type": "string",
                     "maxLength": 1000
                   },
@@ -23003,7 +23009,7 @@
         "tags": [
           "Tickets"
         ],
-        "summary": "A draft of a reply (needs ticket.reply) or an internal note (needs ticket.note), written by the AI task reply.draft or note.draft of the project from the conversation. The text is for the person to edit and is never sent by itself",
+        "summary": "Draft a reply (needs ticket.reply) or internal note (needs ticket.note) from the conversation and any text already typed. An optional instruction applies to this request only. The text is for the person to edit and is never sent by itself",
         "x-required-access": "any",
         "parameters": [
           {
@@ -23031,10 +23037,12 @@
                     ]
                   },
                   "instruction": {
+                    "description": "Optional instruction for this draft only",
                     "type": "string",
                     "maxLength": 1000
                   },
                   "current": {
+                    "description": "Text already typed in the editor; the draft continues or improves it",
                     "type": "string",
                     "maxLength": 8000
                   },
@@ -23363,7 +23371,7 @@
         "tags": [
           "Tickets"
         ],
-        "summary": "Queue a reply or record an internal note",
+        "summary": "Queue a reply in the ticket's language or the latest incoming customer's language, or record an internal note",
         "x-required-access": "ticket.reply",
         "x-mcp-tool": "tickets_reply",
         "parameters": [
@@ -23406,7 +23414,8 @@
                   "language": {
                     "type": "string",
                     "minLength": 2,
-                    "maxLength": 35
+                    "maxLength": 35,
+                    "description": "Language of the ticket or of its latest incoming customer message"
                   },
                   "resolve": {
                     "default": false,

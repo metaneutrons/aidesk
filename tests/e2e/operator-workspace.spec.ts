@@ -9,6 +9,7 @@ test("pairs an Apple device, cancels an unused code, and revokes a redeemed devi
   page,
   request,
   signIn,
+  desk,
   baseURL,
 }) => {
   await signIn();
@@ -34,6 +35,23 @@ test("pairs an Apple device, cancels an unused code, and revokes a redeemed devi
   });
   expect(redeemed.status()).toBe(201);
   const { token } = z.object({ token: z.string() }).parse(await redeemed.json());
+  const headers = { authorization: `Bearer ${token}` };
+  const features = await request.get("/api/v1/client-capabilities");
+  expect(await features.json()).toMatchObject({ features: { messageTranslations: true } });
+  // Translation is part of reading an authorized conversation, including in a read-only project.
+  const ticket = await request.get(`/api/v1/tickets/${desk.projects.beta.tickets[0]}`, { headers });
+  const { messages } = z
+    .object({ messages: z.array(z.object({ id: z.uuid(), language: z.string() })).nonempty() })
+    .parse(await ticket.json());
+  const first = messages[0];
+  if (!first) throw new Error("Missing fixture message");
+  const path = `/api/v1/messages/${first.id}/translations`;
+  const language = first.language === "en" ? "de" : "en";
+  expect((await request.post(path, { headers, data: { language } })).status()).toBe(202);
+  expect(await (await request.get(path, { headers })).json()).toEqual(
+    expect.arrayContaining([expect.objectContaining({ language, current: true })]),
+  );
+  expect((await request.post(path + "/delete", { headers, data: {} })).status()).toBe(403);
   await page.getByRole("button", { name: "Refresh device list" }).click();
   const device = page.getByText("Browser test Mac", { exact: true });
   await expect(device).toBeVisible();
@@ -296,19 +314,32 @@ test("recovers a first-email draft created during an interruption and previews A
   await expect(dialog.getByText(/^From:/)).toContainText(
     `${project.name} <${desk.prefix}-alpha@support.local>`,
   );
+  let assistRequests = 0;
   await page.route(`**/api/v1/projects/${project.id}/outbound/draft-assist`, async (route) => {
+    assistRequests += 1;
     expect(route.request().postDataJSON()).toMatchObject({
       subject,
       current: "Our introduction.",
+      instruction: "Use a concise, formal introduction.",
     });
     await route.fulfill({ json: { text: "Suggested introduction." } });
   });
+  await dialog.getByText("Instruction for this draft (optional)", { exact: true }).click();
+  await dialog
+    .getByLabel("Instruction for this draft (optional)")
+    .fill("Use a concise, formal introduction.");
   await dialog.getByRole("button", { name: "Draft with AI" }).click();
   await expect(field).toHaveValue("Our introduction.");
   await dialog.getByRole("button", { name: "Apply suggestion" }).click();
   await expect(field).toHaveValue("Suggested introduction.");
   await dialog.getByRole("button", { name: "Undo AI draft" }).click();
   await expect(field).toHaveValue("Our introduction.");
+  const tooLong = "x".repeat(8001);
+  await field.fill(tooLong);
+  await dialog.getByRole("button", { name: "Draft with AI" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Shorten it to 8,000 characters first.");
+  expect(assistRequests).toBe(1);
+  await expect(field).toHaveValue(tooLong);
 });
 
 test("asks for browser push permission only on opt-in and revokes only this registration", async ({

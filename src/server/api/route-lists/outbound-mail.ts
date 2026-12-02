@@ -21,7 +21,8 @@ export const OutboundMailRoutes: Route[] = [
     method: "POST",
     path: "/projects/{projectId}/outbound/draft-assist",
     tag: "Operator workspace",
-    summary: "Generate a preview or rewrite for a first email without queuing delivery",
+    summary:
+      "Draft or rewrite a first email from its subject, recipient and any text already typed. An optional instruction applies to this request only; nothing is queued for delivery",
     access: "ticket.reply",
     mcp: { not: "Human composition workspace" },
     body: firstEmailAssistInput,

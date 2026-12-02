@@ -116,8 +116,10 @@ test.describe("on a narrow screen", () => {
     await page.goto("/?settings=account");
     await expect(list).toBeVisible();
     await expect(page.locator(".settings-detail")).toBeHidden();
-    // The tabs are the same six as before.
-    await expect(page.getByRole("navigation").getByRole("button")).toHaveCount(6);
+    // The personal account remains reachable through More without adding a tab.
+    const navigation = page.getByRole("navigation");
+    await expect(navigation.getByRole("button", { name: "More" })).toBeVisible();
+    await expect(navigation.getByRole("button", { name: /^Account/ })).toHaveCount(0);
   });
 });
 test.describe("in German", () => {

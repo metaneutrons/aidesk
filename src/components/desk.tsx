@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Bell,
   BellRing,
@@ -37,12 +38,14 @@ import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
 import { pathWithSearch, ticketIdFromPath, ticketUrl } from "../domain/navigation";
 import { actions } from "../domain/permissions";
+import { latestIncomingLanguage } from "../domain/translation";
 import { Assignment } from "./assignment";
 import { Issues } from "./issues";
 import { Knowledge } from "./knowledge";
 import { aiWorkStates, stopLevels } from "../domain/agent-work";
 import { areaOf, fromLocation, Settings } from "./settings";
 import { Notifications } from "./notifications";
+import { ProjectFilter } from "./project-filter";
 import { SavedViews } from "./saved-views";
 import type { SavedView } from "../domain/views";
 import { useCompositionDrafts } from "./use-composition-drafts";
@@ -372,7 +375,6 @@ export function Desk({
     };
   }, []);
   const [filters, setFilters] = useState<string[]>(start?.projects ?? []);
-  const [filterOpen, setFilterOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [tagFilter, setTagFilter] = useState<string | null>(start?.tag ?? null);
   const [priorityFilter, setPriorityFilter] = useState<Priority | "">(start?.priority ?? "");
@@ -464,6 +466,9 @@ export function Desk({
     };
   }, [selected, ticketRetry]);
   const latestMessage = conversation?.messages.at(-1)?.id;
+  const incomingLanguage = conversation
+    ? latestIncomingLanguage(conversation.messages, conversation.ticket.language)
+    : "en";
   const loadedTicket = conversation?.ticket.id;
   useEffect(() => {
     if (!workspaceEnabled || !selected) return;
@@ -790,16 +795,16 @@ export function Desk({
     });
   }
   // On a narrow screen these views are in the panel of the last tab; the others have a tab.
-  const secondary: View[] = ["reminders", "waiting", "resolved", "junk"];
+  const secondary: View[] = ["overview", "reminders", "waiting", "resolved", "junk"];
   const navigation: { view: View; icon: typeof Inbox }[] = [
-    { view: "overview", icon: LayoutDashboard },
     { view: "inbox", icon: Inbox },
     { view: "overdue", icon: Clock3 },
     { view: "reminders", icon: BellRing },
     { view: "waiting", icon: ArrowUpRight },
     { view: "resolved", icon: Check },
-    { view: "notifications", icon: Bell },
     { view: "junk", icon: ShieldAlert },
+    { view: "overview", icon: LayoutDashboard },
+    { view: "notifications", icon: Bell },
     // A person who manages nothing has no settings of the workspace; their account is behind their name.
     ...(settingsAvailable ? [{ view: "settings" as const, icon: SettingsIcon }] : []),
   ];
@@ -830,7 +835,7 @@ export function Desk({
               <button
                 key={item.view}
                 aria-current={view === item.view ? "page" : undefined}
-                className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}`}
+                className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}${item.view === "overview" || item.view === "settings" ? " nav-section-start" : ""}`}
                 onClick={() => {
                   setMore(false);
                   setEntry(null);
@@ -856,7 +861,7 @@ export function Desk({
             ))}
             <button
               type="button"
-              className="nav-item nav-more"
+              className={`nav-item nav-more ${more || secondary.includes(view) ? "active" : ""}`}
               aria-expanded={more}
               onClick={() => {
                 setMore(!more);
@@ -965,7 +970,7 @@ export function Desk({
           </div>
         </aside>
         <main className="desk-main">
-          <header className="topbar">
+          <header className={`topbar${listView && selected ? " reading-ticket" : ""}`}>
             <div className="topbar-title">
               <h1>{t(view)}</h1>
               {listView && selected && (
@@ -997,13 +1002,14 @@ export function Desk({
               {workspaceEnabled && listView && (
                 <button
                   type="button"
-                  className="secondary"
+                  className="primary next-ticket"
                   disabled={advancing}
                   onClick={() => {
                     void nextWork(currentTicket.current);
                   }}
                 >
                   {t("operatorNextTicket")}
+                  <ArrowRight size={15} aria-hidden />
                 </button>
               )}
               {queueError && (
@@ -1029,53 +1035,7 @@ export function Desk({
               )}
               {view !== "settings" && view !== "account" && view !== "notifications" && (
                 <>
-                  <div className="project-filter">
-                    <button
-                      className="secondary filter-trigger"
-                      aria-expanded={filterOpen}
-                      onClick={() => {
-                        setFilterOpen(!filterOpen);
-                      }}
-                    >
-                      <Layers3 size={16} />
-                      {!filters.length
-                        ? t("allProjects")
-                        : projects
-                            .filter((project) => filters.includes(project.id))
-                            .map((project) => project.name)
-                            .join(", ")}
-                      <ChevronDown size={14} />
-                    </button>
-                    {filterOpen && (
-                      <div className="filter-menu">
-                        <button
-                          onClick={() => {
-                            setFilters([]);
-                          }}
-                        >
-                          <span>{t("allProjects")}</span>
-                          {!filters.length && <Check size={14} />}
-                        </button>
-                        {projects.map((project) => (
-                          <label key={project.id}>
-                            <input
-                              type="checkbox"
-                              checked={filters.includes(project.id)}
-                              onChange={(event) => {
-                                setFilters(
-                                  event.target.checked
-                                    ? [...filters, project.id]
-                                    : filters.filter((id) => id !== project.id),
-                                );
-                              }}
-                            />
-                            <i style={{ background: project.color }} />
-                            {project.name}
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <ProjectFilter projects={projects} selected={filters} onChange={setFilters} />
                   <SavedViews
                     views={views}
                     current={{
@@ -1581,13 +1541,18 @@ export function Desk({
                         type="button"
                         className="secondary inspector-toggle"
                         aria-expanded={inspector}
+                        aria-controls="ticket-inspector"
                         onClick={() => {
                           setInspector(!inspector);
                         }}
                       >
                         {t("ticketDetails")}
+                        <ChevronDown size={14} aria-hidden />
                       </button>
-                      <div className={`ticket-tools${inspector ? " open" : ""}`}>
+                      <div
+                        id="ticket-inspector"
+                        className={`ticket-tools${inspector ? " open" : ""}`}
+                      >
                         <div className="inspector-group">
                           <span className="inspector-title">{t("ticketGroupHandling")}</span>
                           {!conversation.ticket.junkAt && (
@@ -1776,6 +1741,7 @@ export function Desk({
                             <MessageActions
                               message={message}
                               canRemoveTranslation={conversation.actions.includes("ticket.reply")}
+                              incomingLanguage={incomingLanguage}
                               locale={initialLocale}
                             />
                           )}
@@ -1877,6 +1843,7 @@ export function Desk({
                       <TicketComposer
                         key={conversation.ticket.id}
                         conversation={conversation}
+                        incomingLanguage={incomingLanguage}
                         composer={composer}
                         workspaceEnabled={workspaceEnabled}
                         operatorId={operator.id}
