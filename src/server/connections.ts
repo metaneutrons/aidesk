@@ -7,6 +7,7 @@ import nodemailer from "nodemailer";
 import { and, asc, eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import {
+  aiProviderBase,
   anthropicConfig,
   aiSecret,
   cloudflareInboundConfig,
@@ -33,6 +34,7 @@ import {
   smtpConfig,
   smtpSecret,
   typeKey,
+  type AiKind,
   type ConnectionTypeKey,
 } from "../domain/connections";
 import { checkHost, developmentStack } from "./host-guard";
@@ -51,8 +53,7 @@ const isAi = (key: ConnectionTypeKey): key is AiKey => key.endsWith(":ai");
 // cheapest request that needs the key: the list of models, which costs nothing.
 const providers = {
   "anthropic:ai": {
-    base: "https://api.anthropic.com",
-    path: "/v1/models",
+    path: "/models",
     headers: (apiKey: string, workspaceId?: string) => ({
       "x-api-key": apiKey,
       "anthropic-version": "2023-06-01",
@@ -60,13 +61,11 @@ const providers = {
     }),
   },
   "openai:ai": {
-    base: "https://api.openai.com",
-    path: "/v1/models",
+    path: "/models",
     headers: (apiKey: string, _workspaceId?: string) => ({ authorization: `Bearer ${apiKey}` }),
   },
   "google:ai": {
-    base: "https://generativelanguage.googleapis.com",
-    path: "/v1beta/models",
+    path: "/models",
     headers: (apiKey: string, _workspaceId?: string) => ({ "x-goog-api-key": apiKey }),
   },
 } as const;
@@ -571,16 +570,14 @@ async function probe(row: Row): Promise<void> {
     const config = anthropicConfig.parse(row.config);
     const secret = aiSecret.parse(secretText);
     const provider = providers[key];
+    const kind = key.slice(0, key.indexOf(":")) as AiKind;
     // The key goes in a header, never in the address, and a redirect is not followed
     // because it would take the key to another host.
-    const response = await fetch(
-      `${(config.endpoint ?? provider.base).replace(/\/+$/, "")}${provider.path}`,
-      {
-        headers: provider.headers(secret.apiKey, config.workspaceId),
-        redirect: "manual",
-        signal: AbortSignal.timeout(timeout),
-      },
-    );
+    const response = await fetch(`${aiProviderBase(kind, config.endpoint)}${provider.path}`, {
+      headers: provider.headers(secret.apiKey, config.workspaceId),
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeout),
+    });
     if (!response.ok)
       throw Object.assign(new Error("provider"), { providerStatus: response.status });
     return;

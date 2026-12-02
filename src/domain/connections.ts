@@ -85,12 +85,53 @@ export const smtpSecret = z.object({
   pass: z.string(),
   apiKey: z.string().min(1).optional(),
 });
+export const aiKinds = ["anthropic", "openai", "google"] as const;
+export type AiKind = (typeof aiKinds)[number];
+const aiVersionSegments: Record<AiKind, string> = {
+  anthropic: "v1",
+  openai: "v1",
+  google: "v1beta",
+};
+export const aiProviderBases: Record<AiKind, string> = {
+  anthropic: "https://api.anthropic.com",
+  openai: "https://api.openai.com",
+  google: "https://generativelanguage.googleapis.com",
+};
+function parsedAiBaseUrl(value: string): URL | null {
+  const url = URL.parse(value);
+  if (
+    !url ||
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    url.username ||
+    url.password ||
+    /[?#]/.test(value)
+  )
+    return null;
+  return url;
+}
+// Providers require one protocol-version segment before their resource paths. A
+// gateway may already include it, often after its own prefix (for example /api/v1).
+export function aiProviderBase(kind: AiKind, endpoint?: string): string {
+  const base = (endpoint ?? aiProviderBases[kind]).replace(/\/+$/, "");
+  const url = parsedAiBaseUrl(base);
+  if (!url) throw new Error("Invalid model provider base URL");
+  const lastSegment = url.pathname.replace(/\/+$/, "").split("/").at(-1);
+  return lastSegment === aiVersionSegments[kind] ? base : `${base}/${aiVersionSegments[kind]}`;
+}
 // A model provider. The product reaches the provider's own address unless the
 // connection names another one (a gateway, a regional address); that address is the
 // base the provider's paths are added to, and it has to be HTTPS and pass the host
 // guard like any other connection's host.
 export const aiConfig = z.object({
-  endpoint: z.url().optional(),
+  // The adapters append the protocol path to this base. Query strings and fragments
+  // would change where that path goes; credentials belong in the sealed secret.
+  endpoint: z
+    .url()
+    .optional()
+    .refine(
+      (value) => value === undefined || parsedAiBaseUrl(value) !== null,
+      "Use an HTTP(S) base URL without credentials, a query or a fragment",
+    ),
   developmentOnly: z.boolean().default(false),
 });
 // A key of Anthropic that is not tied to one workspace needs the id of the workspace
@@ -131,7 +172,6 @@ export const contextConfig = z.object({
 });
 export const contextSecret = z.object({ apiKey: z.string().min(1) });
 export const knowledgeKinds = ["github", "docs", "context"] as const;
-export const aiKinds = ["anthropic", "openai", "google"] as const;
 // One entry per kind and direction: how to check its configuration and secret.
 export const connectionTypes = {
   "imap:inbound": { config: imapConfig, secret: imapSecret, secretRequired: true },

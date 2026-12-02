@@ -1415,9 +1415,14 @@ A project can connect a model provider: the kinds `anthropic`, `openai` and `goo
 with the direction `ai` (C6-A1). They follow the rules above. The configuration is
 an optional `endpoint`, the base address that the paths of the provider are added to,
 for a gateway or a regional address; without one the provider's own address is used.
-An `endpoint` has to be HTTPS, passes the host guard like any other host and is
-checked again on every test; `developmentOnly` allows a plain address on a
-development stack. For `anthropic` there is an optional `workspaceId` (`wrkspc_…`): a key
+An `endpoint` may include a gateway path prefix and may end with the provider's version
+segment: `v1` for Anthropic and OpenAI, `v1beta` for Google. The product adds that
+segment when it is absent, so both `https://gateway.example/openai` and
+`https://gateway.example/api/v1` work for OpenAI. It must not contain credentials, a
+query or a fragment; the API key belongs in the secret. An endpoint has to be HTTPS,
+passes the host guard like any other host and is checked again on every test;
+`developmentOnly` allows an HTTP address on a development stack. For `anthropic` there
+is an optional `workspaceId` (`wrkspc_…`): a key
 that is not made inside one workspace is refused with 400 ("must include the
 anthropic-workspace-id header") unless that header names the workspace, and the test and
 every run then send it. A key made inside a workspace needs none, and the other kinds do
@@ -1430,13 +1435,18 @@ A test asks for the list of models, which needs the key and costs nothing:
 `x-goog-api-key` (Google). The key goes in a header and never in the address, and a
 redirect is not followed, since it would take the key to another host. A status of
 `401` or `403` is `auth_failed`, `429` is `rate_limited`, any other failure of the
-provider is `provider_error`; the codes name no host and no key. The paths and
-headers of Anthropic and OpenAI were checked against their documentation on
-2026-10-15. The documentation of Google shows the key as a query parameter for the
-list of models and the header for other calls; the header is used so that the key
-is not in an address, and it has not been tried against the live service. A
-connection says that a project may reach a provider; which task runs on which model,
-and whether ticket content may be sent at all, is decided by task profiles (C6-A2).
+provider is `provider_error`; the codes name no host and no key. A connection test
+checks the model-list endpoint only; it does not check the model selected by a task
+profile or make a generation request. For Google, the product uses `x-goog-api-key`
+for both model listing and generation. The Gemini REST API reference documents the
+`/v1beta/models` and `:generateContent` endpoints; live qualification for Google remains
+inconclusive because the recorded account's daily quota was exhausted before a fixture
+ran successfully. Anthropic's current docs recommend API version `2026-10-21`; the
+Anthropic SDK pinned here still sends `2023-06-01`, which was accepted by the historical
+qualification run. See the [provider audit](ai-provider-audit.md) for the dated evidence
+and the remaining limits. A connection says that a project may reach a provider; which
+task runs on which model, and whether ticket content may be sent at all, is decided by
+task profiles (C6-A2).
 
 ## Texts
 

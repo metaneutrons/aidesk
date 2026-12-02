@@ -3,6 +3,7 @@ import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import type { ZodType } from "zod";
+import { aiProviderBase, type AiKind } from "../domain/connections";
 // The one place that talks to a model provider. A call is one request: it is not
 // repeated by the SDK (`maxRetries: 0`), because a request whose outcome is unknown
 // may have been accepted, and it ends at a time limit.
@@ -25,7 +26,7 @@ export interface ToolCall {
   input: unknown;
 }
 export interface Call {
-  kind: "anthropic" | "openai" | "google";
+  kind: AiKind;
   // The base address of a connection that names its own, without the version path.
   endpoint: string | undefined;
   apiKey: string;
@@ -54,15 +55,8 @@ export interface Answer {
   };
 }
 export type Generate = (call: Call) => Promise<Answer>;
-// The version path that the paths of a provider live under, which the base address of
-// a connection leaves out.
-const versionPath = { anthropic: "/v1", openai: "/v1", google: "/v1beta" } as const;
 function modelOf(call: Call): LanguageModel {
-  const baseURL =
-    call.endpoint === undefined
-      ? {}
-      : { baseURL: `${call.endpoint.replace(/\/+$/, "")}${versionPath[call.kind]}` };
-  const settings = { apiKey: call.apiKey, ...baseURL };
+  const settings = { apiKey: call.apiKey, baseURL: aiProviderBase(call.kind, call.endpoint) };
   if (call.kind === "anthropic")
     return createAnthropic({
       ...settings,
