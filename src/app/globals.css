@@ -675,6 +675,10 @@ label {
     line-height: 1.75;
     overflow-wrap: anywhere;
 }
+.prose a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
 .prose p,
 .prose ul,
 .prose ol,
