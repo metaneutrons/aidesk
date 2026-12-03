@@ -338,16 +338,22 @@ export async function sendApnsWakeup(
   deviceToken: string,
   config: ApnsPushConfig,
   dependencies: PushTransportDependencies = {},
-  ticket?: { number: number; subject: string },
+  ticket?: { number: number; subject: string; requesterEmail?: string | null },
 ): Promise<PushTransportResult> {
   if (!/^[a-f0-9]{64}$/i.test(deviceToken)) throw new PushTransportError("invalid_apns_token");
   if (!/^[A-Za-z0-9.-]{1,255}$/.test(config.topic))
     throw new PushTransportError("invalid_apns_topic");
   const subject = ticket?.subject.replace(/\s+/gu, " ").trim();
   const preview = subject ? Array.from(subject).slice(0, 180).join("") : "";
+  const email = ticket?.requesterEmail?.trim();
+  const subtitle = email ? Array.from(email).slice(0, 254).join("") : "";
   const alert =
     ticket && preview
-      ? { title: "aidesk", body: `#${String(ticket.number)} · ${preview}` }
+      ? {
+          title: "aidesk",
+          ...(subtitle ? { subtitle } : {}),
+          body: `#${String(ticket.number)} · ${preview}`,
+        }
       : { title: "aidesk", "loc-key": "Your workspace has updates." };
   const origin = apnsHost(config.environment);
   const session = (dependencies.connectHttp2 ?? http2Connect)(origin);

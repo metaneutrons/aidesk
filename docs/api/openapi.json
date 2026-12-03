@@ -1459,7 +1459,8 @@
                           "type": "string",
                           "enum": [
                             "generic",
-                            "ticket"
+                            "ticket",
+                            "ticket_with_email"
                           ]
                         },
                         "categories": {
@@ -1883,7 +1884,8 @@
                         "type": "string",
                         "enum": [
                           "generic",
-                          "ticket"
+                          "ticket",
+                          "ticket_with_email"
                         ]
                       },
                       "categories": {

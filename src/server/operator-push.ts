@@ -394,6 +394,7 @@ export async function deliverOperatorPushWakeup(
       projectSettings: projects.settings,
       ticketNumber: tickets.number,
       ticketSubject: tickets.subject,
+      requesterEmail: tickets.requesterEmail,
     })
     .from(operatorPushDevices)
     .innerJoin(
@@ -453,11 +454,14 @@ export async function deliverOperatorPushWakeup(
 
   const credentials = JSON.parse(device.credentials) as
     { deviceToken: string } | WebPushSubscription;
+  const contentMode = applePushContentOf(delivery.projectSettings);
   const ticketAlert =
-    applePushContentOf(delivery.projectSettings) === "ticket" &&
-    delivery.ticketNumber !== null &&
-    delivery.ticketSubject !== null
-      ? { number: delivery.ticketNumber, subject: delivery.ticketSubject }
+    contentMode !== "generic" && delivery.ticketNumber !== null && delivery.ticketSubject !== null
+      ? {
+          number: delivery.ticketNumber,
+          subject: delivery.ticketSubject,
+          requesterEmail: contentMode === "ticket_with_email" ? delivery.requesterEmail : null,
+        }
       : undefined;
   const result =
     device.platform === "apns"

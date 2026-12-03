@@ -15,7 +15,9 @@ import {
   type RetentionKind,
 } from "../domain/retention";
 import {
-  applePushContentModes,
+  applePushContentMode,
+  applePushContentOf,
+  type ApplePushContentMode,
   configDocument,
   mergeConfig,
   type ConfigDocument,
@@ -50,6 +52,12 @@ function modeLabel(kind: NotificationKind, mode: RecipientMode): string {
       ? "configNotifyAssigneeOnly"
       : "configNotifyAssignee";
 }
+const applePushContentLabels = {
+  generic: "configApplePushContentGeneric",
+  ticket: "configApplePushContentTicket",
+  ticket_with_email: "configApplePushContentTicketWithEmail",
+} as const satisfies Record<ApplePushContentMode, string>;
+
 // The configuration of one project as the REST API offers it: read with its
 // version, checked or saved as a whole, and the changes waiting for approval.
 const readSchema = z.object({ version: z.number(), config: configDocument });
@@ -159,7 +167,7 @@ function showConfigValue(
     return new Intl.NumberFormat(locale).format(value);
   }
   if (key === "applePushContent")
-    return t(value === "ticket" ? "configApplePushContentTicket" : "configApplePushContentGeneric");
+    return t(applePushContentLabels[applePushContentOf({ applePushContent: value })]);
   if (key === "approvalPolicy")
     return t(value === "direct" ? "configPolicyDirect" : "configPolicyReview");
   if (key === "reopenMode")
@@ -764,16 +772,13 @@ export function Configuration({
               value={draft.applePushContent ?? "generic"}
               disabled={!canWrite || !canApprove}
               onChange={(event) => {
-                set("applePushContent", event.target.value === "ticket" ? "ticket" : "generic");
+                const parsed = applePushContentMode.safeParse(event.target.value);
+                if (parsed.success) set("applePushContent", parsed.data);
               }}
             >
-              {applePushContentModes.map((mode) => (
+              {applePushContentMode.options.map((mode) => (
                 <option key={mode} value={mode}>
-                  {t(
-                    mode === "ticket"
-                      ? "configApplePushContentTicket"
-                      : "configApplePushContentGeneric",
-                  )}
+                  {t(applePushContentLabels[mode])}
                 </option>
               ))}
             </select>

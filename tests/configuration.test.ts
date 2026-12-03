@@ -573,7 +573,7 @@ describe("the rules for the notifications of operators", () => {
 it("requires a human approver to share ticket subjects in Apple pushes and preserves the choice when older clients omit it", async () => {
   await reset();
   expect((await current()).applePushContent).toBe("generic");
-  const optIn = await edit({ applePushContent: "ticket" });
+  const optIn = await edit({ applePushContent: "ticket_with_email" });
   await expect(putConfig(writer, projectId, optIn)).rejects.toMatchObject({ status: 403 });
   await expect(putConfig(approvingAgent, projectId, optIn)).rejects.toMatchObject({ status: 403 });
   await expect(putConfig(manager, projectId, optIn)).resolves.toMatchObject({ outcome: "applied" });
@@ -583,7 +583,10 @@ it("requires a human approver to share ticket subjects in Apple pushes and prese
   await expect(putConfig(writer, projectId, previousClient)).resolves.toMatchObject({
     outcome: "applied",
   });
-  expect(await current()).toMatchObject({ name: "Updated project", applePushContent: "ticket" });
+  expect(await current()).toMatchObject({
+    name: "Updated project",
+    applePushContent: "ticket_with_email",
+  });
 });
 describe("the retention periods", () => {
   it("are off by default and read as off when the stored value is not valid", async () => {

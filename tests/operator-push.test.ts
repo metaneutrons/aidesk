@@ -309,6 +309,27 @@ describe("the APNs transport", () => {
       aps: { alert: { title: "aidesk", body: `#42 · Test ${"😊".repeat(175)}` } },
     });
   });
+  it("uses the sender address as a subtitle only when supplied", async () => {
+    const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const provider = mockApnsResponse(200);
+    await sendApnsWakeup(
+      "a".repeat(64),
+      {
+        teamId: "TEAM123456",
+        keyId: "KEY1234567",
+        privateKeyPem: key.privateKey.export({ type: "pkcs8", format: "pem" }),
+        topic: "test.example.aidesk",
+        environment: "production",
+      },
+      provider.dependencies,
+      { number: 42, subject: "Support request", requesterEmail: "sender@example.test" },
+    );
+    expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
+      aps: {
+        alert: { title: "aidesk", subtitle: "sender@example.test", body: "#42 · Support request" },
+      },
+    });
+  });
   it("uses the fixed Apple HTTP/2 endpoint, signs its provider token and collapses refreshes", async () => {
     const apns = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const config = {
