@@ -2413,7 +2413,7 @@
         "tags": [
           "AI"
         ],
-        "summary": "The profile of every task that asks a model (reply.draft, note.draft, image.read): connection, model, limits and whether it is on, with the version to name in a write. A task without a profile has version 0",
+        "summary": "The profile of every task that asks a model: connection, model, limits, whether it is on, and the last explicit synthetic test. A task without a profile has version 0",
         "x-required-access": "config.read",
         "x-mcp-tool": "ai_profiles_list",
         "parameters": [
@@ -2504,6 +2504,75 @@
                       "enabled": {
                         "type": "boolean",
                         "description": "When true, ticket content is sent to the provider of the connection"
+                      },
+                      "lastTest": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "succeeded",
+                                  "failed"
+                                ]
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "profileVersion": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "profileModel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "profileConnectionId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "model": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "code",
+                              "createdAt",
+                              "profileVersion",
+                              "profileModel",
+                              "profileConnectionId",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -2516,7 +2585,8 @@
                       "timeoutSeconds",
                       "maxOutputTokens",
                       "dailyTokenBudget",
-                      "enabled"
+                      "enabled",
+                      "lastTest"
                     ],
                     "additionalProperties": false
                   }
@@ -2815,6 +2885,143 @@
                     "changeId",
                     "diff",
                     "validated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/ai-profiles/{task}/test": {
+      "post": {
+        "operationId": "ai_profiles.test",
+        "tags": [
+          "AI"
+        ],
+        "summary": "Run an explicit synthetic test of a saved AI task profile. It may use the task's daily token budget and cannot perform product actions",
+        "x-required-access": "config.write",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "code": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "runId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "model": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "profileVersion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "profileModel": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "profileConnectionId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "code",
+                    "runId",
+                    "model",
+                    "profileVersion",
+                    "profileModel",
+                    "profileConnectionId"
                   ],
                   "additionalProperties": false
                 }
@@ -13442,11 +13649,31 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "expectedActions": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "add": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "remove": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
-                  "projectId",
-                  "actions"
+                  "projectId"
                 ]
               }
             }
@@ -16143,9 +16370,7 @@
                         }
                       },
                       "required": [
-                        "kind",
-                        "desk",
-                        "mail"
+                        "kind"
                       ],
                       "additionalProperties": false
                     }
@@ -18041,7 +18266,7 @@
         "tags": [
           "Privacy"
         ],
-        "summary": "Erase a ticket from the database and the storage; names the counts that the preview gave, and a different count is a conflict",
+        "summary": "Erase a ticket from the database and the storage; names the counts that the preview gave, and a different count is a conflict. requireJunk:true also conflicts if a spam ticket was restored before deletion",
         "x-required-access": "data.erase",
         "parameters": [
           {
@@ -18132,6 +18357,10 @@
                       "jobs",
                       "ingress"
                     ]
+                  },
+                  "requireJunk": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "required": [
@@ -18775,13 +19004,13 @@
         }
       }
     },
-    "/projects/{projectId}/requester-export": {
+    "/projects/{projectId}/requester-export/review": {
       "post": {
-        "operationId": "requester.export",
+        "operationId": "requester.export_review",
         "tags": [
           "Privacy"
         ],
-        "summary": "What the system holds about one requester of the project (tickets with their messages and notes, files, original mails, translations, portal records, mail that no ticket holds, entries of the audit about their tickets) as a .zip file for a request for information. The file is made for the request and kept nowhere; the export is an entry of the audit with the digest of the address",
+        "summary": "Read operator-written drafts that match a requester, in a separate review step before the requester export may include them; the review is audited without its content or address",
         "x-required-access": "data.export",
         "parameters": [
           {
@@ -18803,6 +19032,200 @@
                 "properties": {
                   "email": {
                     "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "drafts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "ticketId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "reply",
+                              "note",
+                              "firstEmail"
+                            ]
+                          },
+                          "contentMarkdown": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "contentDigest": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "lastHumanEditAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "discardedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "ticketId",
+                          "kind",
+                          "contentMarkdown",
+                          "version",
+                          "contentDigest",
+                          "subject",
+                          "createdAt",
+                          "lastHumanEditAt",
+                          "discardedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "drafts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/requester-export": {
+      "post": {
+        "operationId": "requester.export",
+        "tags": [
+          "Privacy"
+        ],
+        "summary": "What the system holds about one requester of the project as a .zip file for a request for information. Every matching operator-written draft needs a separate review and explicit include or withhold choice; the decision is bound to the reviewed version and content. The archive is made for the request and kept nowhere; its manifest reports unavailable objects and draft counts without listing withheld drafts",
+        "x-required-access": "data.export",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "reviewedDrafts": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        "contentDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "include": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "contentDigest",
+                        "include"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -21862,7 +22285,7 @@
         "tags": [
           "Junk"
         ],
-        "summary": "Tickets and mail in junk",
+        "summary": "Tickets and mail in junk, with restore and erasure permissions for each row",
         "x-required-access": "ticket.read",
         "parameters": [
           {
@@ -21922,6 +22345,9 @@
                       "canRestore": {
                         "type": "boolean"
                       },
+                      "canErase": {
+                        "type": "boolean"
+                      },
                       "mailbox": {
                         "type": [
                           "string",
@@ -21938,6 +22364,7 @@
                       "at",
                       "reason",
                       "canRestore",
+                      "canErase",
                       "mailbox"
                     ],
                     "additionalProperties": false
@@ -22352,6 +22779,27 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 2000
+            }
+          },
+          {
+            "name": "reminders",
+            "in": "query",
+            "required": false,
+            "description": "Only unresolved tickets with a reminder, ordered by ticket ID",
+            "schema": {
+              "type": "string",
+              "const": "scheduled"
+            }
+          },
+          {
+            "name": "afterReminderId",
+            "in": "query",
+            "required": false,
+            "description": "Continue a scheduled-reminder list after this ticket ID",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           },
           {
@@ -23338,6 +23786,94 @@
                   },
                   "required": [
                     "restored"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/junk/{ingressId}/erase": {
+      "post": {
+        "operationId": "junk.erase",
+        "tags": [
+          "Junk"
+        ],
+        "summary": "Permanently erase one quarantined inbound mail; requires data.erase in its project and returns shared or failed raw-object cleanup counts",
+        "x-required-access": "data.erase",
+        "parameters": [
+          {
+            "name": "ingressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "erased": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "objects": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "shared": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "failed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "removed",
+                        "shared",
+                        "failed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "erased",
+                    "objects"
                   ],
                   "additionalProperties": false
                 }

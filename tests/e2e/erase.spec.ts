@@ -89,9 +89,81 @@ test("erases a ticket and a requester after showing what goes", async ({ page, d
   const section = page.locator("section.erase-requester").filter({
     has: page.getByRole("heading", { name: `Erase a requester` }),
   });
-  await section.getByLabel("Address of the requester").fill(customer.toUpperCase());
-  await section.getByRole("button", { name: "Show what would be erased" }).click();
+  const requesterInput = section.getByLabel("Address of the requester");
+  const showRequester = section.getByRole("button", { name: "Show what would be erased" });
+  const other = `${desk.prefix}-erase-other@example.test`;
+  let releaseA!: () => void;
+  let reachedA!: () => void;
+  const delayedA = new Promise<void>((resolve) => {
+    releaseA = resolve;
+  });
+  const reachedRequestA = new Promise<void>((resolve) => {
+    reachedA = resolve;
+  });
+  const requesterPreviewUrl = `/api/v1/projects/${alpha.id}/erasure/requester`;
+  await page.route(
+    (url) => url.pathname === requesterPreviewUrl && url.searchParams.get("email") === customer,
+    async (route) => {
+      reachedA();
+      await delayedA;
+      await route.continue();
+    },
+  );
+  await requesterInput.fill(customer);
+  await showRequester.click();
+  await reachedRequestA;
+  const responseA = page.waitForResponse(
+    (response) =>
+      response.url().includes(requesterPreviewUrl) &&
+      response.url().includes(encodeURIComponent(customer)),
+  );
+  await requesterInput.fill(other);
+  releaseA();
+  await responseA;
+  await expect(section.getByRole("group", { name: `Erasing ${customer}` })).toHaveCount(0);
+  await page.unrouteAll();
+
+  await showRequester.click();
+  const shownOther = section.getByRole("group", { name: `Erasing ${other}` });
+  await expect(shownOther.getByText(`Erase all matching data for ${other}?`)).toBeVisible();
+
+  const draftOnly = `${desk.prefix}-draft-only@example.test`;
+  await page.route(
+    (url) => url.pathname === requesterPreviewUrl && url.searchParams.get("email") === draftOnly,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          counts: {
+            tickets: 0,
+            messages: 0,
+            attachments: 0,
+            originals: 0,
+            translations: 0,
+            issueLinks: 0,
+            portalRecords: 0,
+            runs: 0,
+            jobs: 0,
+            ingress: 0,
+            compositionDrafts: 1,
+          },
+          outOfReach: { webhookEvents: 0, issuesCreated: 0, exports: 0 },
+          tickets: [],
+        }),
+      }),
+  );
+  await requesterInput.fill(draftOnly);
+  await showRequester.click();
+  const shownDraft = section.getByRole("group", { name: `Erasing ${draftOnly}` });
+  await expect(shownDraft.getByText("1 composition draft", { exact: true })).toBeVisible();
+  await expect(shownDraft.getByRole("button", { name: "Erase for good" })).toBeEnabled();
+  await page.unrouteAll();
+
+  await requesterInput.fill(customer.toUpperCase());
+  await showRequester.click();
   const shown = section.getByRole("group", { name: `Erasing ${customer}` });
+  await expect(shown.getByText(`Erase all matching data for ${customer}?`)).toBeVisible();
   await expect(shown.getByText("2 tickets", { exact: true })).toBeVisible();
   await shown.getByRole("button", { name: "Erase for good" }).click();
   await expect(section.getByRole("status")).toContainText("Erased: 2 tickets");

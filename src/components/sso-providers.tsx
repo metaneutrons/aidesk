@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
 import { z } from "zod";
 import { Actions, Group, Row, Segmented } from "./form";
 // The identity providers of the installation, for its owner: registered, proved by their domain, tested, switched off
@@ -19,6 +20,7 @@ const providerSchema = z.object({
   operators: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })),
 });
 type Provider = z.infer<typeof providerSchema>;
+const providersSchema = z.array(providerSchema);
 const checkedSchema = providerSchema.extend({
   result: z.enum(["verified", "record_missing", "request_first", "already_verified"]),
 });
@@ -43,7 +45,11 @@ type Message =
 export function SsoProviders() {
   const t = useTranslations();
   const titleId = useId();
-  const [rows, setRows] = useState<Provider[] | null>(null);
+  const {
+    data: rows,
+    problem,
+    load,
+  } = useSettingsResource("/api/v1/sso-providers", providersSchema);
   const [records, setRecords] = useState<Record<string, z.infer<typeof recordSchema>>>({});
   const [tests, setTests] = useState<Record<string, z.infer<typeof testSchema>>>({});
   const [message, setMessage] = useState<{ text: Message; id: string } | null>(null);
@@ -53,14 +59,6 @@ export function SsoProviders() {
   const [editing, setEditing] = useState<string | null>(null);
   const [edit, setEdit] = useState<Record<string, string>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const load = useCallback(async () => {
-    const response = await fetch("/api/v1/sso-providers").catch(() => null);
-    const parsed = response?.ok ? z.array(providerSchema).safeParse(await response.json()) : null;
-    if (parsed?.success) setRows(parsed.data);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
   async function call(
     id: string,
     path: string,
@@ -109,7 +107,8 @@ export function SsoProviders() {
       }
     </Row>
   );
-  if (rows === null) return null;
+  if (rows === null || problem)
+    return <SettingsLoadState title={t("ssoTitle")} problem={problem} retry={load} />;
   const status = (row: Provider) =>
     row.disabled ? "ssoOff" : row.domainVerified ? "ssoVerified" : "ssoPending";
   return (

@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { useSettingsResource, SettingsLoadState } from "./settings-resource";
 import { z } from "zod";
 // The usage of one project: the calls of the AI by task and day, the mail by day and what is stored. It is read when
 // the block is opened, and again when the number of days is changed.
@@ -22,7 +23,6 @@ const usageSchema = z.object({
   mail: z.array(z.object({ day: z.string(), received: z.number(), sent: z.number() })),
   storage: z.object({ files: z.number(), bytes: z.number(), rawMails: z.number() }),
 });
-type Usage = z.infer<typeof usageSchema>;
 const choices = [7, 14, 30, 90];
 export function UsagePanel({
   projectId,
@@ -35,38 +35,25 @@ export function UsagePanel({
 }) {
   const t = useTranslations();
   const titleId = useId();
-  const [usage, setUsage] = useState<Usage | null>(null);
   const [days, setDays] = useState(14);
-  const [failed, setFailed] = useState(false);
   const number = new Intl.NumberFormat(locale);
-  const load = useCallback(
-    async (count: number) => {
-      setFailed(false);
-      const response = await fetch(
-        `/api/v1/projects/${projectId}/usage?days=${String(count)}`,
-      ).catch(() => null);
-      const parsed = response?.ok ? usageSchema.safeParse(await response.json()) : null;
-      if (parsed?.success) setUsage(parsed.data);
-      else setFailed(true);
-    },
-    [projectId],
+  const { data, problem, load } = useSettingsResource(
+    `/api/v1/projects/${projectId}/usage?days=${String(days)}`,
+    usageSchema,
   );
-  // The topic shows the usage at once.
-  useEffect(() => {
-    void load(14);
-  }, [load]);
+  const usage = data?.days === days ? data : null;
   return (
     <section className="connections usage" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("usageTitle", { project: name })}</h3>
       <p className="muted">{t("usageHint")}</p>
       <label className="usage-days">
-        <span>{t("usageDays")}</span>
+        <span id={`${titleId}-period`}>{t("usageDays")}</span>
         <select
+          aria-labelledby={`${titleId}-period`}
           value={days}
           onChange={(event) => {
             const next = Number(event.target.value);
             setDays(next);
-            void load(next);
           }}
         >
           {choices.map((choice) => (
@@ -76,12 +63,10 @@ export function UsagePanel({
           ))}
         </select>
       </label>
-      {failed && (
-        <p className="error" role="alert">
-          {t("usageError")}
-        </p>
+      {(!usage || problem) && (
+        <SettingsLoadState title={t("usageDays")} problem={problem} retry={load} />
       )}
-      {usage && (
+      {usage && !problem && (
         <>
           <h4>{t("usageAi")}</h4>
           {usage.ai.length === 0 ? (

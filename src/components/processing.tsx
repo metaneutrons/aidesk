@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId } from "react";
 import { useTranslations } from "next-intl";
-import { z } from "zod";
 import { processingOverview, type ProcessingEntry } from "../domain/processing";
 // Where the content of the tickets of a project goes: the outgoing mail connection, the models of the tasks, the
 // sources of knowledge and the webhooks, with the address, what each receives and what is missing. The page reads the
@@ -11,19 +11,19 @@ const taskLabel = (task: string) => `aiTask_${task.replace(".", "_")}`;
 export function Processing({ projectId, name }: { projectId: string; name: string }) {
   const t = useTranslations();
   const titleId = useId();
-  const [overview, setOverview] = useState<z.infer<typeof processingOverview> | null>(null);
-  useEffect(() => {
-    const run = { current: true };
-    void (async () => {
-      const response = await fetch(`/api/v1/projects/${projectId}/processing`).catch(() => null);
-      const parsed = response?.ok ? processingOverview.safeParse(await response.json()) : null;
-      if (parsed?.success && run.current) setOverview(parsed.data);
-    })();
-    return () => {
-      run.current = false;
-    };
-  }, [projectId]);
-  if (overview === null) return null;
+  const {
+    data: overview,
+    problem,
+    load,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/processing`, processingOverview);
+  if (!overview || problem)
+    return (
+      <SettingsLoadState
+        title={t("processingTitle", { project: name })}
+        problem={problem}
+        retry={load}
+      />
+    );
   const label = (entry: ProcessingEntry) =>
     entry.task ? t(taskLabel(entry.task)) : entry.name || t("processingNothing");
   return (

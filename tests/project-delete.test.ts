@@ -302,6 +302,17 @@ describe("the export of a project", () => {
   it("holds the rows, the settings and every object of the project and nothing of another project", async () => {
     await fill(projectD, `Subject D ${run}`, objects.rawD, objects.fileD);
     await fill(projectE, `Subject E ${run}`, objects.rawE, objects.fileE);
+    await db()
+      .insert(audit)
+      .values({
+        projectId: projectD,
+        actorId: "legacy-audit-row",
+        action: "legacy.sensitive",
+        detail: {
+          token: `legacy-audit-token-${run}`,
+          endpoint: `https://hooks.example.test/in?token=legacy-audit-token-${run}`,
+        },
+      });
     const owner = ownerPrincipal;
     const made = await exportOf(owner);
     const files = unzipSync(
@@ -322,6 +333,8 @@ describe("the export of a project", () => {
     );
     expect(text("tickets.ndjson")).toContain(`Subject D ${run}`);
     expect(text("messages.ndjson")).toContain(`Question of Subject D ${run}`);
+    expect(text("audit.ndjson")).not.toContain(`legacy-audit-token-${run}`);
+    expect(text("audit.ndjson")).toContain("[withheld]");
     expect(Buffer.from(files[`objects/${objects.rawD}`] ?? [])).toEqual(bytesOf.rawD);
     expect(Buffer.from(files[`objects/${objects.fileD}`] ?? [])).toEqual(bytesOf.fileD);
     const manifest = JSON.parse(text("manifest.json")) as {

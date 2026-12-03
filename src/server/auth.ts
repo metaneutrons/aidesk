@@ -15,6 +15,7 @@ import { passwordSignInAllowed } from "./owner";
 import { auditSsoSignIn } from "./sso-audit";
 import { assertSsoProvisioning, auditSsoProvisioned, providerOfSignIn } from "./sso-provisioning";
 import { auditPasskeySignIn, guardPasskeyRoutes, passkeys2FA, passkeyStatus } from "./passkey";
+import { discardOAuthIdToken } from "./oauth-token-retention";
 function createAuth() {
   return betterAuth({
     appName: "aidesk",
@@ -57,6 +58,16 @@ function createAuth() {
               expiresAt: new Date(Date.now() + (await getLimits()).sessionHours * 3_600_000),
             },
           }),
+        },
+      },
+      account: {
+        // Better Auth stores ID tokens in plaintext even when encryptOAuthTokens is enabled. The
+        // application does not need them after sign-in; access and refresh tokens remain encrypted.
+        create: {
+          before: (created) => Promise.resolve({ data: discardOAuthIdToken(created) }),
+        },
+        update: {
+          before: (updated) => Promise.resolve({ data: discardOAuthIdToken(updated) }),
         },
       },
     },

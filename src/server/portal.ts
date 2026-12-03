@@ -211,6 +211,14 @@ export async function getPortalTicket(
 ) {
   const grant = await resolvePortalGrant(token, host);
   if (!grant) throw new DomainError("not_found", 404);
+  return portalConversation(grant, language);
+}
+
+export async function portalConversation(
+  grant: NonNullable<Awaited<ReturnType<typeof resolvePortalGrant>>>,
+  language?: string,
+) {
+  const { ticketId } = grant;
   const [row] = await db()
     .select({
       number: tickets.number,
@@ -226,14 +234,14 @@ export async function getPortalTicket(
     })
     .from(tickets)
     .innerJoin(projects, eq(projects.id, tickets.projectId))
-    .where(eq(tickets.id, grant.ticketId));
+    .where(eq(tickets.id, ticketId));
   if (!row) throw new DomainError("not_found", 404);
   const conversation = await db()
     .select()
     .from(messages)
     .where(
       and(
-        eq(messages.ticketId, grant.ticketId),
+        eq(messages.ticketId, ticketId),
         eq(messages.internal, false),
         inArray(messages.deliveryState, ["received", "sent"]),
       ),

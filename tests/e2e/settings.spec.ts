@@ -1,9 +1,201 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { expect, openSettings, remote, test } from "./fixtures";
 import { createIdpUser, deleteIdpUser } from "./keycloak";
 // Operator and token administration through the settings view.
 test.describe.configure({ mode: "serial" });
+test("keeps the person form after the server rejects an operator", async ({ page, signIn }) => {
+  await signIn();
+  await page.route("**/api/v1/operators", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: '{"error":"invalid_input"}',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/?settings=people");
+  const form = page
+    .locator("form")
+    .filter({ has: page.getByRole("heading", { name: "Add operator" }) });
+  await form.getByLabel("Name").fill("Unchanged name");
+  await form.getByLabel("Email address").fill("unchanged@example.test");
+  await form.getByRole("button", { name: "Add operator" }).click();
+  await expect(form.getByRole("alert")).toHaveText(
+    "The operator could not be created. Check the name and email address, then try again.",
+  );
+  await expect(form.getByLabel("Name")).toHaveValue("Unchanged name");
+  await expect(form.getByLabel("Email address")).toHaveValue("unchanged@example.test");
+});
+
+test("shows a retry when the operator directory cannot be loaded", async ({ page, signIn }) => {
+  await signIn();
+  let attempts = 0;
+  await page.route("**/api/v1/operators", async (route) => {
+    if (route.request().method() === "GET" && attempts++ === 0) {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: '{"error":"error"}',
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/?settings=people");
+  await expect(page.locator(".settings-detail-body").getByRole("alert")).toContainText(
+    "This section could not be loaded.",
+  );
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("region", { name: "Operators" })).toBeVisible();
+  expect(attempts).toBe(2);
+});
+
+test("requires a deliberate project choice for an invalid settings link", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.goto(`/?settings=general&project=${randomUUID()}`);
+  await expect(page.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
+  const projectRequired = page.locator(".settings-project-required");
+  await expect(projectRequired.getByRole("alert")).toHaveText(
+    "This link names a project that is unavailable to your account. Choose an available project to continue.",
+  );
+  await expect(projectRequired).toBeVisible();
+  await projectRequired.getByLabel("Project").selectOption(desk.projects.alpha.id);
+  await expect(page).toHaveURL(new RegExp(`project=${desk.projects.alpha.id}`));
+  await expect(page.locator(".settings-project-required")).toHaveCount(0);
+  await expect(
+    page.locator(".settings-detail-head").getByText(desk.projects.alpha.name, { exact: true }),
+  ).toBeVisible();
+});
+
+test("does not fall back when a readable project lacks the requested settings topic", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.goto(`/?settings=general&project=${desk.projects.beta.id}`);
+  await expect(page.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
+  const projectRequired = page.locator(".settings-project-required");
+  await expect(projectRequired.getByRole("alert")).toHaveText(
+    "This link names a project that is unavailable to your account. Choose an available project to continue.",
+  );
+  await expect(page.getByLabel("Project badge")).toHaveCount(0);
+  await projectRequired.getByLabel("Project").selectOption(desk.projects.alpha.id);
+  await expect(page).toHaveURL(new RegExp(`settings=general&project=${desk.projects.alpha.id}`));
+  await expect(page.getByLabel("Project badge")).toBeVisible();
+});
+
+test("keeps mail design drafts and previews scoped to the selected project and version", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.goto("/");
+  await openSettings(page, "Mail design");
+  const section = page.getByRole("region", { name: "Mail design" });
+  const project = section.getByLabel("Project for the mail design");
+  const form = section.locator("form");
+  const frame = section.frameLocator("iframe");
+  const alphaHeader = `Unique Alpha header ${desk.run}`;
+  const gammaHeader = `Unique Gamma header ${desk.run}`;
+
+  await project.selectOption(desk.projects.alpha.id);
+  await form.getByLabel("Header text").fill(alphaHeader);
+  await form.getByRole("button", { name: "Preview draft" }).click();
+  await expect(frame.getByText(alphaHeader)).toBeVisible();
+
+  await project.selectOption(desk.projects.gamma.id);
+  const gammaField = form.getByLabel("Header text");
+  await expect(gammaField).not.toHaveValue(alphaHeader);
+  await gammaField.fill(gammaHeader);
+  await form.getByRole("button", { name: "Preview draft" }).click();
+  await expect(frame.getByText(gammaHeader)).toBeVisible();
+
+  await section.getByRole("button", { name: "Show: Built-in design" }).click();
+  await expect(section.getByRole("heading", { name: /Preview: Built-in design/ })).toBeVisible();
+  await expect(frame.getByText(gammaHeader)).toHaveCount(0);
+
+  await project.selectOption(desk.projects.alpha.id);
+  await expect(form.getByLabel("Header text")).toHaveValue(alphaHeader);
+  await form.getByRole("button", { name: "Preview draft" }).click();
+  await expect(frame.getByText(alphaHeader)).toBeVisible();
+  await expect(frame.getByText(gammaHeader)).toHaveCount(0);
+});
+
+test("saving one project text keeps another prepared text draft", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.goto("/");
+  await openSettings(page, "Texts", desk.projects.alpha.name);
+  const section = page.getByRole("region", { name: "Texts" });
+  const acknowledgement = section.getByRole("group", {
+    name: "The mail that acknowledges a new ticket to the customer",
+  });
+  const portalLine = section.getByRole("group", {
+    name: "The line in a mail that leads to the ticket page; the link follows it",
+  });
+  const acknowledgementText = `Acknowledgement ${desk.run} #{number}`;
+  const portalText = `Portal line ${desk.run}`;
+  await acknowledgement.locator("summary").click();
+  await portalLine.locator("summary").click();
+  await acknowledgement
+    .getByLabel("The mail that acknowledges a new ticket to the customer (English)")
+    .fill(acknowledgementText);
+  await portalLine
+    .getByLabel("The line in a mail that leads to the ticket page; the link follows it (English)")
+    .fill(portalText);
+  await acknowledgement.getByRole("button", { name: "Save English text" }).click();
+  await expect(section.getByText("Saved.")).toBeVisible();
+  await expect(
+    portalLine.getByLabel(
+      "The line in a mail that leads to the ticket page; the link follows it (English)",
+    ),
+  ).toHaveValue(portalText);
+  await expect(portalLine.getByRole("button", { name: "Save English text" })).toBeEnabled();
+});
+
+test.describe("people on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("moves focus between the topic and list and keeps the table inside the detail", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn();
+    await page.goto("/?settings=");
+    const list = page.getByRole("complementary", { name: "Topics" });
+    const people = list.getByRole("link", { name: "People" });
+    await people.click();
+    const heading = page.getByRole("heading", { level: 2, name: "People" });
+    await expect(heading).toBeFocused();
+    await expect(page.getByRole("region", { name: "Operators" })).toBeVisible();
+    const dimensions = await page
+      .locator(".settings-detail-body[data-topic='people']")
+      .evaluate((detail) => ({
+        width: detail.clientWidth,
+        scrollWidth: detail.scrollWidth,
+        viewport: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+      }));
+    expect(dimensions.width).toBeLessThanOrEqual(dimensions.viewport);
+    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
+    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewport);
+    await page.locator(".settings-back").click();
+    await expect(people).toBeFocused();
+  });
+});
+
 test("an operator added in settings signs in through SSO with the granted access", async ({
   page,
   desk,

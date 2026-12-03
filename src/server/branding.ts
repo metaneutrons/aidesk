@@ -1,3 +1,4 @@
+import type { Locale } from "../domain/locale";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { permits, type Principal } from "../domain/permissions";
 import { db } from "./db";
 import { audit, portalBranding } from "./db/schema";
 import { DomainError } from "./errors";
-import { resolvePortalGrant } from "./portal";
+import { resolvePortalGrant, portalConversation } from "./portal";
 import type { PortalHost } from "./portal-domains";
 import { deleteObjects, getObject, putObject } from "./storage";
 // How a project brands its customer page. A person with the right to change the configuration sets it, a person
@@ -136,4 +137,16 @@ export async function readPortalLogo(token: unknown, host: PortalHost | null) {
   const grant = await resolvePortalGrant(token, host);
   if (!grant) throw new DomainError("not_found", 404);
   return logoOf(await rowOf(grant.projectId));
+}
+
+export async function getBrandedPortalPage(
+  token: unknown,
+  browserLocale: Locale,
+  host: PortalHost | null,
+) {
+  const grant = await resolvePortalGrant(token, host);
+  if (!grant) throw new DomainError("not_found", 404);
+  const branding = await brandingOfPage(grant.projectId);
+  const locale = branding.language ?? browserLocale;
+  return { branding, locale, view: await portalConversation(grant, locale) };
 }

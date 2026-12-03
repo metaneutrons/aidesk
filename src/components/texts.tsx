@@ -1,9 +1,11 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Disclosure, Group, Row, Segmented } from "./form";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useSettingsLeaveGuard } from "./settings-leave-guard";
 // The wording a project sets for itself: the acknowledgement, the line before
 // the ticket link and the texts of the customer page. Each text has built-in
 // wording in English and German; saving sets the project's own, and returning
@@ -17,9 +19,13 @@ const entrySchema = z.object({
   languages: z.object({ en: language, de: language }),
 });
 type Entry = z.infer<typeof entrySchema>;
+const entriesSchema = z.array(entrySchema);
 type Lang = "en" | "de";
 type Message = "textApplied" | "textProposed" | "configStale" | "error";
 const languageNames: Record<Lang, string> = { en: "English", de: "Deutsch" };
+function omitDraft(drafts: Record<string, string>, id: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(drafts).filter(([key]) => key !== id));
+}
 export function Texts({
   projectId,
   name,
@@ -32,31 +38,44 @@ export function Texts({
   const t = useTranslations();
   const router = useRouter();
   const titleId = useId();
-  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const resource = useSettingsResource(`/api/v1/projects/${projectId}/texts`, entriesSchema);
+  const entries = resource.data;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
   const [message, setMessage] = useState<Message | null>(null);
   // The text that is being translated, and why a suggestion could not be made.
   const [working, setWorking] = useState<string | null>(null);
   // The language that each text shows; a text opens in English.
   const [shownLanguage, setShownLanguage] = useState<Record<string, Lang>>({});
   const [suggestFailed, setSuggestFailed] = useState<string | null>(null);
-  // Drafts are cleared only after a save, so a slower load never takes away what
-  // a person has typed.
-  const load = useCallback(
-    async (clearDrafts = false) => {
-      const response = await fetch(`/api/v1/projects/${projectId}/texts`).catch(() => null);
-      const parsed = response?.ok ? z.array(entrySchema).safeParse(await response.json()) : null;
-      if (parsed?.success) {
-        setEntries(parsed.data);
-        if (clearDrafts) setDrafts({});
-      }
-    },
-    [projectId],
+  const dirty = Boolean(
+    entries?.some((entry) =>
+      (Object.keys(languageNames) as Lang[]).some((lang) => {
+        const id = `${entry.key}:${lang}`;
+        return (
+          drafts[id] !== undefined &&
+          drafts[id] !== (entry.languages[lang].own ?? entry.languages[lang].default)
+        );
+      }),
+    ),
   );
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useSettingsLeaveGuard(dirty);
+
+  const updateDraft = useCallback((entry: Entry, lang: Lang, value: string) => {
+    const id = `${entry.key}:${lang}`;
+    const baseline = entry.languages[lang].own ?? entry.languages[lang].default;
+    setDrafts((current) => {
+      if (value === baseline) {
+        if (current[id] === undefined) return current;
+        return omitDraft(current, id);
+      }
+      return { ...current, [id]: value };
+    });
+  }, []);
   async function write(entry: Entry, lang: Lang, text: string | null) {
+    const id = `${entry.key}:${lang}`;
+    const submittedDraft = draftsRef.current[id];
     setMessage(null);
     const response = await fetch(`/api/v1/projects/${projectId}/texts/${entry.key}/${lang}`, {
       method: "PUT",
@@ -67,14 +86,23 @@ export function Texts({
         idempotencyKey: crypto.randomUUID(),
       }),
     }).catch(() => null);
-    if (!response?.ok) setMessage(response?.status === 409 ? "configStale" : "error");
-    else setMessage(response.status === 202 ? "textProposed" : "textApplied");
-    await load(true);
+    if (!response?.ok) {
+      setMessage(response?.status === 409 ? "configStale" : "error");
+      if (response?.status === 409) void resource.load();
+      return;
+    }
+    setMessage(response.status === 202 ? "textProposed" : "textApplied");
+    setDrafts((current) => {
+      if (current[id] !== submittedDraft) return current;
+      return omitDraft(current, id);
+    });
+    await resource.load();
     router.refresh();
   }
   // The wording in the other language as a suggestion in the field, to read, edit and save.
   async function suggest(entry: Entry, lang: Lang, from: Lang): Promise<void> {
     const id = `${entry.key}:${lang}`;
+    const draftAtStart = draftsRef.current[id];
     setWorking(id);
     setSuggestFailed(null);
     const response = await fetch(`/api/v1/projects/${projectId}/texts/${entry.key}/translate`, {
@@ -85,15 +113,30 @@ export function Texts({
     const body: unknown = response ? await response.json().catch(() => null) : null;
     const text = z.object({ text: z.string() }).safeParse(body);
     const code = z.object({ error: z.string() }).safeParse(body);
-    if (response?.ok && text.success)
-      setDrafts((current) => ({ ...current, [id]: text.data.text }));
-    else setSuggestFailed(code.success ? code.data.error : "unavailable");
+    if (response?.ok && text.success) {
+      if (draftsRef.current[id] === draftAtStart) updateDraft(entry, lang, text.data.text);
+    } else setSuggestFailed(code.success ? code.data.error : "unavailable");
     setWorking(null);
   }
-  if (entries === null) return null;
+  if (entries === null)
+    return (
+      <SettingsLoadState
+        title={t("textsTitle", { project: name })}
+        problem={resource.problem}
+        retry={() => void resource.load()}
+      />
+    );
   return (
     <section className="texts" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("textsTitle", { project: name })}</h3>
+      {resource.problem && (
+        <p className="error" role="alert">
+          {t(resource.problem === "denied" ? "settingsNoAccess" : "settingsLoadFailed")}{" "}
+          <button type="button" className="secondary" onClick={() => void resource.load()}>
+            {t("retryLoad")}
+          </button>
+        </p>
+      )}
       <p className="muted">{t("textsHint")}</p>
       <Group>
         {entries.map((entry) => {
@@ -127,7 +170,7 @@ export function Texts({
                     label: languageNames[code],
                   }))}
                   onChange={(next) => {
-                    setShownLanguage({ ...shownLanguage, [entry.key]: next });
+                    setShownLanguage((current) => ({ ...current, [entry.key]: next }));
                   }}
                 />
                 <Row label={`${entry.description} (${languageNames[lang]})`} stacked>
@@ -139,7 +182,7 @@ export function Texts({
                       disabled={!canWrite}
                       maxLength={2000}
                       onChange={(event) => {
-                        setDrafts({ ...drafts, [id]: event.target.value });
+                        updateDraft(entry, lang, event.target.value);
                       }}
                     />
                   )}

@@ -46,6 +46,8 @@ export interface AiRequest {
   tools?: Record<string, CallTool>;
   // A shorter wait than the profile allows, for a caller that has others waiting for it.
   maxWaitSeconds?: number;
+  // An explicit diagnostic may reserve less output than the profile maximum.
+  maxOutputTokens?: number;
   actor: { id: string; kind: "human" | "agent" | "system" };
 }
 export type AiOutcome =
@@ -74,6 +76,9 @@ export type AiOutcome =
 export interface AiDeps {
   generate?: Generate;
   now?: () => Date;
+  // Internal observation point for a caller that must record which saved profile
+  // the run actually used, even if a concurrent edit arrives during the call.
+  profileSnapshot?: (profile: { version: number; connectionId: string; model: string }) => void;
 }
 const kinds = ["anthropic", "openai", "google"] as const;
 type Kind = (typeof kinds)[number];
@@ -274,6 +279,11 @@ export async function runAiTask(request: AiRequest, deps: AiDeps = {}): Promise<
     .from(aiProfiles)
     .where(and(eq(aiProfiles.projectId, request.projectId), eq(aiProfiles.task, request.task)));
   if (!profile) return fail("ai_not_configured");
+  deps.profileSnapshot?.({
+    version: profile.version,
+    connectionId: profile.connectionId,
+    model: profile.model,
+  });
   const known = { profileVersion: profile.version, model: profile.model };
   if (!profile.enabled) return fail("ai_disabled", known);
   // The connection that a model is asked through: of this project, to a model provider, ready, with
@@ -316,6 +326,13 @@ export async function runAiTask(request: AiRequest, deps: AiDeps = {}): Promise<
   const target = await prepare(profile.connectionId);
   const withConnection = { ...known, connectionId: profile.connectionId };
   if (!target) return fail("ai_not_configured", withConnection);
+  const maxOutputTokens = Math.max(
+    1,
+    Math.min(
+      profile.maxOutputTokens,
+      Math.trunc(request.maxOutputTokens ?? profile.maxOutputTokens),
+    ),
+  );
   // The share of the budget this run holds while it runs: the input as estimated and
   // the longest answer the profile allows.
   const held =
@@ -337,7 +354,7 @@ export async function runAiTask(request: AiRequest, deps: AiDeps = {}): Promise<
       (sum, file) => sum + estimateFileTokens(file.mediaType, file.data.length),
       0,
     ) +
-    profile.maxOutputTokens;
+    maxOutputTokens;
   const day = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
   if (held > profile.dailyTokenBudget) return fail("ai_budget_exceeded", withConnection);
   const [reserved] = await db()
@@ -381,7 +398,7 @@ export async function runAiTask(request: AiRequest, deps: AiDeps = {}): Promise<
           files: request.files,
           messages: request.messages,
           tools: request.tools,
-          maxOutputTokens: profile.maxOutputTokens,
+          maxOutputTokens,
           timeoutMs: Math.min(profile.timeoutSeconds, request.maxWaitSeconds ?? Infinity) * 1000,
         }),
       };

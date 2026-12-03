@@ -3,7 +3,7 @@ import { translateTemplate, translateTemplateInput } from "../../translate-text"
 import { configDecision, configWrite } from "../../../domain/configuration";
 import { decideConfigChange, getConfig, listConfigChanges, putConfig } from "../../configuration";
 import { aiProfileWrite } from "../../../domain/ai";
-import { listAiProfiles, setAiProfile } from "../../ai-profiles";
+import { listAiProfiles, setAiProfile, testAiProfile } from "../../ai-profiles";
 import { listTextVersions, listTexts, setText, textWrite } from "../../texts";
 import {
   cannedForTicket,
@@ -96,7 +96,7 @@ export const ConfigurationRoutes: Route[] = [
     path: "/projects/{projectId}/ai-profiles",
     tag: "AI",
     summary:
-      "The profile of every task that asks a model (reply.draft, note.draft, image.read): connection, model, limits and whether it is on, with the version to name in a write. A task without a profile has version 0",
+      "The profile of every task that asks a model: connection, model, limits, whether it is on, and the last explicit synthetic test. A task without a profile has version 0",
     access: "config.read",
     response: list(out.aiProfileEntry),
     run: ({ principal, params }) => listAiProfiles(principal, params.projectId ?? ""),
@@ -126,6 +126,22 @@ export const ConfigurationRoutes: Route[] = [
       );
       return result.outcome === "proposed" && !result.validated ? new Reply(result, 202) : result;
     },
+  },
+  {
+    id: "ai_profiles.test",
+    mcp: {
+      not: "An explicit human action sends only a synthetic prompt to the configured provider",
+    },
+    method: "POST",
+    path: "/projects/{projectId}/ai-profiles/{task}/test",
+    tag: "AI",
+    summary:
+      "Run an explicit synthetic test of a saved AI task profile. It may use the task's daily token budget and cannot perform product actions",
+    access: "config.write",
+    body: z.strictObject({}),
+    response: out.aiProfileTest,
+    run: ({ principal, params }) =>
+      testAiProfile(principal, params.projectId ?? "", params.task ?? ""),
   },
   {
     id: "texts.list",

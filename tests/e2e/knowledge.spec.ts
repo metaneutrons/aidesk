@@ -24,3 +24,42 @@ test("searches the knowledge of the project and says that it has no sources", as
     .analyze();
   expect(scan.violations.map((violation) => violation.id)).toEqual([]);
 });
+
+test("clears an earlier answer when a new knowledge query fails", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  await signIn();
+  await page.route("**/knowledge?q=*", (route) => {
+    if (!route.request().url().endsWith("=printer")) return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: {
+        passages: [
+          {
+            connectionId: "connection",
+            kind: "wiki",
+            source: "Office",
+            reference: "manual",
+            title: "Printer manual",
+            text: "Service guide",
+            fetchedAt: new Date().toISOString(),
+          },
+        ],
+        sources: [],
+      },
+    });
+  });
+  await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
+  const panel = page.getByRole("region", { name: "Ticket" });
+  await panel.getByText("Knowledge", { exact: true }).click();
+  const field = panel.getByRole("searchbox", { name: "Words to search for" });
+  await field.fill("printer");
+  await field.press("Enter");
+  await expect(panel.getByText("Printer manual")).toBeVisible();
+  await field.fill("invoice");
+  await expect(panel.getByText("Printer manual")).toHaveCount(0);
+  await field.press("Enter");
+  await expect(panel.locator(".knowledge [role=alert]")).toBeVisible();
+  await expect(panel.getByText("Printer manual")).toHaveCount(0);
+});

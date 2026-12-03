@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { ConnectionForm } from "./connection-form";
@@ -18,6 +19,7 @@ const connectionSchema = z.object({
   secretSet: z.boolean(),
 });
 type Connection = z.infer<typeof connectionSchema>;
+const rowsSchema = z.array(connectionSchema);
 export function Connections({
   projectId,
   name,
@@ -29,18 +31,14 @@ export function Connections({
 }) {
   const t = useTranslations();
   const titleId = useId();
-  const [rows, setRows] = useState<Connection[] | null>(null);
   const [message, setMessage] = useState<"error" | "connectionProposed" | null>(null);
   // The form that is open: a new connection, or the connection that is changed.
   const [editing, setEditing] = useState<Connection | "new" | null>(null);
-  const load = useCallback(async () => {
-    const response = await fetch(`/api/v1/projects/${projectId}/connections`).catch(() => null);
-    const parsed = response?.ok ? z.array(connectionSchema).safeParse(await response.json()) : null;
-    if (parsed?.success) setRows(parsed.data);
-  }, [projectId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {
+    data: rows,
+    problem: loadProblem,
+    load,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/connections`, rowsSchema);
   async function run(row: Connection, action: "test" | "disable") {
     setMessage(null);
     const response = await fetch(`/api/v1/projects/${projectId}/connections/${row.id}/${action}`, {
@@ -53,7 +51,14 @@ export function Connections({
     await load();
     onChanged();
   }
-  if (rows === null) return null;
+  if (rows === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("connectionsTitle", { project: name })}
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   return (
     <section className="connections" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("connectionsTitle", { project: name })}</h3>

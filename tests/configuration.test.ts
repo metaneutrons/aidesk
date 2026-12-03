@@ -11,6 +11,7 @@ import {
   listConfigChanges,
   putConfig,
 } from "../src/server/configuration";
+import { mergeConfig } from "../src/domain/configuration";
 import { issueAgentToken, setProjectSettings } from "../src/server/operations";
 import type { Action, Principal } from "../src/domain/permissions";
 const projectId = randomUUID();
@@ -135,6 +136,30 @@ describe("reading the configuration", () => {
     await expect(getConfig(plain, projectId)).rejects.toMatchObject({ code: "not_found" });
     await expect(getConfig(elsewhere, projectId)).rejects.toMatchObject({ code: "not_found" });
     await expect(listConfigChanges(plain, projectId)).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+describe("merging a stale configuration draft", () => {
+  it("keeps independent edits and reports overlapping fields for a choice", async () => {
+    await reset();
+    const base = await current();
+    const local = { ...base, name: "My name", warnHours: 6, retentionTicketsDays: 30 };
+    const currentValue = {
+      ...base,
+      color: "#345678",
+      warnHours: 8,
+      retentionTicketsDays: 90,
+    };
+    const merged = mergeConfig(base, local, currentValue);
+    expect(merged.config).toMatchObject({
+      name: "My name",
+      color: "#345678",
+      warnHours: 6,
+      retentionTicketsDays: 30,
+    });
+    expect(merged.conflicts).toEqual([
+      { key: "warnHours", local: 6, current: 8 },
+      { key: "retentionTicketsDays", local: 30, current: 90 },
+    ]);
   });
 });
 describe("writing as a person", () => {

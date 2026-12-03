@@ -276,13 +276,23 @@ export async function setPreferences(principal: Principal, input: unknown) {
   const userId = human(principal);
   const { preferences } = preferenceInput.parse(input);
   await db().transaction(async (tx) => {
-    for (const entry of preferences)
+    // Acquire row locks in the same order for concurrent multi-event updates.
+    for (const entry of preferences.sort((a, b) => a.kind.localeCompare(b.kind)))
       await tx
         .insert(notificationPreferences)
-        .values({ userId, kind: entry.kind, desk: entry.desk, mail: entry.mail })
+        .values({
+          userId,
+          kind: entry.kind,
+          desk: entry.desk ?? preferenceDefaults.desk,
+          mail: entry.mail ?? preferenceDefaults.mail,
+        })
         .onConflictDoUpdate({
           target: [notificationPreferences.userId, notificationPreferences.kind],
-          set: { desk: entry.desk, mail: entry.mail, updatedAt: new Date() },
+          set: {
+            ...(entry.desk !== undefined && { desk: entry.desk }),
+            ...(entry.mail !== undefined && { mail: entry.mail }),
+            updatedAt: new Date(),
+          },
         });
     await tx.insert(audit).values({
       actorId: userId,

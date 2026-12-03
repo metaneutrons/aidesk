@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { aiDefaults, aiProfileWrite, aiTasks, isAiTask, type AiTask } from "../domain/ai";
 import type { ConfigDiffEntry } from "../domain/configuration";
@@ -7,7 +7,10 @@ import { submitChange, type ChangeOutcome, type Tx } from "./changes";
 import { db } from "./db";
 import { aiProfiles, audit, connections } from "./db/schema";
 import { DomainError } from "./errors";
+import { runAiTask, type AiDeps } from "./ai-run";
 const id = z.uuid();
+const redSquarePng =
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC";
 type Row = typeof aiProfiles.$inferSelect;
 function readable(principal: Principal, project: string): void {
   if (!permits(principal, project, "config.read")) throw new DomainError("not_found", 404);
@@ -24,7 +27,43 @@ function parseTask(value: string): AiTask {
 export async function listAiProfiles(principal: Principal, projectId: string) {
   const project = id.parse(projectId);
   readable(principal, project);
-  const rows = await db().select().from(aiProfiles).where(eq(aiProfiles.projectId, project));
+  const [rows, tests] = await Promise.all([
+    db().select().from(aiProfiles).where(eq(aiProfiles.projectId, project)),
+    db()
+      .selectDistinctOn([audit.targetId], {
+        task: audit.targetId,
+        detail: audit.detail,
+        createdAt: audit.createdAt,
+      })
+      .from(audit)
+      .where(and(eq(audit.projectId, project), eq(audit.action, "ai_profile.test")))
+      .orderBy(audit.targetId, desc(audit.createdAt)),
+  ]);
+  const lastTests = new Map<
+    AiTask,
+    {
+      status: "succeeded" | "failed";
+      code: string | null;
+      createdAt: string;
+      profileVersion: number;
+      profileModel: string | null;
+      profileConnectionId: string | null;
+      model: string | null;
+    }
+  >();
+  for (const row of tests) {
+    if (!row.task || !isAiTask(row.task) || lastTests.has(row.task)) continue;
+    lastTests.set(row.task, {
+      status: row.detail.status === "succeeded" ? "succeeded" : "failed",
+      code: typeof row.detail.code === "string" ? row.detail.code : null,
+      createdAt: row.createdAt.toISOString(),
+      profileVersion: typeof row.detail.profileVersion === "number" ? row.detail.profileVersion : 0,
+      profileModel: typeof row.detail.profileModel === "string" ? row.detail.profileModel : null,
+      profileConnectionId:
+        typeof row.detail.profileConnectionId === "string" ? row.detail.profileConnectionId : null,
+      model: typeof row.detail.model === "string" ? row.detail.model : null,
+    });
+  }
   return aiTasks.map((task) => {
     const row = rows.find((entry) => entry.task === task);
     return {
@@ -38,8 +77,96 @@ export async function listAiProfiles(principal: Principal, projectId: string) {
       maxOutputTokens: row?.maxOutputTokens ?? aiDefaults.maxOutputTokens,
       dailyTokenBudget: row?.dailyTokenBudget ?? aiDefaults.dailyTokenBudget,
       enabled: row?.enabled ?? false,
+      lastTest: lastTests.get(task) ?? null,
     };
   });
+}
+
+// An explicit, administrator-started check of one saved task profile. The
+// provider receives only a fixed synthetic prompt; it cannot send mail, change
+// tickets, call tools, or start another product action.
+export async function testAiProfile(
+  principal: Principal,
+  projectId: string,
+  taskName: string,
+  deps: AiDeps = {},
+) {
+  const project = id.parse(projectId);
+  readable(principal, project);
+  if (
+    principal.kind !== "human" ||
+    principal.deviceId ||
+    !permits(principal, project, "config.write")
+  )
+    throw new DomainError("forbidden", 403);
+  const task = parseTask(taskName);
+  let usedProfile: { version: number; connectionId: string | null; model: string | null } = {
+    version: 0,
+    connectionId: null,
+    model: null,
+  };
+  const visionTest = task === "image.read";
+  const outcome = await runAiTask(
+    {
+      projectId: project,
+      task,
+      system: visionTest
+        ? "This is an explicit synthetic vision check. Do not send messages, change records, use tools, or perform any product action. The attached picture is a uniform solid square. Return exactly one word naming its colour."
+        : [
+            `This is an explicit synthetic model invocation check for the ${task} profile.`,
+            "Do not send messages, change records, use tools, or perform any product action.",
+            "Return exactly: AIdesk test OK",
+          ].join(" "),
+      prompt: visionTest
+        ? "Name the colour of the attached uniform square."
+        : "Return the exact confirmation requested in the system message.",
+      ...(visionTest
+        ? { files: [{ mediaType: "image/png", data: Buffer.from(redSquarePng, "base64") }] }
+        : {}),
+      maxOutputTokens: 64,
+      actor: { id: principal.id, kind: "human" },
+    },
+    {
+      ...deps,
+      profileSnapshot: (profile) => {
+        usedProfile = profile;
+        deps.profileSnapshot?.(profile);
+      },
+    },
+  );
+  const succeeded =
+    outcome.ok &&
+    (visionTest
+      ? outcome.text.trim().toLowerCase() === "red"
+      : outcome.text.trim() === "AIdesk test OK");
+  const status = succeeded ? "succeeded" : "failed";
+  const code = outcome.ok ? (succeeded ? null : "unexpected_response") : outcome.code;
+  await db()
+    .insert(audit)
+    .values({
+      projectId: project,
+      actorId: principal.id,
+      action: "ai_profile.test",
+      targetId: task,
+      detail: {
+        status,
+        code,
+        runId: outcome.runId,
+        model: outcome.ok ? outcome.model : null,
+        profileVersion: usedProfile.version,
+        profileModel: usedProfile.model,
+        profileConnectionId: usedProfile.connectionId,
+      },
+    });
+  return {
+    status,
+    code,
+    runId: outcome.runId,
+    model: outcome.ok ? outcome.model : null,
+    profileVersion: usedProfile.version,
+    profileModel: usedProfile.model,
+    profileConnectionId: usedProfile.connectionId,
+  };
 }
 // A profile may name only a connection to a model provider of its own project that
 // is not disabled. Checked when the change is made and again when a proposal is

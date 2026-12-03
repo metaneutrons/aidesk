@@ -40,7 +40,13 @@ export const erasurePreview = z.object({
 });
 // An address as the requester is looked up: trimmed, lower case, and an address.
 const address = z.string().trim().toLowerCase().pipe(z.email().max(320));
-export const erasureConfirm = z.object({ expected: erasureCounts }).strict();
+export const erasureConfirm = z
+  .object({
+    expected: erasureCounts,
+    // Paired devices may erase a ticket from spam only, after the server rechecks the state under lock.
+    requireJunk: z.literal(true).optional(),
+  })
+  .strict();
 export const requesterConfirm = z
   .object({
     email: address,
@@ -60,4 +66,12 @@ export const erasureResult = z.object({
     failed: z.number().int().min(0),
   }),
   outOfReach,
+});
+export const junkErasureResult = z.object({
+  erased: z.literal(true),
+  objects: z.object({
+    removed: z.number().int().min(0),
+    shared: z.number().int().min(0),
+    failed: z.number().int().min(0),
+  }),
 });

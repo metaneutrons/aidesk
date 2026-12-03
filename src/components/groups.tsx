@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { actionKey, actions as allActions, type Action } from "../domain/permissions";
@@ -18,6 +19,7 @@ const groupSchema = z.object({
     z.object({ id: z.string(), name: z.string(), email: z.string(), active: z.boolean() }),
   ),
 });
+const groupsSchema = z.array(groupSchema);
 type Group = z.infer<typeof groupSchema>;
 export interface Candidate {
   id: string;
@@ -46,7 +48,7 @@ export function ActionChecks({
           <input
             type="checkbox"
             checked={value.includes(entry)}
-            disabled={!held.includes(entry) && !value.includes(entry)}
+            disabled={!held.includes(entry)}
             onChange={(event) => {
               onChange(
                 event.target.checked
@@ -83,40 +85,34 @@ export function GroupsPanel({
 }) {
   const t = useTranslations();
   const titleId = useId();
-  const [groups, setGroups] = useState<Group[] | null>(null);
+
   const [newName, setNewName] = useState("");
   const [newActions, setNewActions] = useState<Action[]>(within(operatorRoles.read, held));
   const [edited, setEdited] = useState<Record<string, Action[]>>({});
   const [adding, setAdding] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(
-    async (current: () => boolean = () => true) => {
-      const response = await fetch(`/api/v1/projects/${projectId}/groups`).catch(() => null);
-      const parsed = response?.ok ? z.array(groupSchema).safeParse(await response.json()) : null;
-      if (parsed?.success && current()) {
-        setGroups(parsed.data);
-        setEdited({});
-      }
-    },
-    [projectId],
-  );
-  // In development React runs the effect twice; the answer of the first run is dropped, so that it does not clear
-  // what a person has begun to tick.
-  useEffect(() => {
-    let current = true;
-    void load(() => current);
-    return () => {
-      current = false;
-    };
-  }, [load]);
+  const {
+    data: groups,
+    problem,
+    load,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/groups`, groupsSchema);
   async function act(request: Promise<Response | null>) {
     const response = await request;
     setFailed(!response?.ok);
+    if (!response?.ok) return false;
     await load();
     onChanged();
+    return true;
   }
-  if (groups === null) return null;
+  if (!groups || problem)
+    return (
+      <SettingsLoadState
+        title={t("groupsTitle", { project: name })}
+        problem={problem}
+        retry={load}
+      />
+    );
   const mayChange = (group: Group) => group.actions.every((action) => held.includes(action));
   const roleName = (granted: readonly Action[]) => {
     const role = roleOf(operatorRoles, granted);
@@ -190,8 +186,8 @@ export function GroupsPanel({
                             userId,
                             member: true,
                           }),
-                        ).then(() => {
-                          setAdding({ ...adding, [group.id]: "" });
+                        ).then((ok) => {
+                          if (ok) setAdding({ ...adding, [group.id]: "" });
                         });
                     }}
                   >
@@ -240,7 +236,15 @@ export function GroupsPanel({
                       onClick={() => {
                         void act(
                           post(`/projects/${projectId}/groups/${group.id}`, { actions: draft }),
-                        );
+                        ).then((ok) => {
+                          if (ok)
+                            setEdited((current) => {
+                              if (current[group.id] !== draft) return current;
+                              return Object.fromEntries(
+                                Object.entries(current).filter(([id]) => id !== group.id),
+                              );
+                            });
+                        });
                       }}
                     >
                       {t("groupRightsSave", { group: group.name })}
@@ -293,8 +297,8 @@ export function GroupsPanel({
           event.preventDefault();
           void act(
             post(`/projects/${projectId}/groups`, { name: newName, actions: newActions }),
-          ).then(() => {
-            setNewName("");
+          ).then((ok) => {
+            if (ok) setNewName("");
           });
         }}
       >

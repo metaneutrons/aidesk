@@ -391,6 +391,7 @@ test("asks for browser push permission only on opt-in and revokes only this regi
   let registered = 0;
   let revoked = 0;
   await page.route("**/api/v1/me/push-devices", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [] });
     expect(route.request().method()).toBe("POST");
     expect(route.request().postDataJSON()).toMatchObject({
       platform: "webpush",
@@ -414,6 +415,14 @@ test("asks for browser push permission only on opt-in and revokes only this regi
   expect(registered).toBe(1);
   await section.getByRole("button", { name: "Disable browser notifications" }).press("Enter");
   await expect(section.getByRole("status")).toHaveText("Disabled for this browser.");
+  expect(revoked).toBe(1);
+  // The endpoint is still subscribed in this browser when another device revokes its row.
+  await section.getByRole("button", { name: "Enable browser notifications" }).click();
+  await expect(section.getByRole("status")).toHaveText("Enabled for this browser.");
+  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await page.getByRole("link", { name: "Notifications", exact: true }).click();
+  await expect(section.getByRole("status")).toHaveText("Disabled for this browser.");
+  expect(registered).toBe(2);
   expect(revoked).toBe(1);
 });
 
@@ -449,4 +458,47 @@ test("can open each draft when two clients start different copies of the same re
     await picker.selectOption({ label: (await option.textContent()) ?? "" });
     await expect(page.getByRole("textbox", { name: "Write your reply" })).toHaveValue(text);
   }
+});
+
+test("keeps independently edited project prompts and requires a decision for a shared prompt", async ({
+  page,
+  desk,
+  signIn,
+  baseURL,
+}) => {
+  await signIn();
+  const id = desk.projects.gamma.id;
+  const endpoint = `/api/v1/projects/${id}/operator-settings`;
+  await page.goto(`/?settings=general&project=${id}`);
+  const section = page.getByRole("region", { name: "Operator workspace" });
+  const prompt = section.getByRole("textbox", { name: "Reply prompt", exact: true });
+  await prompt.fill("My reply instructions");
+  const server = operatorSettingsOutput.parse(await (await page.request.get(endpoint)).json());
+  const { version, ...initial } = server;
+  const updated = await page.request.put(endpoint, {
+    headers: { origin: baseURL ?? "" },
+    data: {
+      ...initial,
+      expectedVersion: version,
+      prompts: {
+        ...initial.prompts,
+        reply: "Other reply instructions",
+        rewrite: "Keep factual details",
+      },
+    },
+  });
+  expect(updated.ok()).toBe(true);
+  const save = section.getByRole("button", { name: /Save/ });
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect(section.getByRole("textbox", { name: "Rewrite prompt" })).toHaveValue(
+    "Keep factual details",
+  );
+  await section.getByRole("button", { name: /My reply instructions/ }).click();
+  await save.click();
+  await expect
+    .poll(async () => operatorSettingsOutput.parse(await (await page.request.get(endpoint)).json()))
+    .toMatchObject({
+      prompts: { reply: "My reply instructions", rewrite: "Keep factual details" },
+    });
 });

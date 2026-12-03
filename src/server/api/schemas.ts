@@ -266,6 +266,7 @@ export const junkEntry = z.object({
   at: z.string(),
   reason: z.string(),
   canRestore: z.boolean(),
+  canErase: z.boolean(),
   mailbox: z.string().nullable(),
 });
 export const junkMail = z.object({
@@ -470,8 +471,28 @@ export const aiProfileEntry = z.object({
   enabled: z
     .boolean()
     .describe("When true, ticket content is sent to the provider of the connection"),
+  lastTest: z
+    .object({
+      status: z.enum(["succeeded", "failed"]),
+      code: z.string().nullable(),
+      createdAt: isoDate,
+      profileVersion: z.number().int().min(0),
+      profileModel: z.string().nullable(),
+      profileConnectionId: z.uuid().nullable(),
+      model: z.string().nullable(),
+    })
+    .nullable(),
 });
 export const aiProfileResult = textResult;
+export const aiProfileTest = z.object({
+  status: z.enum(["succeeded", "failed"]),
+  code: z.string().nullable(),
+  runId: z.uuid().nullable(),
+  model: z.string().nullable(),
+  profileVersion: z.number().int().min(0),
+  profileModel: z.string().nullable(),
+  profileConnectionId: z.uuid().nullable(),
+});
 export const ticketStatus = z.object({
   status: z.enum(["open", "waiting", "resolved"]),
   revision: z.number(),

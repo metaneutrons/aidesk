@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { erasurePreview, erasureResult } from "../domain/erasure";
@@ -10,32 +10,42 @@ import { Actions, Group, Row } from "./form";
 export function EraseRequester({ projectId, name }: { projectId: string; name: string }) {
   const t = useTranslations();
   const titleId = useId();
+  const request = useRef(0);
   const [email, setEmail] = useState("");
   const [preview, setPreview] = useState<{
+    projectId: string;
     email: string;
     data: z.infer<typeof erasurePreview>;
   } | null>(null);
   const [done, setDone] = useState<z.infer<typeof erasureResult> | null>(null);
   const [problem, setProblem] = useState<"stale" | "invalid" | "error" | null>(null);
+  useEffect(() => {
+    request.current += 1;
+    setPreview(null);
+  }, [projectId]);
   async function show() {
+    const mine = ++request.current;
+    const requestedEmail = email.trim().toLowerCase();
     setProblem(null);
     setDone(null);
     const response = await fetch(
-      `/api/v1/projects/${projectId}/erasure/requester?email=${encodeURIComponent(email.trim())}`,
+      `/api/v1/projects/${projectId}/erasure/requester?email=${encodeURIComponent(requestedEmail)}`,
     ).catch(() => null);
     const parsed = response?.ok ? erasurePreview.safeParse(await response.json()) : null;
-    if (parsed?.success) setPreview({ email: email.trim().toLowerCase(), data: parsed.data });
+    if (mine !== request.current) return;
+    if (parsed?.success) setPreview({ projectId, email: requestedEmail, data: parsed.data });
     else {
       setPreview(null);
       setProblem(response?.status === 400 ? "invalid" : "error");
     }
   }
   async function erase() {
-    if (!preview) return;
+    if (preview?.projectId !== projectId || preview.email !== email.trim().toLowerCase()) return;
+    const target = preview;
     const response = await fetch(`/api/v1/projects/${projectId}/erasure/requester`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: preview.email, expected: preview.data.counts }),
+      body: JSON.stringify({ email: target.email, expected: target.data.counts }),
     }).catch(() => null);
     if (response?.ok) {
       const parsed = erasureResult.safeParse(await response.json());
@@ -73,6 +83,7 @@ export function EraseRequester({ projectId, name }: { projectId: string; name: s
                 value={email}
                 maxLength={320}
                 onChange={(event) => {
+                  request.current += 1;
                   setEmail(event.target.value);
                   setPreview(null);
                 }}
@@ -92,6 +103,9 @@ export function EraseRequester({ projectId, name }: { projectId: string; name: s
       </form>
       {preview && (
         <div role="group" aria-label={t("eraseRequesterGroup", { email: preview.email })}>
+          <p>
+            <strong>{t("eraseRequesterConfirmFor", { email: preview.email })}</strong>
+          </p>
           <ErasureSummary counts={preview.data.counts} reach={preview.data.outOfReach} />
           {preview.data.tickets.length > 0 && (
             <ul>
@@ -106,9 +120,12 @@ export function EraseRequester({ projectId, name }: { projectId: string; name: s
             type="button"
             className="danger"
             disabled={
-              preview.data.counts.tickets === 0 &&
-              preview.data.counts.ingress === 0 &&
-              preview.data.counts.portalRecords === 0
+              preview.projectId !== projectId ||
+              preview.email !== email.trim().toLowerCase() ||
+              (preview.data.counts.tickets === 0 &&
+                preview.data.counts.ingress === 0 &&
+                preview.data.counts.portalRecords === 0 &&
+                (preview.data.counts.compositionDrafts ?? 0) === 0)
             }
             onClick={() => void erase()}
           >

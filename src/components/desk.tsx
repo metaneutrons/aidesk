@@ -37,13 +37,14 @@ import { calendarOf } from "../domain/business-hours";
 import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
 import { pathWithSearch, ticketIdFromPath, ticketUrl } from "../domain/navigation";
-import { actions } from "../domain/permissions";
+import { actions, type Grant } from "../domain/permissions";
 import { latestIncomingLanguage } from "../domain/translation";
 import { Assignment } from "./assignment";
 import { Issues } from "./issues";
 import { Knowledge } from "./knowledge";
 import { aiWorkStates, stopLevels } from "../domain/agent-work";
 import { areaOf, fromLocation, Settings } from "./settings";
+import { requestSettingsLeave } from "./settings-shell";
 import { Notifications } from "./notifications";
 import { ProjectFilter } from "./project-filter";
 import { SavedViews } from "./saved-views";
@@ -201,6 +202,8 @@ interface Overview {
 interface Props {
   workspaceEnabled: boolean;
   projects: Project[];
+  settingsProjects: { id: string; name: string }[];
+  viewerGrants: readonly Grant[];
   outboundProjects: { id: string; name: string; from: string }[];
   draftProjects: { id: string; name: string }[];
   overview: Overview;
@@ -252,6 +255,8 @@ function hasTicketList(view: View): view is InboxQuery["view"] {
 export function Desk({
   workspaceEnabled,
   projects,
+  settingsProjects,
+  viewerGrants,
   outboundProjects,
   draftProjects,
   overview,
@@ -287,9 +292,45 @@ export function Desk({
         ? settingsViewOf(initialSettings.topic)
         : (start?.list ?? (workspaceEnabled && projects.length > 0 ? "inbox" : "overview")),
   );
+  const viewRef = useRef(view);
+  viewRef.current = view;
   // The topic and the project that the next opening of the settings starts with: those of the address, until the
   // person has opened another view or followed the browser's back and forward buttons.
   const [entry, setEntry] = useState(initialSettings);
+  const settingsAddress = useRef(
+    initialSettings
+      ? (() => {
+          const query = new URLSearchParams({ settings: initialSettings.topic ?? "" });
+          if (initialSettings.project) query.set("project", initialSettings.project);
+          return `/?${query.toString()}`;
+        })()
+      : "/?settings=",
+  );
+  useEffect(() => {
+    const updateAddress = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      const address =
+        typeof detail === "object" && detail !== null && "address" in detail
+          ? detail.address
+          : undefined;
+      if (typeof address === "string") settingsAddress.current = address;
+    };
+    window.addEventListener("aidesk:settings-location", updateAddress);
+    return () => {
+      window.removeEventListener("aidesk:settings-location", updateAddress);
+    };
+  }, []);
+  function navigateDesk(next: View): boolean {
+    const current = viewRef.current;
+    if (
+      current !== next &&
+      (current === "settings" || current === "account") &&
+      !requestSettingsLeave({ from: current, to: next })
+    )
+      return false;
+    setView(next);
+    return true;
+  }
   const [unreadNotifications, setUnreadNotifications] = useState(initialUnread);
   // On a narrow screen the part of the menu below the tabs is closed until the last tab opens it.
   const [more, setMore] = useState(false);
@@ -314,12 +355,11 @@ export function Desk({
       window.history.pushState(null, "", destination);
       return;
     }
-    if (wanted !== null && here !== wanted)
-      window.history.replaceState(
-        window.history.state as unknown,
-        "",
-        wanted === "account" ? "/?settings=account" : "/?settings=",
-      );
+    if (wanted !== null && here !== wanted) {
+      const destination = wanted === "account" ? "/?settings=account" : "/?settings=";
+      window.history.replaceState(window.history.state as unknown, "", destination);
+      settingsAddress.current = destination;
+    }
     if (wanted === null && here !== null) {
       const location = window.location;
       const ticketId = ticketIdFromPath(location.pathname);
@@ -335,12 +375,28 @@ export function Desk({
   useEffect(() => {
     const follow = () => {
       const ticketId = ticketIdFromPath(window.location.pathname);
+      const named = new URLSearchParams(window.location.search).get("settings");
+      const current = viewRef.current;
+      const next = ticketId
+        ? "inbox"
+        : named === null
+          ? current === "settings" || current === "account"
+            ? "inbox"
+            : current
+          : settingsView.current(named === "" ? null : named);
+      if (
+        (current === "settings" || current === "account") &&
+        current !== next &&
+        !requestSettingsLeave({ from: current, to: next })
+      ) {
+        window.history.pushState(window.history.state as unknown, "", settingsAddress.current);
+        return;
+      }
       setSelected(ticketId);
       if (ticketId) {
         setView((previous) => (hasTicketList(previous) ? previous : "inbox"));
         return;
       }
-      const named = new URLSearchParams(window.location.search).get("settings");
       if (named === null) {
         setView((previous) =>
           previous === "account" || previous === "settings" ? "inbox" : previous,
@@ -349,7 +405,8 @@ export function Desk({
       }
       // The area comes from the address as it is: the list of the account is `account`, which is no topic.
       setEntry(fromLocation());
-      setView(settingsView.current(named === "" ? null : named));
+      settingsAddress.current = `${window.location.pathname}${window.location.search}`;
+      setView(next);
     };
     window.addEventListener("popstate", follow);
     return () => {
@@ -837,9 +894,9 @@ export function Desk({
                 aria-current={view === item.view ? "page" : undefined}
                 className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}${item.view === "overview" || item.view === "settings" ? " nav-section-start" : ""}`}
                 onClick={() => {
+                  if (!navigateDesk(item.view)) return;
                   setMore(false);
                   setEntry(null);
-                  setView(item.view);
                 }}
               >
                 <item.icon size={18} />
@@ -882,8 +939,8 @@ export function Desk({
                     aria-current={view === item.view ? "page" : undefined}
                     className={`nav-item ${view === item.view ? "active" : ""}`}
                     onClick={() => {
+                      if (!navigateDesk(item.view)) return;
                       setMore(false);
-                      setView(item.view);
                     }}
                   >
                     <item.icon size={18} />
@@ -939,9 +996,9 @@ export function Desk({
                 aria-label={t("accountOpen", { name: operator.name })}
                 aria-current={view === "account" ? "page" : undefined}
                 onClick={() => {
+                  if (!navigateDesk("account")) return;
                   setMore(false);
                   setEntry(null);
-                  setView("account");
                 }}
               >
                 <span
@@ -1081,6 +1138,8 @@ export function Desk({
               viewerId={operator.id}
               owner={operator.owner}
               projects={projects}
+              settingsProjects={settingsProjects}
+              viewerGrants={viewerGrants}
               locale={initialLocale}
               initialTopic={entry?.topic ?? null}
               initialProject={entry?.project ?? null}
@@ -1249,7 +1308,13 @@ export function Desk({
                     >
                       {listOrders.map((entry) => (
                         <option key={entry} value={entry}>
-                          {t(entry === "newest" ? "sortNewest" : "sortUrgent")}
+                          {t(
+                            entry === "newest"
+                              ? "sortNewest"
+                              : plainQueue
+                                ? "sortQueueUrgency"
+                                : "sortUrgent",
+                          )}
                         </option>
                       ))}
                     </select>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Principal } from "../domain/permissions";
 import { db } from "./db";
 import {
+  account,
   audit,
   connections,
   operatorPushDevices,
@@ -22,11 +23,13 @@ import { authSecrets, sealSecret, sealState, unsealSecret } from "./secrets";
 // the operator does when the status says that no value depends on it any more.
 //
 // Protected with `ENCRYPTION_KEY`: the secrets of connections and webhooks, the configuration of single sign-on, and
-// the secrets in proposals that wait for approval. Protected with `BETTER_AUTH_SECRET`: the authenticator and the
-// backup codes of the owners and the claims and recoveries of an owner that are under way. The session cookies are
-// signed with the current secret, so a session that was started under the previous one ends with the change of the
-// secret and its person signs in again; links of the customer page that were issued under the previous encryption
-// key stay valid while it is kept and end when it is removed.
+// the secrets in proposals that wait for approval. Protected with `BETTER_AUTH_SECRET`: retained OAuth access and
+// refresh tokens, the authenticator and backup codes of the owners, and claims and recoveries that are under way.
+// ID tokens are discarded on account writes and cleared by a versioned migration because Better Auth stores them in
+// plaintext even when token encryption is enabled. The session cookies
+// are signed with the current secret, so sessions started under the previous one end with the change of the secret;
+// links of the customer page that were issued under the previous encryption key stay valid while it is kept and end
+// when it is removed.
 export interface KeyGroup {
   name: string;
   key: "encryption" | "auth";
@@ -80,6 +83,13 @@ async function groups(): Promise<{ name: string; key: KeyGroup["key"]; rows: Row
   const proposals = await db().execute<{ id: string; value: string }>(sql`
     select id, payload->>'secret' as value from config_change
     where status = 'pending' and jsonb_typeof(payload->'secret') = 'string'`);
+  const oauthAccounts = await db()
+    .select({
+      id: account.id,
+      accessToken: account.accessToken,
+      refreshToken: account.refreshToken,
+    })
+    .from(account);
   const factors = await db().select().from(twoFactor);
   const claims = await db()
     .select({ id: verification.id, value: verification.value })
@@ -200,6 +210,24 @@ async function groups(): Promise<{ name: string; key: KeyGroup["key"]; rows: Row
               ).length,
           ),
         ),
+      ),
+    },
+    {
+      name: "oauth_accounts",
+      key: "auth",
+      rows: oauthAccounts.flatMap((row) =>
+        (["accessToken", "refreshToken"] as const).flatMap((column) => {
+          const value = row[column];
+          if (value === null) return [];
+          const columnName = column === "accessToken" ? "access_token" : "refresh_token";
+          return [
+            sealedRow(value, async (next, old) =>
+              db().execute(sql`
+                update ${account} set ${sql.raw(columnName)} = ${next}
+                where ${account.id} = ${row.id} and ${sql.raw(columnName)} = ${old}`),
+            ),
+          ];
+        }),
       ),
     },
     {

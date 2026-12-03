@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { ZodError } from "zod";
 import { db, sqlClient } from "../src/server/db";
 import { aiProfiles, audit, configChanges, connections, projects } from "../src/server/db/schema";
-import { listAiProfiles, setAiProfile } from "../src/server/ai-profiles";
+import { listAiProfiles, setAiProfile, testAiProfile } from "../src/server/ai-profiles";
 import {
   decideConfigChange,
   getConfig,
@@ -14,6 +14,7 @@ import {
 } from "../src/server/configuration";
 import { aiDefaults } from "../src/domain/ai";
 import type { Action, Principal } from "../src/domain/permissions";
+import type { AiDeps } from "../src/server/ai-run";
 const projectId = randomUUID();
 const otherProject = randomUUID();
 const person = (name: string, kind: "human" | "agent", actions: Action[]): Principal => ({
@@ -95,7 +96,13 @@ const refusal = async (promise: Promise<unknown>) => {
 };
 describe("reading the profiles", () => {
   it("lists every task, with version 0 and the defaults where none was set", async () => {
-    expect(await listAiProfiles(reader, projectId)).toEqual([
+    const listed = await listAiProfiles(reader, projectId);
+    expect(
+      listed.map((entry) => {
+        expect(entry.lastTest).toBeNull();
+        return Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "lastTest"));
+      }),
+    ).toEqual([
       {
         task: "reply.draft",
         version: 0,
@@ -188,6 +195,40 @@ describe("reading the profiles", () => {
         projectId,
       ),
     ).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+describe("testing a saved profile", () => {
+  it("records the exact saved profile snapshot and never calls a provider while the profile is off", async () => {
+    await setAiProfile(writer, projectId, "image.read", body({ model: "vision-model" }));
+    const generator = vi.fn((..._args: Parameters<NonNullable<AiDeps["generate"]>>) =>
+      Promise.reject(new Error("a disabled profile must never call a provider")),
+    );
+    const result = await testAiProfile(writer, projectId, "image.read", { generate: generator });
+    expect(result).toMatchObject({
+      status: "failed",
+      code: "ai_disabled",
+      profileVersion: 1,
+      profileModel: "vision-model",
+      profileConnectionId: ids.first,
+    });
+    expect(generator).not.toHaveBeenCalled();
+    expect(await profile("image.read")).toMatchObject({
+      lastTest: {
+        status: "failed",
+        code: "ai_disabled",
+        profileVersion: 1,
+        profileModel: "vision-model",
+        profileConnectionId: ids.first,
+      },
+    });
+  });
+  it("requires a human with config.write", async () => {
+    await expect(testAiProfile(reader, projectId, "image.read")).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(testAiProfile(agent, projectId, "image.read")).rejects.toMatchObject({
+      code: "forbidden",
+    });
   });
 });
 describe("setting a profile that is off", () => {

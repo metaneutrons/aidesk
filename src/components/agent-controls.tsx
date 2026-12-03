@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Group, Switch } from "./form";
@@ -12,16 +13,12 @@ const controlsSchema = z.object({ project: levels, workspace: levels });
 export function ProjectAgentControls({ projectId, name }: { projectId: string; name: string }) {
   const t = useTranslations();
   const titleId = useId();
-  const [controls, setControls] = useState<z.infer<typeof controlsSchema> | null>(null);
   const [message, setMessage] = useState<{ queued: number } | "error" | null>(null);
-  const load = useCallback(async () => {
-    const response = await fetch(`/api/v1/projects/${projectId}/agent-controls`).catch(() => null);
-    const parsed = response?.ok ? controlsSchema.safeParse(await response.json()) : null;
-    if (parsed?.success) setControls(parsed.data);
-  }, [projectId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {
+    data: controls,
+    problem: loadProblem,
+    load,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/agent-controls`, controlsSchema);
   async function stop(stopped: boolean): Promise<void> {
     setMessage(null);
     const response = await fetch(`/api/v1/projects/${projectId}/agent-stop`, {
@@ -44,7 +41,14 @@ export function ProjectAgentControls({ projectId, name }: { projectId: string; n
       : null;
     setMessage(parsed?.success ? { queued: parsed.data.queued } : "error");
   }
-  if (controls === null) return null;
+  if (controls === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("agentControlsTitle", { project: name })}
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   const stopped = controls.project.stopAutonomous;
   const held = stopped || controls.workspace.stopAutonomous;
   return (
@@ -104,16 +108,12 @@ export function ProjectAgentControls({ projectId, name }: { projectId: string; n
 export function WorkspaceControls() {
   const t = useTranslations();
   const titleId = useId();
-  const [controls, setControls] = useState<z.infer<typeof levels> | null>(null);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => {
-    const response = await fetch("/api/v1/workspace/controls").catch(() => null);
-    const parsed = response?.ok ? levels.safeParse(await response.json()) : null;
-    if (parsed?.success) setControls(parsed.data);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {
+    data: controls,
+    problem: loadProblem,
+    load,
+  } = useSettingsResource("/api/v1/workspace/controls", levels);
   async function set(values: Partial<z.infer<typeof levels>>): Promise<void> {
     setFailed(false);
     const response = await fetch("/api/v1/workspace/controls", {
@@ -124,7 +124,10 @@ export function WorkspaceControls() {
     if (!response?.ok) setFailed(true);
     await load();
   }
-  if (controls === null) return null;
+  if (controls === null || loadProblem)
+    return (
+      <SettingsLoadState title={t("workspaceControlsTitle")} problem={loadProblem} retry={load} />
+    );
   return (
     <section className="connections" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("workspaceControlsTitle")}</h3>

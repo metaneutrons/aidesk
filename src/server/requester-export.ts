@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
-import { requesterExportFormat, requesterExportInput } from "../domain/requester-export";
+import {
+  requesterDraftReviewInput,
+  requesterExportFormat,
+  requesterExportInput,
+} from "../domain/requester-export";
+import { auditArchiveEntry } from "./audit-log";
 import type { Principal } from "../domain/permissions";
 import { permits } from "../domain/permissions";
 import { db } from "./db";
@@ -12,6 +17,7 @@ import {
   ingress,
   issueDrafts,
   messages,
+  operatorDrafts,
   participants,
   projects,
   ticketIssues,
@@ -40,7 +46,7 @@ export async function exportRequester(
   if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
   const project = id.parse(projectId);
   if (!permits(principal, project, "data.export")) throw new DomainError("not_found", 404);
-  const { email } = requesterExportInput.parse(input);
+  const { email, reviewedDrafts } = requesterExportInput.parse(input);
   const [row] = await db().select().from(projects).where(eq(projects.id, project));
   if (!row) throw new DomainError("not_found", 404);
   const ticketRows = await db()
@@ -57,48 +63,84 @@ export async function exportRequester(
         .orderBy(asc(messages.createdAt))
     : [];
   const messageIds = messageRows.map((message) => message.id);
-  const [participantRows, attachmentRows, translationRows, issueRows, draftRows, ingressRows] =
-    await Promise.all([
-      db()
-        .select()
-        .from(participants)
-        .where(
-          or(
-            ticketIds.length ? inArray(participants.ticketId, ticketIds) : undefined,
-            and(
-              sql`lower(${participants.email}) = ${email}`,
-              inArray(
-                participants.ticketId,
-                db().select({ id: tickets.id }).from(tickets).where(eq(tickets.projectId, project)),
-              ),
-            ),
-          ),
-        ),
-      messageIds.length
-        ? db().select().from(attachments).where(inArray(attachments.messageId, messageIds))
-        : [],
-      messageIds.length
-        ? db().select().from(translations).where(inArray(translations.messageId, messageIds))
-        : [],
-      ticketIds.length
-        ? db().select().from(ticketIssues).where(inArray(ticketIssues.ticketId, ticketIds))
-        : [],
-      ticketIds.length
-        ? db().select().from(issueDrafts).where(inArray(issueDrafts.ticketId, ticketIds))
-        : [],
-      db()
-        .select()
-        .from(ingress)
-        .where(
+  const [
+    participantRows,
+    attachmentRows,
+    translationRows,
+    issueRows,
+    draftRows,
+    ingressRows,
+    operatorDraftRows,
+  ] = await Promise.all([
+    db()
+      .select()
+      .from(participants)
+      .where(
+        or(
+          ticketIds.length ? inArray(participants.ticketId, ticketIds) : undefined,
           and(
-            eq(ingress.projectId, project),
-            or(
-              ticketIds.length ? inArray(ingress.ticketId, ticketIds) : undefined,
-              sql`lower(${ingress.parsed}->>'from') = ${email}`,
+            sql`lower(${participants.email}) = ${email}`,
+            inArray(
+              participants.ticketId,
+              db().select({ id: tickets.id }).from(tickets).where(eq(tickets.projectId, project)),
             ),
           ),
         ),
-    ]);
+      ),
+    messageIds.length
+      ? db().select().from(attachments).where(inArray(attachments.messageId, messageIds))
+      : [],
+    messageIds.length
+      ? db().select().from(translations).where(inArray(translations.messageId, messageIds))
+      : [],
+    ticketIds.length
+      ? db().select().from(ticketIssues).where(inArray(ticketIssues.ticketId, ticketIds))
+      : [],
+    ticketIds.length
+      ? db().select().from(issueDrafts).where(inArray(issueDrafts.ticketId, ticketIds))
+      : [],
+    db()
+      .select()
+      .from(ingress)
+      .where(
+        and(
+          eq(ingress.projectId, project),
+          or(
+            ticketIds.length ? inArray(ingress.ticketId, ticketIds) : undefined,
+            sql`lower(${ingress.parsed}->>'from') = ${email}`,
+          ),
+        ),
+      ),
+    db()
+      .select()
+      .from(operatorDrafts)
+      .where(
+        and(
+          eq(operatorDrafts.projectId, project),
+          or(
+            ticketIds.length ? inArray(operatorDrafts.ticketId, ticketIds) : undefined,
+            sql`lower(${operatorDrafts.recipientEmail}) = ${email}`,
+          ),
+        ),
+      )
+      .orderBy(asc(operatorDrafts.createdAt), asc(operatorDrafts.id)),
+  ]);
+  const reviewedById = new Map(reviewedDrafts.map((draft) => [draft.id, draft]));
+  const decisionsMatchCurrentDrafts =
+    reviewedById.size === reviewedDrafts.length &&
+    reviewedDrafts.length === operatorDraftRows.length &&
+    operatorDraftRows.every((draft) => {
+      const reviewed = reviewedById.get(draft.id);
+      return (
+        reviewed?.version === draft.version &&
+        reviewed.contentDigest === createHash("sha256").update(draft.contentMarkdown).digest("hex")
+      );
+    });
+  if (!decisionsMatchCurrentDrafts) throw new DomainError("requester_export_review_required", 409);
+  const includedOperatorDrafts = operatorDraftRows.filter(
+    (draft) => reviewedById.get(draft.id)?.include,
+  );
+  const withheldOperatorDrafts = operatorDraftRows.length - includedOperatorDrafts.length;
   const attachmentIds = attachmentRows.map((file) => file.id);
   const textRows = attachmentIds.length
     ? await db()
@@ -141,7 +183,38 @@ export async function exportRequester(
   add("ticket-issues.ndjson", lines(issueRows));
   add("issue-drafts.ndjson", lines(draftRows));
   add("ingress.ndjson", lines(ingressRows));
-  add("audit.ndjson", lines(auditRows));
+  add("audit.ndjson", lines(auditRows.map(auditArchiveEntry)));
+  if (includedOperatorDrafts.length > 0)
+    add(
+      "operator-drafts.ndjson",
+      lines(
+        includedOperatorDrafts.map(
+          ({
+            id,
+            ticketId,
+            kind,
+            contentMarkdown,
+            subject,
+            recipientEmail,
+            recipientName,
+            createdAt,
+            lastHumanEditAt,
+            discardedAt,
+          }) => ({
+            id,
+            ticketId,
+            kind,
+            contentMarkdown,
+            subject,
+            recipientEmail,
+            recipientName,
+            createdAt,
+            lastHumanEditAt,
+            discardedAt,
+          }),
+        ),
+      ),
+    );
   const missing: string[] = [];
   for (const key of keys) {
     let body: Buffer;
@@ -159,6 +232,12 @@ export async function exportRequester(
     attachments: attachmentRows.length,
     translations: translationRows.length,
     portalRecords: participantRows.length,
+    attachmentTexts: textRows.length,
+    ticketIssues: issueRows.length,
+    issueDrafts: draftRows.length,
+    operatorDrafts: operatorDraftRows.length,
+    operatorDraftsIncluded: includedOperatorDrafts.length,
+    operatorDraftsWithheld: withheldOperatorDrafts,
     ingress: ingressRows.length,
     audit: auditRows.length,
     objects: keys.length - missing.length,
@@ -171,6 +250,9 @@ export async function exportRequester(
         project: { id: row.id, name: row.name },
         requester: email,
         exportedAt: new Date().toISOString(),
+        complete: missing.length === 0,
+        internalDraftsIncluded: includedOperatorDrafts.length > 0,
+        reviewBeforeDisclosure: includedOperatorDrafts.length > 0 ? ["operator-drafts.ndjson"] : [],
         counts,
         missingObjects: missing,
         files: manifest,
@@ -193,6 +275,7 @@ export async function exportRequester(
         digest,
         bytes: zip.length,
         counts,
+        internalDraftsIncluded: includedOperatorDrafts.length > 0,
       },
     });
   return {
@@ -200,5 +283,80 @@ export async function exportRequester(
     content: Buffer.from(zip),
     digest,
     counts,
+    complete: missing.length === 0,
+  };
+}
+
+// Shows operator-written material in a separate review step before it may be added to the requester archive. The
+// content is returned only to an active person with `data.export`; the audit keeps the address digest and a count,
+// never the text or the address.
+export async function reviewRequesterDrafts(
+  principal: Principal,
+  projectId: string,
+  input: unknown,
+) {
+  if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
+  const project = id.parse(projectId);
+  if (!permits(principal, project, "data.export")) throw new DomainError("not_found", 404);
+  const { email } = requesterDraftReviewInput.parse(input);
+  const [row] = await db()
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.id, project));
+  if (!row) throw new DomainError("not_found", 404);
+  const found = await db()
+    .select({
+      id: operatorDrafts.id,
+      ticketId: operatorDrafts.ticketId,
+      kind: operatorDrafts.kind,
+      contentMarkdown: operatorDrafts.contentMarkdown,
+      version: operatorDrafts.version,
+      subject: operatorDrafts.subject,
+      createdAt: operatorDrafts.createdAt,
+      lastHumanEditAt: operatorDrafts.lastHumanEditAt,
+      discardedAt: operatorDrafts.discardedAt,
+    })
+    .from(operatorDrafts)
+    .where(
+      and(
+        eq(operatorDrafts.projectId, project),
+        or(
+          inArray(
+            operatorDrafts.ticketId,
+            db()
+              .select({ id: tickets.id })
+              .from(tickets)
+              .where(
+                and(
+                  eq(tickets.projectId, project),
+                  sql`lower(${tickets.requesterEmail}) = ${email}`,
+                ),
+              ),
+          ),
+          sql`lower(${operatorDrafts.recipientEmail}) = ${email}`,
+        ),
+      ),
+    )
+    .orderBy(asc(operatorDrafts.createdAt), asc(operatorDrafts.id));
+  await db()
+    .insert(audit)
+    .values({
+      projectId: project,
+      actorId: principal.id,
+      action: "requester.export_review",
+      targetId: project,
+      detail: {
+        requester: createHash("sha256").update(email).digest("hex"),
+        drafts: found.length,
+      },
+    });
+  return {
+    drafts: found.map((draft) => ({
+      ...draft,
+      contentDigest: createHash("sha256").update(draft.contentMarkdown).digest("hex"),
+      createdAt: draft.createdAt.toISOString(),
+      lastHumanEditAt: draft.lastHumanEditAt.toISOString(),
+      discardedAt: draft.discardedAt?.toISOString() ?? null,
+    })),
   };
 }

@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
 import { Group } from "./form";
 import { notificationKinds, preferenceOut } from "../domain/notifications";
 // For each kind of notification, whether it reaches the signed-in operator in the desk and by mail. A project decides
@@ -11,45 +12,53 @@ export function NotificationPreferences() {
   const t = useTranslations();
   const titleId = useId();
   const [rows, setRows] = useState<Preferences | null>(null);
-  const [message, setMessage] = useState<"saved" | "error" | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [savedAny, setSavedAny] = useState(false);
+  const resource = useSettingsResource("/api/v1/me/notification-preferences", preferenceOut);
+  const pending = useRef(new Set<string>());
   useEffect(() => {
-    const run = { current: true };
-    void (async () => {
-      const response = await fetch("/api/v1/me/notification-preferences").catch(() => null);
-      const parsed = response?.ok ? preferenceOut.safeParse(await response.json()) : null;
-      if (parsed?.success && run.current) setRows(parsed.data.preferences);
-    })();
-    return () => {
-      run.current = false;
-    };
-  }, []);
-  if (rows === null) return null;
+    if (resource.data) setRows(resource.data.preferences);
+  }, [resource.data]);
+  if (!rows || resource.problem)
+    return (
+      <SettingsLoadState
+        title={t("notificationPrefsTitle")}
+        problem={resource.problem}
+        retry={resource.load}
+      />
+    );
+
   async function change(
     kind: (typeof notificationKinds)[number],
     channel: "desk" | "mail",
     on: boolean,
   ) {
-    const current = rows?.find((row) => row.kind === kind);
-    if (!current) return;
-    setMessage(null);
-    // The box shows the choice at once; the answer of the server replaces it, or puts the earlier one back.
-    const before = rows;
-    setRows(
-      (shown) => shown?.map((row) => (row.kind === kind ? { ...row, [channel]: on } : row)) ?? null,
-    );
+    const key = kind + channel;
+    if (pending.current.has(key)) return;
+    pending.current.add(key);
+    const apply = (value: boolean) => {
+      setRows(
+        (current) =>
+          current?.map((row) => (row.kind === kind ? { ...row, [channel]: value } : row)) ?? null,
+      );
+    };
+    apply(on);
+    setFailed((keys) => keys.filter((entry) => entry !== key));
     const response = await fetch("/api/v1/me/notification-preferences", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ preferences: [{ ...current, [channel]: on }] }),
+      body: JSON.stringify({ preferences: [{ kind, [channel]: on }] }),
     }).catch(() => null);
-    const parsed = response?.ok ? preferenceOut.safeParse(await response.json()) : null;
-    if (parsed?.success) {
-      setRows(parsed.data.preferences);
-      setMessage("saved");
-    } else {
-      setRows(before);
-      setMessage("error");
-    }
+    const parsed = response?.ok
+      ? preferenceOut.safeParse(await response.json().catch(() => null))
+      : null;
+    const saved = parsed?.success
+      ? parsed.data.preferences.find((row) => row.kind === kind)
+      : undefined;
+    pending.current.delete(key);
+    apply(saved?.[channel] ?? !on);
+    if (saved) setSavedAny(true);
+    else setFailed((keys) => [...keys, key]);
   }
   return (
     <section className="connections notification-preferences" aria-labelledby={`${titleId}-title`}>
@@ -69,6 +78,7 @@ export function NotificationPreferences() {
                     type="checkbox"
                     className="switch"
                     checked={row[channel]}
+                    disabled={pending.current.has(row.kind + channel)}
                     aria-label={`${t(`notificationKind_${row.kind}`)}: ${t(channel === "desk" ? "notificationPrefsDesk" : "notificationPrefsMail")}`}
                     onChange={(event) => {
                       void change(row.kind, channel, event.target.checked);
@@ -80,9 +90,9 @@ export function NotificationPreferences() {
           </div>
         ))}
       </Group>
-      {message && (
-        <p className={message === "error" ? "error" : "muted"} role="status">
-          {t(message === "saved" ? "notificationPrefsSaved" : "notificationPrefsError")}
+      {(failed.length > 0 || (savedAny && pending.current.size === 0)) && (
+        <p className={failed.length > 0 ? "error" : "muted"} role="status">
+          {t(failed.length ? "notificationPrefsError" : "notificationPrefsSaved")}
         </p>
       )}
     </section>

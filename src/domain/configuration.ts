@@ -12,6 +12,7 @@ import { ruleShape } from "./notifications";
 import { retentionPeriod } from "./retention";
 import { maxCategories, maxCategoryLength, parseCategories } from "./triage";
 import { maxAutoResolveDays, maxReopenDays, replyModes } from "./reply-policy";
+import { mergeFields } from "./settings-merge";
 // The configuration of a project that people and agents may edit as one
 // document. Connections, secrets and texts are not part of it; they follow with
 // their own rules. The slug identifies the project and cannot be changed.
@@ -158,6 +159,29 @@ export interface ConfigDiffEntry {
   from: unknown;
   to: unknown;
 }
+
+export interface ConfigMergeConflict<K extends keyof ConfigDocument = keyof ConfigDocument> {
+  key: K;
+  local: ConfigDocument[K];
+  current: ConfigDocument[K];
+}
+
+// Reconcile a stale form with the latest project configuration. A field changed
+// on only one side is kept automatically; fields changed differently on both
+// sides stay local until the person chooses which value to keep.
+export function mergeConfig(
+  base: ConfigDocument,
+  local: ConfigDocument,
+  current: ConfigDocument,
+): { config: ConfigDocument; conflicts: ConfigMergeConflict[] } {
+  const keys = Object.keys(configDocument.shape) as (keyof ConfigDocument)[];
+  const merged = mergeFields(base, local, current, keys);
+  return {
+    config: merged.value,
+    conflicts: merged.conflicts.map((key) => ({ key, local: local[key], current: current[key] })),
+  };
+}
+
 export function diffConfig(from: ConfigDocument, to: ConfigDocument): ConfigDiffEntry[] {
   return (Object.keys(configDocument.shape) as (keyof ConfigDocument)[])
     .filter((key) => from[key] !== to[key])

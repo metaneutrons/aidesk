@@ -32,6 +32,7 @@ import {
   tagsInput,
 } from "../../operations";
 import { assistDraft } from "../../assist";
+import { eraseJunkIngress } from "../../erasure";
 import { listAgentRuns, resumeAgent, resumeInput } from "../../agent-runs";
 import { correctMessage } from "../../translation";
 import { translateDraft, translateDraftInput } from "../../translate-text";
@@ -42,6 +43,7 @@ import { triageInput, triageOut, priorities } from "../../../domain/triage";
 import { addSenderRule, listSenderRules, removeSenderRule } from "../../sender-rules";
 import { senderRuleInput, senderRuleOut } from "../../../domain/sender-rules";
 import * as out from "../schemas";
+import { junkErasureResult } from "../../../domain/erasure";
 import { isoDate } from "../rows";
 import type { Route } from "../route-types";
 import { projects, projectQuery, list, download } from "../route-helpers";
@@ -129,7 +131,7 @@ export const TicketsRoutes: Route[] = [
     method: "GET",
     path: "/junk",
     tag: "Junk",
-    summary: "Tickets and mail in junk",
+    summary: "Tickets and mail in junk, with restore and erasure permissions for each row",
     access: "ticket.read",
     query: projectQuery,
     response: list(out.junkEntry),
@@ -183,6 +185,14 @@ export const TicketsRoutes: Route[] = [
     query: z.object({
       project: projects,
       limit: z.number().int().min(1).max(2000).optional().describe("How many to load"),
+      reminders: z
+        .literal("scheduled")
+        .optional()
+        .describe("Only unresolved tickets with a reminder, ordered by ticket ID"),
+      afterReminderId: z
+        .uuid()
+        .optional()
+        .describe("Continue a scheduled-reminder list after this ticket ID"),
       priority: z.enum(priorities).optional().describe("Only tickets of this priority"),
       category: z.string().max(40).optional().describe("Only tickets of this category"),
     }),
@@ -193,6 +203,8 @@ export const TicketsRoutes: Route[] = [
         query.getAll("project"),
         query.has("limit") ? Number(query.get("limit")) : undefined,
         {
+          reminders: query.get("reminders") === "scheduled",
+          afterReminderId: query.get("afterReminderId") ?? undefined,
           priority: query.get("priority") ?? undefined,
           category: query.get("category") ?? undefined,
         },
@@ -325,6 +337,18 @@ export const TicketsRoutes: Route[] = [
     access: "ticket.junk",
     response: z.object({ restored: z.boolean() }),
     run: ({ principal, params }) => restoreJunkMail(principal, params.ingressId ?? ""),
+  },
+  {
+    id: "junk.erase",
+    mcp: { not: "Permanently erasing a quarantined mail is a decision of a person" },
+    method: "POST",
+    path: "/junk/{ingressId}/erase",
+    tag: "Junk",
+    summary:
+      "Permanently erase one quarantined inbound mail; requires data.erase in its project and returns shared or failed raw-object cleanup counts",
+    access: "data.erase",
+    response: junkErasureResult,
+    run: ({ principal, params }) => eraseJunkIngress(principal, params.ingressId ?? ""),
   },
   {
     id: "tickets.reply",

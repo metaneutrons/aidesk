@@ -66,10 +66,14 @@ export const preferenceInput = z
         z
           .object({
             kind: z.enum(notificationKinds),
-            desk: z.boolean(),
-            mail: z.boolean(),
+            desk: z.boolean().optional(),
+            mail: z.boolean().optional(),
           })
-          .strict(),
+          .strict()
+          .refine(
+            (value) => value.desk !== undefined || value.mail !== undefined,
+            "Choose a channel",
+          ),
       )
       .min(1)
       .max(notificationKinds.length),

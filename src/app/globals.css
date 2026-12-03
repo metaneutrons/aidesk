@@ -1390,6 +1390,7 @@ label {
 }
 .settings-detail-body {
     display: grid;
+    min-width: 0;
     gap: 20px;
     align-content: start;
     max-width: 780px;
@@ -1404,6 +1405,10 @@ label {
     font-size: 26px;
     font-weight: 700;
     letter-spacing: -0.03em;
+}
+.settings-detail-head h2:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
 }
 .settings-detail-body > section > h3 {
     font-size: 17px;
@@ -1571,6 +1576,26 @@ label {
     margin: 0;
     overflow-wrap: anywhere;
 }
+.junk-preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.junk-preview-actions > button,
+.junk-preview-actions .ticket-quick-actions .secondary {
+    min-height: 44px;
+}
+.junk-preview-actions .ticket-quick-actions:not(.compact) .secondary {
+    padding: 8px 12px;
+    font-size: 14px;
+}
+@media (pointer: coarse) {
+    .ticket-confirmation-modal .modal-actions > button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
 @media (max-width: 760px) {
     .junk {
         flex-direction: column;
@@ -1579,6 +1604,9 @@ label {
     .junk-list {
         width: auto;
         border-right: 0;
+    }
+    .junk-preview {
+        padding: 20px 16px 32px;
     }
 }
 
@@ -1924,6 +1952,90 @@ li.tag-chip button {
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--panel);
+}
+
+.configuration-conflicts,
+.ai-profile-conflicts {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+}
+
+.configuration-conflicts h4,
+.ai-profile-conflicts h4,
+.ai-prompt-context p {
+    margin: 0;
+}
+
+.configuration-conflicts ul,
+.ai-profile-conflicts ul {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.configuration-conflicts li,
+.ai-profile-conflicts li {
+    display: grid;
+    gap: 6px;
+}
+
+.configuration-conflict-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+
+.configuration-conflict-options label {
+    display: inline-flex;
+    gap: 6px;
+    align-items: flex-start;
+}
+
+.ai-prompt-context {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.ai-prompt-context summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.ai-prompt-context nav,
+.ai-profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+}
+
+.ai-prompt-list {
+    display: grid;
+    gap: 10px;
+}
+
+.ai-prompt-list pre {
+    max-height: 240px;
+    overflow: auto;
+    margin: 4px 0 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: var(--surface);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ai-profiles .success {
+    color: var(--success-color, #126b40);
 }
 
 .ai-profile {
@@ -2978,6 +3090,74 @@ label.inline-check {
 /* The table of the people has a column for each project and is wider than a topic of text. */
 .settings-detail-body[data-topic="people"] {
     max-width: 1100px;
+    width: 100%;
+    min-width: 0;
+}
+.settings-detail-body[data-topic="people"] > div,
+.settings-detail-body[data-topic="people"] .table-scroll {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+.settings-detail-body[data-topic="people"] .settings-table {
+    min-width: max-content;
+}
+.push-inventory-disclosure > summary {
+    box-sizing: border-box;
+    min-height: 32px;
+    padding: 6px 8px;
+    cursor: pointer;
+}
+.settings-shortcuts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.settings-shortcuts a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    font-weight: 600;
+    text-decoration: none;
+}
+.settings-project-required {
+    min-width: 0;
+    max-width: 480px;
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+.settings-project-required label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+.settings-project-required select {
+    width: 100%;
+}
+.settings-project-correction {
+    display: grid;
+    gap: 6px;
+}
+.settings-project-correction a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    text-decoration: none;
+}
+.settings-project-correction a:hover {
+    background: var(--accent-soft);
 }
 @media (max-width: 760px) {
     /* A row of a narrow screen puts its control below the label, except a switch, which stays beside it. */

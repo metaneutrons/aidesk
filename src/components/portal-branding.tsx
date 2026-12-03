@@ -1,4 +1,5 @@
 "use client";
+import { SettingsLoadState, type LoadProblem } from "./settings-resource";
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
@@ -33,6 +34,7 @@ export function PortalBranding({
 }) {
   const t = useTranslations();
   const titleId = useId();
+  const [loadProblem, setLoadProblem] = useState<LoadProblem>(null);
   const [stored, setStored] = useState<Branding | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [headerText, setHeaderText] = useState("");
@@ -49,20 +51,34 @@ export function PortalBranding({
   };
   // In development React runs the effect twice; the answer of the first run is dropped, so that it does not replace
   // what a person has begun to type.
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const run = { current: true };
     void (async () => {
       const response = await fetch(`/api/v1/projects/${projectId}/portal-branding`).catch(
         () => null,
       );
-      const parsed = response?.ok ? brandingSchema.safeParse(await response.json()) : null;
+      const parsed = response?.ok
+        ? brandingSchema.safeParse(await response.json().catch(() => null))
+        : null;
+      if (run.current)
+        setLoadProblem(parsed?.success ? null : response?.status === 403 ? "denied" : "error");
       if (parsed?.success && run.current) show(parsed.data);
     })();
     return () => {
       run.current = false;
     };
-  }, [projectId]);
-  if (stored === null) return null;
+  }, [projectId, attempt]);
+  if (!stored || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("brandingTitle", { project: name })}
+        problem={loadProblem}
+        retry={() => {
+          setAttempt((a) => a + 1);
+        }}
+      />
+    );
   const colourValid = accent === "" || /^#[0-9a-fA-F]{6}$/.test(accent);
   const changed =
     displayName.trim() !== (stored.displayName ?? "") ||
@@ -81,7 +97,9 @@ export function PortalBranding({
         language: language === "" ? null : language,
       }),
     }).catch(() => null);
-    const parsed = response?.ok ? brandingSchema.safeParse(await response.json()) : null;
+    const parsed = response?.ok
+      ? brandingSchema.safeParse(await response.json().catch(() => null))
+      : null;
     if (parsed?.success) {
       show(parsed.data);
       setMessage("saved");
@@ -99,7 +117,9 @@ export function PortalBranding({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ data }),
     }).catch(() => null);
-    const parsed = response?.ok ? brandingSchema.safeParse(await response.json()) : null;
+    const parsed = response?.ok
+      ? brandingSchema.safeParse(await response.json().catch(() => null))
+      : null;
     if (parsed?.success) {
       setStored(parsed.data);
       setLogoVersion((version) => version + 1);
@@ -116,7 +136,9 @@ export function PortalBranding({
       headers: { "content-type": "application/json" },
       body: "{}",
     }).catch(() => null);
-    const parsed = response?.ok ? brandingSchema.safeParse(await response.json()) : null;
+    const parsed = response?.ok
+      ? brandingSchema.safeParse(await response.json().catch(() => null))
+      : null;
     if (parsed?.success) {
       setStored(parsed.data);
       setMessage("logoRemoved");

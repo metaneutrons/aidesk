@@ -9,6 +9,19 @@ import { z } from "zod";
 // it: a person or a token with `audit.read` in the project; the entries without a project (the owner's own
 // sign-ins, recoveries, the creation of operators and the switches of the workspace) only the owner. A
 // reader without the right is told that there is nothing (404), like for any other setting.
+// These are the only audit fields included in downloadable project and requester archives.
+export function auditArchiveEntry(row: typeof audit.$inferSelect) {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    actorId: row.actorId,
+    action: row.action,
+    targetId: row.targetId,
+    detail: redactDetail(row.detail),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 const id = z.uuid();
 export type ActorKind = "user" | "agent" | "customer" | "unknown";
 export interface AuditEntry {

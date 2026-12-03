@@ -1,10 +1,11 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { deletionEligibility } from "../domain/project-exports";
 import { Actions, Group, Row } from "./form";
+import { SettingsLoadState, type LoadProblem } from "./settings-resource";
 import { useZone } from "./time-zone";
 // The life of the projects: a project that a person manages is archived here, and an archived project is restored.
 // An archived project keeps its data and is read-only: it takes no mail and is left out of the lists.
@@ -40,27 +41,41 @@ export function ProjectLifecycle({
   const titleId = useId();
   const [archived, setArchived] = useState<z.infer<typeof archivedSchema>[] | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [exports, setExports] = useState<Record<string, Export[]>>({});
+  const [exports, setExports] = useState<Record<string, Export[] | LoadProblem>>({});
+  const [problem, setProblem] = useState<LoadProblem>(null);
+  const request = useRef(0);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ text: Message; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
+    const version = ++request.current;
     const response = await fetch("/api/v1/projects?archived=only").catch(() => null);
-    const parsed = response?.ok ? z.array(archivedSchema).safeParse(await response.json()) : null;
-    if (parsed?.success) {
-      setArchived(parsed.data);
-      // The exports of each archived project, newest first.
-      const found: Record<string, Export[]> = {};
-      for (const project of parsed.data) {
-        const listed = await fetch(`/api/v1/projects/${project.id}/exports`).catch(() => null);
-        const list = listed?.ok ? z.array(exportSchema).safeParse(await listed.json()) : null;
-        found[project.id] = list?.success ? list.data : [];
-      }
-      setExports(found);
+    const parsed = response?.ok
+      ? z.array(archivedSchema).safeParse(await response.json().catch(() => null))
+      : null;
+    if (version !== request.current) return;
+    if (!parsed?.success) {
+      setProblem(response?.status === 403 ? "denied" : "error");
+      return;
     }
+    setProblem(null);
+    setArchived(parsed.data);
+    const found: Record<string, Export[] | LoadProblem> = {};
+    for (const project of parsed.data) {
+      const listed = await fetch(`/api/v1/projects/${project.id}/exports`).catch(() => null);
+      if (version !== request.current) return;
+      const list = listed?.ok
+        ? z.array(exportSchema).safeParse(await listed.json().catch(() => null))
+        : null;
+      found[project.id] = list?.success ? list.data : listed?.status === 403 ? "denied" : "error";
+    }
+    if (version === request.current) setExports(found);
   }, []);
   useEffect(() => {
     void load();
+    return () => {
+      request.current++;
+    };
   }, [load]);
   async function send(
     id: string,
@@ -104,7 +119,8 @@ export function ProjectLifecycle({
   // under the archived ones. The parent reloads its projects later, and a row that disappears then shifts the page.
   const archivedIds = new Set((archived ?? []).map((project) => project.id));
   const active = manageable.filter((project) => !archivedIds.has(project.id));
-  if (archived === null || (active.length === 0 && archived.length === 0)) return null;
+  if (archived === null || problem)
+    return <SettingsLoadState title={t("projectLifecycleTitle")} problem={problem} retry={load} />;
   const when = new Intl.DateTimeFormat(locale, { ...zone, dateStyle: "medium" });
   return (
     <section className="connections project-lifecycle" aria-labelledby={`${titleId}-title`}>
@@ -161,7 +177,8 @@ export function ProjectLifecycle({
           <h4>{t("projectArchivedTitle")}</h4>
           <ul className="connection-list">
             {archived.map((project) => {
-              const projectExports = exports[project.id] ?? [];
+              const listed = exports[project.id];
+              const projectExports = Array.isArray(listed) ? listed : [];
               const latestExport = projectExports[0];
               const deletionExport = projectExports.find(
                 (made) => made.id === project.deletionEligibility?.exportId,
@@ -200,6 +217,13 @@ export function ProjectLifecycle({
                       {t("projectExport", { name: project.name })}
                     </button>
                   </span>
+                  {typeof listed === "string" && (
+                    <SettingsLoadState
+                      title={t("projectExport", { name: project.name })}
+                      problem={listed}
+                      retry={load}
+                    />
+                  )}
                   {latestExport && (
                     <small key={latestExport.id} className="project-export muted">
                       {t("projectExportLatest", {
@@ -276,6 +300,7 @@ export function ProjectLifecycle({
                           className="secondary danger"
                           disabled={
                             busy ||
+                            !deletionExport ||
                             (typed[project.id] ?? "") !== project.name ||
                             !project.deletionEligibility?.eligible ||
                             !project.deletionEligibility.exportId

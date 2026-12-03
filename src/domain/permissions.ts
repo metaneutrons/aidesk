@@ -23,6 +23,19 @@ export const actions = [
   "data.export",
 ] as const;
 export type Action = (typeof actions)[number];
+// Actions that expose a workspace or project settings topic. Keep this list
+// aligned with the project topics in the settings navigation.
+export const settingsProjectActions = [
+  "project.manage",
+  "ticket.assign",
+  "agent.manage",
+  "intake.manage",
+  "integration.manage",
+  "config.read",
+  "audit.read",
+  "data.export",
+  "data.erase",
+] as const satisfies readonly Action[];
 export interface Grant {
   projectId: string;
   actions: readonly Action[];

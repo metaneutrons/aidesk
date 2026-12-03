@@ -1,4 +1,5 @@
 "use client";
+import { SettingsLoadState, type LoadProblem } from "./settings-resource";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
@@ -79,6 +80,7 @@ export function RoutingRules({
 }) {
   const t = useTranslations();
   const titleId = useId();
+  const [loadProblem, setLoadProblem] = useState<LoadProblem>(null);
   const languagesId = useId();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [targets, setTargets] = useState<Targets | null>(null);
@@ -94,6 +96,8 @@ export function RoutingRules({
       ]);
       const parsedRules = list?.ok ? z.array(ruleSchema).safeParse(await list.json()) : null;
       const parsedTargets = found?.ok ? targetsSchema.safeParse(await found.json()) : null;
+      if (current())
+        setLoadProblem(parsedRules?.success && parsedTargets?.success ? null : "error");
       if (current() && parsedRules?.success && parsedTargets?.success) {
         setRules(parsedRules.data);
         setTargets(parsedTargets.data);
@@ -108,7 +112,14 @@ export function RoutingRules({
       current = false;
     };
   }, [load]);
-  if (rules === null || targets === null) return null;
+  if (!rules || !targets || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("routingTitle", { project: name })}
+        problem={loadProblem}
+        retry={() => void load()}
+      />
+    );
   const body = () => {
     const [kind, ...rest] = draft.target.split(":");
     return {

@@ -1,3 +1,4 @@
+import { getBrandedPortalPage } from "../src/server/branding";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
@@ -9,6 +10,7 @@ import {
   messages,
   participants,
   projects,
+  portalBranding,
   tickets,
   translations,
   workspaceSettings,
@@ -164,6 +166,14 @@ describe("translations on the customer page", () => {
     expect(
       (await getPortalTicket(token, "de")).messages.map((message) => message.translation),
     ).toEqual([null, "<p>Öffentliche <strong>Antwort</strong></p>\n"]);
+    await db().insert(portalBranding).values({ projectId, language: "de", updatedBy: staff.id });
+    try {
+      const page = await getBrandedPortalPage(token, "en", null);
+      expect(page.locale).toBe("de");
+      expect(page.view.messages[1]?.translation).toContain("Antwort");
+    } finally {
+      await db().delete(portalBranding).where(eq(portalBranding.projectId, projectId));
+    }
     // Only in the language of the page, with a region and the case of the header allowed.
     expect((await getPortalTicket(token, "en")).messages[1]?.translation).toBeNull();
     expect((await getPortalTicket(token, "DE-at")).messages[1]?.translation).toContain("Antwort");

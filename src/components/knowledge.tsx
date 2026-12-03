@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { useZone } from "./time-zone";
@@ -38,13 +38,19 @@ export function Knowledge({ ticketId, locale }: { ticketId: string; locale: stri
   const [result, setResult] = useState<Result | null>(null);
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
+  const request = useRef(0);
   async function search(): Promise<void> {
+    const current = ++request.current;
+    setResult(null);
     setWorking(true);
     setFailed(false);
     const response = await fetch(
       `/api/v1/tickets/${ticketId}/knowledge?q=${encodeURIComponent(query.trim())}`,
     ).catch(() => null);
-    const parsed = response?.ok ? resultSchema.safeParse(await response.json()) : null;
+    const parsed = response?.ok
+      ? resultSchema.safeParse(await response.json().catch(() => null))
+      : null;
+    if (current !== request.current) return;
     if (parsed?.success) setResult(parsed.data);
     else setFailed(true);
     setWorking(false);
@@ -72,6 +78,10 @@ export function Knowledge({ ticketId, locale }: { ticketId: string; locale: stri
           maxLength={200}
           value={query}
           onChange={(event) => {
+            request.current++;
+            setResult(null);
+            setFailed(false);
+            setWorking(false);
             setQuery(event.target.value);
           }}
         />

@@ -13,6 +13,7 @@ import {
   jobs,
   memberships,
   messages,
+  operatorDrafts,
   participants,
   projectExports,
   projects,
@@ -20,7 +21,7 @@ import {
   user,
 } from "../src/server/db/schema";
 import { acceptInbound, processIngress } from "../src/server/inbound";
-import { exportRequester } from "../src/server/requester-export";
+import { exportRequester, reviewRequesterDrafts } from "../src/server/requester-export";
 import { initializeStorage } from "../src/server/storage";
 import { requesterExportInput } from "../src/domain/requester-export";
 import { actions, type Action, type Principal } from "../src/domain/permissions";
@@ -73,6 +74,7 @@ const rows = (files: Record<string, Uint8Array>, name: string) =>
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 const clear = async () => {
   await db().delete(jobs).where(eq(jobs.projectId, projectId));
+  await db().delete(operatorDrafts).where(eq(operatorDrafts.projectId, projectId));
   await db().delete(audit).where(eq(audit.projectId, projectId));
   await db().delete(ingress).where(eq(ingress.projectId, projectId));
   await db()
@@ -167,7 +169,11 @@ describe("the export about a requester", () => {
           actorId: "x",
           action: "ticket.tags",
           targetId: mine.ticketId,
-          detail: { tags: ["vip"] },
+          detail: {
+            tags: ["vip"],
+            token: "legacy-audit-token",
+            endpoint: "https://user:password@hooks.example.test/in?token=legacy-audit-token",
+          },
         },
         {
           projectId,
@@ -223,6 +229,8 @@ describe("the export about a requester", () => {
     expect(rows(files, "ingress.ndjson").map((entry) => entry.id)).toContain(junk.ingressId);
     expect(rows(files, "audit.ndjson").map((entry) => entry.action)).toEqual(["ticket.tags"]);
     expect(JSON.stringify(rows(files, "audit.ndjson"))).toContain("vip");
+    expect(JSON.stringify(rows(files, "audit.ndjson"))).not.toContain("legacy-audit-token");
+    expect(JSON.stringify(rows(files, "audit.ndjson"))).not.toContain("user:password");
     expect(JSON.stringify(rows(files, "audit.ndjson"))).not.toContain("lee");
     // The files and the originals that the rows name are in the archive; those of the other person are not.
     const objects = Object.keys(files).filter((name) => name.startsWith("objects/"));
@@ -242,7 +250,7 @@ describe("the export about a requester", () => {
       files: { path: string }[];
     };
     expect(manifest).toMatchObject({
-      format: "aidesk-requester-export-1",
+      format: "aidesk-requester-export-2",
       requester: "kim@example.test",
     });
     expect(manifest.counts).toMatchObject({ tickets: 3, portalRecords: 1, audit: 1 });
@@ -275,6 +283,126 @@ describe("the export about a requester", () => {
       (await db().select().from(projectExports).where(eq(projectExports.projectId, projectId)))
         .length,
     ).toBe(before);
+  });
+  it("binds every operator draft decision to its reviewed version and permits withholding", async () => {
+    await clear();
+    const includedId = randomUUID();
+    const withheldId = randomUUID();
+    await db()
+      .insert(operatorDrafts)
+      .values([
+        {
+          id: includedId,
+          operatorId: manager.id,
+          projectId,
+          kind: "firstEmail",
+          contentMarkdown: `Internal first email for ${run}`,
+          subject: "Welcome",
+          recipientEmail: "kim@example.test",
+          recipientName: "Kim",
+        },
+        {
+          id: withheldId,
+          operatorId: manager.id,
+          projectId,
+          kind: "firstEmail",
+          contentMarkdown: `Third-party note to withhold ${run}`,
+          subject: "Internal handling",
+          recipientEmail: "kim@example.test",
+          recipientName: "Kim",
+        },
+      ]);
+
+    await expect(
+      exportRequester(manager, projectId, { email: "kim@example.test" }),
+    ).rejects.toMatchObject({ code: "requester_export_review_required", status: 409 });
+    const review = await reviewRequesterDrafts(manager, projectId, { email: "KIM@example.test" });
+    expect(review.drafts.map((draft) => draft.id).sort()).toEqual([includedId, withheldId].sort());
+    const oldDecisions = review.drafts.map((draft) => ({
+      id: draft.id,
+      version: draft.version,
+      contentDigest: draft.contentDigest,
+      include: true,
+    }));
+    await db()
+      .update(operatorDrafts)
+      .set({ contentMarkdown: `Updated first email for ${run}`, version: 2 })
+      .where(eq(operatorDrafts.id, includedId));
+    await expect(
+      exportRequester(manager, projectId, {
+        email: "kim@example.test",
+        reviewedDrafts: oldDecisions,
+      }),
+    ).rejects.toMatchObject({ code: "requester_export_review_required", status: 409 });
+
+    const refreshed = await reviewRequesterDrafts(manager, projectId, {
+      email: "kim@example.test",
+    });
+    const decisions = refreshed.drafts.map((draft) => ({
+      id: draft.id,
+      version: draft.version,
+      contentDigest: draft.contentDigest,
+      include: draft.id === includedId,
+    }));
+    const reviewEntry = (
+      await db().select().from(audit).where(eq(audit.projectId, projectId))
+    ).find((entry) => entry.action === "requester.export_review");
+    expect(reviewEntry?.detail).toMatchObject({
+      requester: expect.stringMatching(/^[a-f0-9]{64}$/),
+      drafts: 2,
+    });
+    expect(JSON.stringify(reviewEntry)).not.toContain(`Updated first email for ${run}`);
+    expect(JSON.stringify(reviewEntry)).not.toContain(`Third-party note to withhold ${run}`);
+
+    const file = await exportRequester(manager, projectId, {
+      email: "kim@example.test",
+      reviewedDrafts: decisions,
+    });
+    const files = unzip(file.content);
+    expect(rows(files, "operator-drafts.ndjson")).toMatchObject([
+      { id: includedId, contentMarkdown: `Updated first email for ${run}` },
+    ]);
+    expect(rows(files, "operator-drafts.ndjson").map((draft) => draft.id)).not.toContain(
+      withheldId,
+    );
+    const manifest = JSON.parse(strFromU8(files["manifest.json"] ?? new Uint8Array())) as {
+      format: string;
+      complete: boolean;
+      internalDraftsIncluded: boolean;
+      reviewBeforeDisclosure: string[];
+      counts: Record<string, number>;
+    };
+    expect(manifest).toMatchObject({
+      format: "aidesk-requester-export-2",
+      complete: true,
+      internalDraftsIncluded: true,
+      reviewBeforeDisclosure: ["operator-drafts.ndjson"],
+      counts: { operatorDrafts: 2, operatorDraftsIncluded: 1, operatorDraftsWithheld: 1 },
+    });
+    const manifestText = strFromU8(files["manifest.json"] ?? new Uint8Array());
+    expect(manifestText).not.toContain(withheldId);
+    expect(manifestText).not.toContain(`Third-party note to withhold ${run}`);
+    expect(file.complete).toBe(true);
+  });
+  it("reports an unreadable referenced object in the archive and marks it incomplete", async () => {
+    await clear();
+    const { ticketId } = await arrive("kim@example.test", "Object unavailable");
+    const key = `inbound/${projectId}/${"f".repeat(64)}.eml`;
+    await db().update(messages).set({ rawObjectKey: key }).where(eq(messages.ticketId, ticketId));
+    const file = await exportRequester(manager, projectId, { email: "kim@example.test" });
+    const manifest = JSON.parse(
+      strFromU8(unzip(file.content)["manifest.json"] ?? new Uint8Array()),
+    ) as {
+      complete: boolean;
+      missingObjects: string[];
+      counts: Record<string, number>;
+    };
+    expect(file.complete).toBe(false);
+    expect(manifest).toMatchObject({
+      complete: false,
+      missingObjects: [key],
+      counts: { missingObjects: 1 },
+    });
   });
   it("is an empty archive for an address without data, and refuses what is not allowed", async () => {
     await clear();

@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { workHealth, type workIncident } from "../domain/work-health";
+import { useSettingsResource, SettingsLoadState } from "./settings-resource";
 import { Group } from "./form";
 // The work that needs a person (see domain/work-health.ts): per project the counts, the incidents grouped by kind and
 // cause, and the connections that fail. A failed or hanging job is run again from here; one that may already have
@@ -33,113 +34,88 @@ const oldestOf = (project: Health["projects"][number], key: (typeof countKeys)[n
 export function WorkHealthPanel({ locale }: { locale: string }) {
   const t = useTranslations();
   const titleId = useId();
-  const [health, setHealth] = useState<Health | null>(null);
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(async () => {
-    setFailed(false);
-    const response = await fetch("/api/v1/operations/work").catch(() => null);
-    const parsed = response?.ok ? workHealth.safeParse(await response.json()) : null;
-    if (parsed?.success) setHealth(parsed.data);
-    else setFailed(true);
-  }, []);
-  useEffect(() => {
-    let current = true;
-    void fetch("/api/v1/operations/work")
-      .then(async (response) => {
-        const parsed = response.ok ? workHealth.safeParse(await response.json()) : null;
-        if (!current) return;
-        if (parsed?.success) setHealth(parsed.data);
-        else setFailed(true);
-      })
-      .catch(() => {
-        if (current) setFailed(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
+  const {
+    data: health,
+    problem,
+    load,
+  } = useSettingsResource("/api/v1/operations/work", workHealth);
+  if (!health || problem)
+    return <SettingsLoadState title={t("topicWork")} problem={problem} retry={load} />;
   const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   return (
     <section className="connections work-health" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("topicWork")}</h3>
       <p className="muted">{t("workHint")}</p>
-      {failed && (
-        <p className="error" role="alert">
-          {t("workLoadFailed")}
+      <>
+        <p role="status" className={`work-${health.status}`}>
+          {t(statusText[health.status])}{" "}
+          <span className="muted">
+            {t("workCheckedAt", { time: time.format(new Date(health.checkedAt)) })}
+          </span>
         </p>
-      )}
-      {health && (
-        <>
-          <p role="status" className={`work-${health.status}`}>
-            {t(statusText[health.status])}{" "}
-            <span className="muted">
-              {t("workCheckedAt", { time: time.format(new Date(health.checkedAt)) })}
-            </span>
-          </p>
-          {health.isolated && <p className="urgent-text">{t("workIsolated")}</p>}
-          {health.outgoingPaused && <p className="urgent-text">{t("workOutgoingPaused")}</p>}
-          {health.projects.length === 0 && <p className="muted">{t("workNoProjects")}</p>}
-          {health.projects.map((project) => {
-            const counted = countKeys.filter((key) => project.counts[key] > 0);
-            return (
-              <Group
-                key={project.projectId}
-                title={project.name}
-                note={project.level === "urgent" ? t("workProjectUrgent") : undefined}
-              >
-                {counted.length === 0 ? (
-                  <div className="row">
-                    <div className="row-label">{t("workProjectOk")}</div>
-                  </div>
-                ) : (
-                  counted.map((key) => (
-                    <div className="row" key={key}>
-                      <div className="row-label">
-                        {t(`workCount_${key}`)}
-                        {oldestOf(project, key) !== null && (
-                          <small className="row-hint">
-                            {t("workOldest", {
-                              minutes: Math.round((oldestOf(project, key) ?? 0) / 60),
-                            })}
-                          </small>
-                        )}
-                      </div>
-                      <div className="row-control">{project.counts[key]}</div>
-                    </div>
-                  ))
-                )}
-                {project.failingConnections.map((connection) => (
-                  <div className="row" key={connection.id}>
+        {health.isolated && <p className="urgent-text">{t("workIsolated")}</p>}
+        {health.outgoingPaused && <p className="urgent-text">{t("workOutgoingPaused")}</p>}
+        {health.projects.length === 0 && <p className="muted">{t("workNoProjects")}</p>}
+        {health.projects.map((project) => {
+          const counted = countKeys.filter((key) => project.counts[key] > 0);
+          return (
+            <Group
+              key={project.projectId}
+              title={project.name}
+              note={project.level === "urgent" ? t("workProjectUrgent") : undefined}
+            >
+              {counted.length === 0 ? (
+                <div className="row">
+                  <div className="row-label">{t("workProjectOk")}</div>
+                </div>
+              ) : (
+                counted.map((key) => (
+                  <div className="row" key={key}>
                     <div className="row-label">
-                      {connection.name}
-                      <small className="row-hint">
-                        {t("workConnectionSince", {
-                          kind: connection.kind,
-                          time: time.format(new Date(connection.since)),
-                        })}
-                      </small>
+                      {t(`workCount_${key}`)}
+                      {oldestOf(project, key) !== null && (
+                        <small className="row-hint">
+                          {t("workOldest", {
+                            minutes: Math.round((oldestOf(project, key) ?? 0) / 60),
+                          })}
+                        </small>
+                      )}
                     </div>
-                    <div className="row-control">
-                      <code>{connection.code ?? "—"}</code>
-                    </div>
+                    <div className="row-control">{project.counts[key]}</div>
                   </div>
-                ))}
-                {project.incidents.map((incident) => (
-                  <IncidentRow
-                    key={`${incident.kind}:${incident.type}:${incident.code ?? ""}`}
-                    incident={incident}
-                    time={time}
-                    onResumed={load}
-                  />
-                ))}
-              </Group>
-            );
-          })}
-          <button type="button" className="secondary" onClick={() => void load()}>
-            {t("workRefresh")}
-          </button>
-        </>
-      )}
+                ))
+              )}
+              {project.failingConnections.map((connection) => (
+                <div className="row" key={connection.id}>
+                  <div className="row-label">
+                    {connection.name}
+                    <small className="row-hint">
+                      {t("workConnectionSince", {
+                        kind: connection.kind,
+                        time: time.format(new Date(connection.since)),
+                      })}
+                    </small>
+                  </div>
+                  <div className="row-control">
+                    <code>{connection.code ?? "—"}</code>
+                  </div>
+                </div>
+              ))}
+              {project.incidents.map((incident) => (
+                <IncidentRow
+                  key={`${incident.kind}:${incident.type}:${incident.code ?? ""}`}
+                  incident={incident}
+                  time={time}
+                  onResumed={load}
+                />
+              ))}
+            </Group>
+          );
+        })}
+        <button type="button" className="secondary" onClick={() => void load()}>
+          {t("workRefresh")}
+        </button>
+      </>
     </section>
   );
 }

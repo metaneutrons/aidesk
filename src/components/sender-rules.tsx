@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { normalizePattern, senderRuleKinds } from "../domain/sender-rules";
@@ -14,30 +15,27 @@ const ruleSchema = z.object({
 });
 type Rule = z.infer<typeof ruleSchema>;
 type Problem = "invalid" | "exists" | "full" | "error";
+const rulesSchema = z.array(ruleSchema);
 export function SenderRules({ projectId, name }: { projectId: string; name: string }) {
   const t = useTranslations();
   const titleId = useId();
-  const [rules, setRules] = useState<Rule[] | null>(null);
   const [value, setValue] = useState("");
   const [kind, setKind] = useState<Rule["kind"]>("block");
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
-  const load = useCallback(
-    async (current: () => boolean = () => true) => {
-      const response = await fetch(`/api/v1/projects/${projectId}/sender-rules`).catch(() => null);
-      const parsed = response?.ok ? z.array(ruleSchema).safeParse(await response.json()) : null;
-      if (parsed?.success && current()) setRules(parsed.data);
-    },
-    [projectId],
-  );
-  useEffect(() => {
-    let current = true;
-    void load(() => current);
-    return () => {
-      current = false;
-    };
-  }, [load]);
-  if (rules === null) return null;
+  const {
+    data: rules,
+    problem: loadProblem,
+    load,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/sender-rules`, rulesSchema);
+  if (rules === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("senderRulesTitle", { project: name })}
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   async function add() {
     if (!normalizePattern(value)) {
       setProblem("invalid");

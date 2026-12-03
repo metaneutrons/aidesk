@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import MailComposer from "nodemailer/lib/mail-composer";
 import { db, sqlClient } from "../src/server/db";
@@ -14,17 +14,21 @@ import {
   issueDrafts,
   jobs,
   messages,
+  operatorDrafts,
   participants,
   projectExports,
   projects,
   ticketIssues,
   tickets,
   translations,
+  user,
 } from "../src/server/db/schema";
 import { acceptInbound, processIngress } from "../src/server/inbound";
 import {
   eraseRequester,
+  eraseJunkIngress,
   eraseTicket,
+  removeObjects,
   previewRequesterErasure,
   previewTicketErasure,
 } from "../src/server/erasure";
@@ -32,6 +36,9 @@ import { getObject, initializeStorage } from "../src/server/storage";
 import { erasureCounts, erasureConfirm, requesterQuery } from "../src/domain/erasure";
 import { operatorRoles } from "../src/domain/roles";
 import { actions, type Action, type Principal } from "../src/domain/permissions";
+import { listJunk, moveTicketToJunk, restoreJunkMail } from "../src/server/operations";
+import { handle } from "../src/server/api/router";
+import { env } from "../src/server/env";
 const run = randomUUID().slice(0, 8);
 const projectId = randomUUID();
 const otherProject = randomUUID();
@@ -43,11 +50,14 @@ const eraser = (held: Action[], project = projectId): Principal => ({
   grants: [{ projectId: project, actions: held }],
 });
 const canErase = eraser(["project.read", "ticket.read", "data.erase"]);
+const spamManager = eraser(["project.read", "ticket.read", "ticket.junk", "data.erase"]);
+const pairedEraser: Principal = { ...canErase, deviceId: `paired-${run}` };
 const noErase = eraser(["project.read", "ticket.read", "ticket.reply", "config.read"]);
 const outsider = eraser(["data.erase"], otherProject);
 const everything = eraser([...operatorRoles.manage]);
 let agentId = "";
 let connectionId = "";
+const draftOperatorId = `erase-operator-${run}`;
 const shared = Buffer.from(`shared attachment ${run}`);
 const own = (name: string) => Buffer.from(`${name} ${run}`);
 async function compose(
@@ -106,6 +116,7 @@ const clear = async () => {
   await db().delete(jobs).where(eq(jobs.projectId, projectId));
   await db().delete(audit).where(eq(audit.projectId, projectId));
   await db().delete(ingress).where(eq(ingress.projectId, projectId));
+  await db().delete(operatorDrafts).where(eq(operatorDrafts.projectId, projectId));
   await db().delete(tickets).where(eq(tickets.projectId, projectId));
   await db().delete(projectExports).where(eq(projectExports.projectId, projectId));
 };
@@ -118,6 +129,14 @@ beforeAll(async () => {
       { id: projectId, name: "Erasure", slug: `erase-${run}` },
       { id: otherProject, name: "Other", slug: `erase-other-${run}` },
     ]);
+  await db()
+    .insert(user)
+    .values({
+      id: draftOperatorId,
+      name: "Draft operator",
+      email: `${draftOperatorId}@example.test`,
+      emailVerified: true,
+    });
   const [agent] = await db()
     .insert(agents)
     .values({
@@ -150,6 +169,7 @@ afterAll(async () => {
   await db()
     .delete(projects)
     .where(inArray(projects.id, [projectId, otherProject]));
+  await db().delete(user).where(eq(user.id, draftOperatorId));
   await sqlClient().end();
 });
 describe("who may erase", () => {
@@ -379,6 +399,240 @@ describe("erasing a ticket", () => {
     await eraseTicket(canErase, one.ticketId, { expected: fresh.counts });
     expect(await countOf(tickets, eq(tickets.id, one.ticketId))).toBe(0);
   });
+  it("rechecks spam status under the ticket lock and preserves paired-device ticket erasure", async () => {
+    await clear();
+    const ticket = await arrive("ticket-spam@example.test", "Ticket spam");
+    await moveTicketToJunk(spamManager, ticket.ticketId);
+    const preview = await previewTicketErasure(canErase, ticket.ticketId);
+    let releaseRestore!: () => void;
+    let reportLocked!: () => void;
+    const restoreGate = new Promise<void>((resolve) => {
+      releaseRestore = resolve;
+    });
+    const rowLocked = new Promise<void>((resolve) => {
+      reportLocked = resolve;
+    });
+    const restoring = db().transaction(async (tx) => {
+      await tx
+        .update(tickets)
+        .set({ junkAt: null, junkReason: null })
+        .where(eq(tickets.id, ticket.ticketId));
+      reportLocked();
+      await restoreGate;
+    });
+    await rowLocked;
+    const baseUrl = env().APP_URL;
+    const guardedDelete = handle(
+      new Request(`${baseUrl}/api/v1/tickets/${ticket.ticketId}/erase`, {
+        method: "POST",
+        headers: { origin: baseUrl, "content-type": "application/json" },
+        body: JSON.stringify({ expected: preview.counts, requireJunk: true }),
+      }),
+      pairedEraser,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    releaseRestore();
+    await restoring;
+    const guardedResponse = await guardedDelete;
+    expect(guardedResponse.status).toBe(409);
+    expect(await countOf(tickets, eq(tickets.id, ticket.ticketId))).toBe(1);
+    const [restored] = await db()
+      .select({ junkAt: tickets.junkAt })
+      .from(tickets)
+      .where(eq(tickets.id, ticket.ticketId));
+    expect(restored?.junkAt).toBeNull();
+
+    // Both the preview and an ordinary, unguarded ticket deletion remain available to a paired human device.
+    const previewResponse = await handle(
+      new Request(`${baseUrl}/api/v1/tickets/${ticket.ticketId}/erasure`),
+      pairedEraser,
+    );
+    expect(previewResponse.status).toBe(200);
+    const ordinaryDelete = await handle(
+      new Request(`${baseUrl}/api/v1/tickets/${ticket.ticketId}/erase`, {
+        method: "POST",
+        headers: { origin: baseUrl, "content-type": "application/json" },
+        body: JSON.stringify({ expected: preview.counts }),
+      }),
+      pairedEraser,
+    );
+    expect(ordinaryDelete.status).toBe(200);
+    expect(await countOf(tickets, eq(tickets.id, ticket.ticketId))).toBe(0);
+  });
+});
+describe("erasing one quarantined inbound mail", () => {
+  it("marks ticket and mail rows with their individual erase permission", async () => {
+    await clear();
+    const spamTicket = await arrive("ticket-spam@example.test", "Ticket spam");
+    await moveTicketToJunk(spamManager, spamTicket.ticketId);
+    const spamMail = await arrive("mail-spam@example.test", "Mail spam", [], {
+      "X-Spam-Flag": "YES",
+    });
+    expect(spamMail.outcome).toBe("junk");
+    const rows = await listJunk(canErase, [projectId]);
+    expect(
+      rows.find((row) => row.kind === "ticket" && row.id === spamTicket.ticketId),
+    ).toMatchObject({
+      canErase: true,
+    });
+    expect(rows.find((row) => row.kind === "mail" && row.id === spamMail.ingressId)).toMatchObject({
+      canErase: true,
+    });
+    const baseUrl = env().APP_URL;
+    const pairedList = await handle(
+      new Request(`${baseUrl}/api/v1/junk?project=${projectId}`),
+      pairedEraser,
+    );
+    expect(pairedList.status).toBe(200);
+    const pairedRows = (await pairedList.json()) as {
+      kind: string;
+      id: string;
+      canErase: boolean;
+    }[];
+    expect(
+      pairedRows.find((row) => row.kind === "ticket" && row.id === spamTicket.ticketId),
+    ).toMatchObject({
+      canErase: true,
+    });
+    expect(
+      pairedRows.find((row) => row.kind === "mail" && row.id === spamMail.ingressId),
+    ).toMatchObject({
+      canErase: true,
+    });
+    const withoutErase = await listJunk(noErase, [projectId]);
+    expect(
+      withoutErase.find((row) => row.kind === "ticket" && row.id === spamTicket.ticketId),
+    ).toMatchObject({ canErase: false });
+    expect(
+      withoutErase.find((row) => row.kind === "mail" && row.id === spamMail.ingressId),
+    ).toMatchObject({ canErase: false });
+    await db()
+      .update(ingress)
+      .set({ ticketId: spamTicket.ticketId })
+      .where(eq(ingress.id, spamMail.ingressId));
+    const linkedRows = await listJunk(canErase, [projectId]);
+    expect(
+      linkedRows.find((row) => row.kind === "mail" && row.id === spamMail.ingressId),
+    ).toMatchObject({
+      canErase: false,
+    });
+    await db().update(ingress).set({ ticketId: null }).where(eq(ingress.id, spamMail.ingressId));
+    const ticketPreview = await previewTicketErasure(canErase, spamTicket.ticketId);
+    await eraseTicket(canErase, spamTicket.ticketId, { expected: ticketPreview.counts });
+    await eraseJunkIngress(canErase, spamMail.ingressId);
+  });
+  it("allows a paired human with data.erase and safely removes a raw object only after its last reference", async () => {
+    await clear();
+    const spam = await arrive("mail-spam@example.test", "Offer", [], { "X-Spam-Flag": "YES" });
+    expect(spam.outcome).toBe("junk");
+    const [entry] = await db().select().from(ingress).where(eq(ingress.id, spam.ingressId));
+    expect(entry?.rawObjectKey).toBeTruthy();
+    const sharedIngressId = randomUUID();
+    await db()
+      .insert(ingress)
+      .values({
+        id: sharedIngressId,
+        projectId,
+        externalKey: `shared:${run}:${sharedIngressId}`,
+        rawObjectKey: entry?.rawObjectKey ?? "",
+        checksum: randomUUID(),
+        state: "junk",
+        parsed: { from: "other@example.test", subject: "Same stored object" },
+        classification: { verdict: "junk", reason: "advertising" },
+      });
+    await expect(eraseJunkIngress(noErase, spam.ingressId)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    const agentEraser: Principal = { ...canErase, kind: "agent" };
+    await expect(eraseJunkIngress(agentEraser, spam.ingressId)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    const baseUrl = env().APP_URL;
+    const response = await handle(
+      new Request(`${baseUrl}/api/v1/junk/${spam.ingressId}/erase`, {
+        method: "POST",
+        headers: { origin: baseUrl },
+      }),
+      pairedEraser,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      erased: true,
+      objects: { removed: 0, shared: 1, failed: 0 },
+    });
+    expect(await exists(entry?.rawObjectKey ?? "")).toBe(true);
+    expect(await db().select().from(ingress).where(eq(ingress.id, spam.ingressId))).toEqual([]);
+    expect(
+      await db()
+        .select()
+        .from(jobs)
+        .where(sql`${jobs.payload}->>'ingressId' = ${spam.ingressId}`),
+    ).toEqual([]);
+    await eraseJunkIngress(canErase, sharedIngressId);
+    expect(await exists(entry?.rawObjectKey ?? "")).toBe(false);
+    const erased = (await db().select().from(audit).where(eq(audit.projectId, projectId))).find(
+      (row) => row.action === "data.erase" && row.targetId === spam.ingressId,
+    );
+    expect(erased).toMatchObject({ detail: { scope: "junk-ingress" } });
+    expect(JSON.stringify(erased)).not.toContain("mail-spam@example.test");
+    expect(JSON.stringify(erased)).not.toContain(entry?.rawObjectKey ?? "");
+  });
+  it("refuses a restored or ticket-linked ingress and serializes with a concurrent restore", async () => {
+    await clear();
+    const spam = await arrive("mail-spam@example.test", "Offer", [], { "X-Spam-Flag": "YES" });
+    const ticket = await arrive("person@example.test", "Ticket");
+    await db()
+      .update(ingress)
+      .set({ ticketId: ticket.ticketId })
+      .where(eq(ingress.id, spam.ingressId));
+    await expect(eraseJunkIngress(canErase, spam.ingressId)).rejects.toMatchObject({
+      code: "conflict",
+      status: 409,
+    });
+    await db().update(ingress).set({ ticketId: null }).where(eq(ingress.id, spam.ingressId));
+    const [entry] = await db()
+      .select({ rawObjectKey: ingress.rawObjectKey })
+      .from(ingress)
+      .where(eq(ingress.id, spam.ingressId));
+    let releaseRestore!: () => void;
+    let reportLocked!: () => void;
+    const restoreGate = new Promise<void>((resolve) => {
+      releaseRestore = resolve;
+    });
+    const rowLocked = new Promise<void>((resolve) => {
+      reportLocked = resolve;
+    });
+    const restoring = db().transaction(async (tx) => {
+      await tx.update(ingress).set({ state: "queued" }).where(eq(ingress.id, spam.ingressId));
+      reportLocked();
+      await restoreGate;
+    });
+    await rowLocked;
+    const deleting = eraseJunkIngress(canErase, spam.ingressId).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    releaseRestore();
+    await restoring;
+    expect(await deleting).toMatchObject({ code: "conflict", status: 409 });
+    const [restored] = await db()
+      .select({ state: ingress.state })
+      .from(ingress)
+      .where(eq(ingress.id, spam.ingressId));
+    expect(restored?.state).toBe("queued");
+    expect(await exists(entry?.rawObjectKey ?? "")).toBe(true);
+
+    await expect(restoreJunkMail(spamManager, spam.ingressId)).rejects.toMatchObject({
+      code: "conflict",
+      status: 409,
+    });
+    await db()
+      .delete(jobs)
+      .where(sql`${jobs.payload}->>'ingressId' = ${spam.ingressId}`);
+    await db().delete(ingress).where(eq(ingress.id, spam.ingressId));
+    expect(await removeObjects([entry?.rawObjectKey ?? ""])).toMatchObject({ failed: 0 });
+  });
 });
 describe("erasing everything about a requester", () => {
   it("removes their tickets, their portal records and the mail that no ticket holds, and nobody else's", async () => {
@@ -435,6 +689,43 @@ describe("erasing everything about a requester", () => {
       requester: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
     expect(JSON.stringify(entry)).not.toContain("kim@example.test");
+  });
+  it("can remove a requester whose only retained data is an operator first-email draft", async () => {
+    await clear();
+    const [draft] = await db()
+      .insert(operatorDrafts)
+      .values({
+        id: randomUUID(),
+        operatorId: draftOperatorId,
+        projectId,
+        kind: "firstEmail",
+        contentMarkdown: `Welcome ${run}`,
+        subject: "Welcome",
+        recipientEmail: "only-draft@example.test",
+        recipientName: "Draft recipient",
+      })
+      .returning({ id: operatorDrafts.id });
+    const preview = await previewRequesterErasure(canErase, projectId, {
+      email: "only-draft@example.test",
+    });
+    expect(preview.tickets).toEqual([]);
+    expect(preview.counts).toMatchObject({
+      tickets: 0,
+      ingress: 0,
+      portalRecords: 0,
+      compositionDrafts: 1,
+    });
+    const result = await eraseRequester(canErase, projectId, {
+      email: "only-draft@example.test",
+      expected: preview.counts,
+    });
+    expect(result.counts).toEqual(preview.counts);
+    expect(
+      await db()
+        .select()
+        .from(operatorDrafts)
+        .where(eq(operatorDrafts.id, draft?.id ?? "")),
+    ).toEqual([]);
   });
   it("says nothing was found for an address without data, and removes nothing", async () => {
     await clear();

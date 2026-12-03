@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
   erasureConfirm,
@@ -7,7 +7,7 @@ import {
   requesterQuery,
   type ErasureCounts,
 } from "../domain/erasure";
-import { permits, type Principal } from "../domain/permissions";
+import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { db } from "./db";
 import {
   agentRuns,
@@ -300,17 +300,21 @@ async function run(
   expected: ErasureCounts | null,
   detail: Record<string, unknown>,
   action = "data.erase",
+  options: { requireJunk?: boolean } = {},
 ) {
   const outcome = await db().transaction(async (tx) => {
     await lockErasureProject(tx, project);
     // The tickets are locked first, so that nothing is added while they are counted and removed.
     const scope = await scopeOf(tx);
-    if (scope.ticketIds.length)
-      await tx
-        .select({ id: tickets.id })
-        .from(tickets)
-        .where(inArray(tickets.id, scope.ticketIds))
-        .for("update");
+    const lockedTickets = scope.ticketIds.length
+      ? await tx
+          .select({ id: tickets.id, junkAt: tickets.junkAt })
+          .from(tickets)
+          .where(inArray(tickets.id, scope.ticketIds))
+          .for("update")
+      : [];
+    if (options.requireJunk && (lockedTickets.length !== 1 || !lockedTickets[0]?.junkAt))
+      throw new DomainError("conflict", 409);
     const measured = await measure(tx, scope);
     if (expected && JSON.stringify(measured.counts) !== JSON.stringify(expected))
       throw new DomainError("stale_version", 409);
@@ -416,7 +420,7 @@ export const eraseTicketsAsSystem = (
     "retention.erase",
   );
 export async function eraseTicket(principal: Principal, ticketId: string, input: unknown) {
-  const { expected } = erasureConfirm.parse(input);
+  const { expected, requireJunk } = erasureConfirm.parse(input);
   const [row] = await db()
     .select({ projectId: tickets.projectId })
     .from(tickets)
@@ -433,6 +437,8 @@ export async function eraseTicket(principal: Principal, ticketId: string, input:
     () => Promise.resolve({ project, ticketIds: [ticketId], email: null }),
     expected,
     { scope: "ticket", ticket: numbered?.number ?? null },
+    "data.erase",
+    { requireJunk: requireJunk === true },
   );
 }
 export async function eraseRequester(principal: Principal, projectId: string, input: unknown) {
@@ -451,4 +457,66 @@ export async function eraseRequester(principal: Principal, projectId: string, in
     expected,
     { scope: "requester", requester: digest(email) },
   );
+}
+
+// Permanently removes one quarantined inbound mail. The ingress row lock serializes with restore and processing;
+// the project lock follows the same order as other erasures, and the raw object is removed only after commit and only
+// if no remaining row refers to its key.
+export async function eraseJunkIngress(principal: Principal, ingressId: string) {
+  if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
+  const mailId = id.parse(ingressId);
+  const allowed = allowedProjectIds(principal, "data.erase");
+  if (allowed.length === 0) throw new DomainError("not_found", 404);
+  const [candidate] = await db()
+    .select({ projectId: ingress.projectId })
+    .from(ingress)
+    .where(and(eq(ingress.id, mailId), inArray(ingress.projectId, allowed)));
+  if (!candidate) throw new DomainError("not_found", 404);
+  const rawObjectKey = await db().transaction(async (tx) => {
+    await lockErasureProject(tx, candidate.projectId);
+    const [entry] = await tx
+      .select({
+        id: ingress.id,
+        projectId: ingress.projectId,
+        state: ingress.state,
+        ticketId: ingress.ticketId,
+        rawObjectKey: ingress.rawObjectKey,
+      })
+      .from(ingress)
+      .where(and(eq(ingress.id, mailId), eq(ingress.projectId, candidate.projectId)))
+      .for("update");
+    if (!entry) throw new DomainError("not_found", 404);
+    if (entry.state !== "junk" || entry.ticketId !== null) throw new DomainError("conflict", 409);
+    const [job] = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(eq(jobs.projectId, entry.projectId), sql`${jobs.payload}->>'ingressId' = ${entry.id}`),
+      )
+      .limit(1);
+    if (job)
+      await tx
+        .delete(jobs)
+        .where(
+          and(
+            eq(jobs.projectId, entry.projectId),
+            sql`${jobs.payload}->>'ingressId' = ${entry.id}`,
+          ),
+        );
+    const [deleted] = await tx
+      .delete(ingress)
+      .where(and(eq(ingress.id, entry.id), eq(ingress.state, "junk"), isNull(ingress.ticketId)))
+      .returning({ id: ingress.id });
+    if (!deleted) throw new DomainError("conflict", 409);
+    await tx.insert(audit).values({
+      projectId: entry.projectId,
+      actorId: principal.id,
+      action: "data.erase",
+      targetId: entry.id,
+      detail: { scope: "junk-ingress" },
+    });
+    return entry.rawObjectKey;
+  });
+  const objects = await removeObjects([rawObjectKey]);
+  return { erased: true as const, objects };
 }

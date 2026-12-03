@@ -14,13 +14,20 @@ import {
   tightens,
   type RetentionKind,
 } from "../domain/retention";
-import { configDocument, type ConfigDocument } from "../domain/configuration";
+import {
+  configDocument,
+  mergeConfig,
+  type ConfigDocument,
+  type ConfigMergeConflict,
+} from "../domain/configuration";
 import {
   modesOf,
   ruleKeys,
   type NotificationKind,
   type RecipientMode,
 } from "../domain/notifications";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useSettingsLeaveGuard } from "./settings-leave-guard";
 // The rules that say which events tell operators, with the text of each and of each mode.
 const notificationRows = [
   { kind: "new_ticket", label: "configNotifyNewTicket" },
@@ -85,8 +92,93 @@ const retentionConfigKey = (kind: RetentionKind) =>
     | "retentionOriginalsDays"
     | "retentionTranslationsDays"
     | "retentionAiRunsDays";
-const show = (value: unknown) =>
-  typeof value === "boolean" ? String(value) : typeof value === "string" ? value : "";
+const configLabelKeys: Record<string, string> = {
+  name: "configName",
+  color: "configColor",
+  defaultLanguage: "configLanguage",
+  acknowledgements: "configAcknowledgements",
+  portalLinks: "configPortalLinks",
+  approvalPolicy: "configPolicy",
+  outboundConnectionId: "configOutgoing",
+  pauseOutgoing: "configPause",
+  warnHours: "configWarnDiff",
+  overdueHours: "configOverdueDiff",
+  reopenMode: "configReopenMode",
+  reopenDays: "configReopenDays",
+  autoResolveDays: "configAutoResolve",
+  autoResolveReminderDays: "configAutoResolveReminder",
+  junkSensitivity: "configJunkSensitivity",
+  categories: "configCategories",
+  businessDays: "configBusinessDays",
+  businessStart: "configBusinessStart",
+  businessEnd: "configBusinessEnd",
+  businessTimeZone: "configBusinessTimeZone",
+  holidays: "configHolidays",
+};
+for (const row of notificationRows) configLabelKeys[row.key] = row.label;
+for (const [key, label] of priorityFields) configLabelKeys[key] = label;
+for (const kind of retentionKinds)
+  configLabelKeys[retentionConfigKey(kind)] = `retentionKind_${kind}`;
+
+function configFieldLabel(key: string, t: ReturnType<typeof useTranslations>): string {
+  return t((configLabelKeys[key] ?? key) as never);
+}
+
+function showConfigValue(
+  key: string,
+  value: unknown,
+  locale: string,
+  t: ReturnType<typeof useTranslations>,
+): string {
+  if (value === null) {
+    if (key.startsWith("retention")) return t("retentionForever");
+    if (key === "outboundConnectionId") return t("configOutgoingNone");
+    if (key === "autoResolveDays" || key === "autoResolveReminderDays")
+      return t("configAutoResolveOff");
+    if (key === "businessDays") return t("configBusinessHoursOff");
+    if (key.endsWith("Low") || key.endsWith("High") || key.endsWith("Urgent"))
+      return t("configPriorityInherit");
+    return "–";
+  }
+  if (typeof value === "boolean") return t(value ? "configValueOn" : "configValueOff");
+  if (typeof value === "number") {
+    if (key.includes("Hours"))
+      return new Intl.NumberFormat(locale, {
+        style: "unit",
+        unit: "hour",
+        unitDisplay: "long",
+      }).format(value);
+    if (key.endsWith("Days"))
+      return new Intl.NumberFormat(locale, {
+        style: "unit",
+        unit: "day",
+        unitDisplay: "long",
+      }).format(value);
+    return new Intl.NumberFormat(locale).format(value);
+  }
+  if (key === "approvalPolicy")
+    return t(value === "direct" ? "configPolicyDirect" : "configPolicyReview");
+  if (key === "reopenMode")
+    return t(
+      value === "new_ticket"
+        ? "configReopenModeNew"
+        : value === "refuse"
+          ? "configReopenModeRefuse"
+          : "configReopenModeReopen",
+    );
+  if (key === "junkSensitivity" && typeof value === "string")
+    return t(`configJunkSensitivity${value.charAt(0).toUpperCase()}${value.slice(1)}` as never);
+  const notification = notificationRows.find((row) => row.key === key);
+  if (
+    notification &&
+    typeof value === "string" &&
+    (modesOf[notification.kind] as readonly string[]).includes(value)
+  )
+    return t(modeLabel(notification.kind, value as RecipientMode) as never);
+  if (key === "defaultLanguage") return value === "de" ? "Deutsch (de)" : "English (en)";
+  if (typeof value === "string" && value.length === 0) return t("configValueEmpty");
+  return typeof value === "string" ? value : "–";
+}
 export function Configuration({
   projectId,
   name,
@@ -104,56 +196,78 @@ export function Configuration({
   const locale = useLocale();
   const router = useRouter();
   const fieldId = useId();
+  const configResource = useSettingsResource(`/api/v1/projects/${projectId}/config`, readSchema);
   const [version, setVersion] = useState<number | null>(null);
   const [saved, setSaved] = useState<ConfigDocument | null>(null);
   const [draft, setDraft] = useState<ConfigDocument | null>(null);
   const [outgoing, setOutgoing] = useState<z.infer<typeof outgoingSchema>>([]);
   const [changes, setChanges] = useState<z.infer<typeof changeSchema>[]>([]);
   const [message, setMessage] = useState<Message | null>(null);
-  // True once the person has changed a field; a slower load must not take the
-  // edit away. A save or a decision starts from the stored values again.
+  const [conflicts, setConflicts] = useState<ConfigMergeConflict[]>([]);
+  const [conflictChoices, setConflictChoices] = useState<
+    Partial<Record<keyof ConfigDocument, "local" | "current">>
+  >({});
+  // The base and local document stay distinct from the latest server version.
+  // A stale response merges them field by field instead of replaying the old form.
   const edited = useRef(false);
+  const baseRef = useRef<ConfigDocument | null>(null);
+  const draftRef = useRef<ConfigDocument | null>(null);
+  const resetNextLoad = useRef(false);
   const [dryRun, setDryRun] = useState<{
     for: string;
     due: z.infer<typeof retentionCounts>;
   } | null>(null);
   const [checked, setChecked] = useState<z.infer<typeof diffSchema> | null>(null);
-  const load = useCallback(
-    async (keepDraft = false) => {
-      const [read, list, connectionList] = await Promise.all([
-        fetch(`/api/v1/projects/${projectId}/config`).catch(() => null),
-        fetch(`/api/v1/projects/${projectId}/config/changes?status=pending`).catch(() => null),
-        fetch(`/api/v1/projects/${projectId}/connections`).catch(() => null),
-      ]);
-      // Only people who manage connections can list them; others see the current one.
-      const found = connectionList?.ok
-        ? outgoingSchema.safeParse(await connectionList.json())
-        : null;
-      if (found?.success) setOutgoing(found.data.filter((entry) => entry.direction === "outbound"));
-      const parsed = read?.ok ? readSchema.safeParse(await read.json()) : null;
-      if (parsed?.success) {
-        setVersion(parsed.data.version);
-        setSaved(parsed.data.config);
-        if (!keepDraft && !edited.current) setDraft(parsed.data.config);
-      }
-      const pending = list?.ok ? z.array(changeSchema).safeParse(await list.json()) : null;
-      if (pending?.success) setChanges(pending.data);
-    },
-    [projectId],
+  draftRef.current = draft;
+  const localDirty = Boolean(draft && saved && JSON.stringify(draft) !== JSON.stringify(saved));
+  useSettingsLeaveGuard(localDirty);
+
+  useEffect(() => {
+    const read = configResource.data;
+    if (!read) return;
+    setVersion(read.version);
+    setSaved(read.config);
+    const previousBase = baseRef.current;
+    const previousDraft = draftRef.current;
+    if (resetNextLoad.current || !previousBase || !previousDraft || !edited.current) {
+      baseRef.current = read.config;
+      setDraft(read.config);
+      setConflicts([]);
+      setConflictChoices({});
+      edited.current = false;
+      resetNextLoad.current = false;
+    } else {
+      const merged = mergeConfig(previousBase, previousDraft, read.config);
+      baseRef.current = read.config;
+      setDraft(merged.config);
+      setConflicts(merged.conflicts);
+      setConflictChoices({});
+      edited.current = JSON.stringify(merged.config) !== JSON.stringify(read.config);
+    }
+  }, [configResource.data]);
+
+  const load = useCallback(async () => {
+    const [list, connectionList] = await Promise.all([
+      fetch(`/api/v1/projects/${projectId}/config/changes?status=pending`).catch(() => null),
+      fetch(`/api/v1/projects/${projectId}/connections`).catch(() => null),
+    ]);
+    // Only people who manage connections can list them; others see the current one.
+    const found = connectionList?.ok ? outgoingSchema.safeParse(await connectionList.json()) : null;
+    if (found?.success) setOutgoing(found.data.filter((entry) => entry.direction === "outbound"));
+    const pending = list?.ok ? z.array(changeSchema).safeParse(await list.json()) : null;
+    if (pending?.success) setChanges(pending.data);
+  }, [projectId]);
+  const reload = useCallback(
+    () => Promise.all([configResource.load(), load()]),
+    [configResource.load, load],
   );
   useEffect(() => {
     void load();
   }, [load]);
-  // The connections to choose from; reloaded when the list of connections
-  // changed elsewhere on the page. Only people who manage connections can list
-  // them; others see the current one.
+  // Connection choices can change elsewhere on the page.
   useEffect(() => {
-    void (async () => {
-      const response = await fetch(`/api/v1/projects/${projectId}/connections`).catch(() => null);
-      const found = response?.ok ? outgoingSchema.safeParse(await response.json()) : null;
-      if (found?.success) setOutgoing(found.data.filter((entry) => entry.direction === "outbound"));
-    })();
-  }, [projectId, connectionsStamp]);
+    if (connectionsStamp > 0) void load();
+  }, [connectionsStamp, load]);
   async function write(validate: boolean) {
     if (!draft || version === null) return;
     setMessage(null);
@@ -171,8 +285,8 @@ export function Configuration({
     ).catch(() => null);
     if (response?.status === 409) {
       setMessage("configStale");
-      // The current values are loaded; the edit in the form stays.
-      await load(true);
+      // The next server document is merged with the original base and this draft.
+      await reload();
       return;
     }
     const parsed = response?.ok ? resultSchema.safeParse(await response.json()) : null;
@@ -183,6 +297,7 @@ export function Configuration({
     setChecked(validate ? parsed.data.diff : null);
     if (validate) return;
     edited.current = false;
+    resetNextLoad.current = parsed.data.outcome === "proposed";
     setMessage(
       parsed.data.outcome === "applied"
         ? "configApplied"
@@ -190,7 +305,7 @@ export function Configuration({
           ? "configProposed"
           : "configUnchanged",
     );
-    await load();
+    await reload();
     // The rest of the desk (project list, overview) shows the new values.
     router.refresh();
   }
@@ -201,17 +316,31 @@ export function Configuration({
       body: JSON.stringify({ decision }),
     }).catch(() => null);
     setMessage(response?.ok ? null : response?.status === 409 ? "configStale" : "error");
-    edited.current = false;
-    await load();
+    await reload();
     router.refresh();
   }
-  if (!draft || !saved) return null;
+  if (!draft || !saved) {
+    return (
+      <SettingsLoadState
+        title={t("configTitle")}
+        problem={configResource.problem}
+        retry={() => void reload()}
+      />
+    );
+  }
+  const setConflictChoice = (key: keyof ConfigDocument, choice: "local" | "current") => {
+    setConflictChoices((current) => ({ ...current, [key]: choice }));
+  };
   const set = <K extends keyof ConfigDocument>(key: K, value: ConfigDocument[K]) => {
     edited.current = true;
-    setDraft({ ...draft, [key]: value });
+    setDraft((current) => (current ? { ...current, [key]: value } : current));
+    if (conflicts.some((conflict) => conflict.key === key)) setConflictChoice(key, "local");
     setChecked(null);
   };
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const conflictsResolved = conflicts.every(
+    (conflict) => conflictChoices[conflict.key] !== undefined,
+  );
   const periods = retentionOf(draft);
   const periodsKey = JSON.stringify(periods);
   // A period that is set or made shorter removes more than before, and its dry run has to be seen first.
@@ -243,6 +372,14 @@ export function Configuration({
   return (
     <section className="configuration" aria-labelledby={`${fieldId}-title`}>
       <h3 id={`${fieldId}-title`}>{t("configTitle", { project: name })}</h3>
+      {configResource.problem && (
+        <p className="error" role="alert">
+          {t(configResource.problem === "denied" ? "settingsNoAccess" : "settingsLoadFailed")}{" "}
+          <button type="button" className="secondary" onClick={() => void reload()}>
+            {t("retryLoad")}
+          </button>
+        </p>
+      )}
       <Group>
         <Row label={t("configName")}>
           {(props) => (
@@ -492,14 +629,20 @@ export function Configuration({
           checked={businessOn}
           disabled={!canWrite}
           onChange={(checked) => {
-            setDraft({
-              ...draft,
-              businessDays: checked ? "1,2,3,4,5" : null,
-              businessTimeZone: checked
-                ? (draft.businessTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
-                : draft.businessTimeZone,
-            });
+            const nextDays = checked ? "1,2,3,4,5" : null;
+            const nextZone = checked
+              ? (draft.businessTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+              : draft.businessTimeZone;
+            setDraft((current) =>
+              current
+                ? { ...current, businessDays: nextDays, businessTimeZone: nextZone }
+                : current,
+            );
             edited.current = true;
+            if (conflicts.some((conflict) => conflict.key === "businessDays"))
+              setConflictChoice("businessDays", "local");
+            if (conflicts.some((conflict) => conflict.key === "businessTimeZone"))
+              setConflictChoice("businessTimeZone", "local");
             setChecked(null);
           }}
         />
@@ -707,12 +850,71 @@ export function Configuration({
           )}
         </Row>
       </Group>
+      {conflicts.length > 0 && (
+        <section className="configuration-conflicts" aria-labelledby={`${fieldId}-conflicts`}>
+          <h4 id={`${fieldId}-conflicts`}>{t("configConflictTitle")}</h4>
+          <p className="muted">{t("configConflictHint")}</p>
+          <ul>
+            {conflicts.map((conflict) => {
+              const label = configFieldLabel(conflict.key, t);
+              const choice = conflictChoices[conflict.key];
+              const radioName = `${fieldId}-conflict-${conflict.key}`;
+              return (
+                <li key={conflict.key}>
+                  <strong>{label}</strong>
+                  <div className="configuration-conflict-options" role="group" aria-label={label}>
+                    <label>
+                      <input
+                        type="radio"
+                        name={radioName}
+                        checked={choice === "local"}
+                        onChange={() => {
+                          edited.current = true;
+                          setDraft((current) =>
+                            current
+                              ? { ...current, [conflict.key]: conflict.local as never }
+                              : current,
+                          );
+                          setConflictChoice(conflict.key, "local");
+                        }}
+                      />
+                      {t("configKeepMine", {
+                        value: showConfigValue(conflict.key, conflict.local, locale, t),
+                      })}
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name={radioName}
+                        checked={choice === "current"}
+                        onChange={() => {
+                          edited.current = true;
+                          setDraft((current) =>
+                            current
+                              ? { ...current, [conflict.key]: conflict.current as never }
+                              : current,
+                          );
+                          setConflictChoice(conflict.key, "current");
+                          setChecked(null);
+                        }}
+                      />
+                      {t("configUseCurrent", {
+                        value: showConfigValue(conflict.key, conflict.current, locale, t),
+                      })}
+                    </label>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       {canWrite && (
         <Actions>
           <button
             type="button"
             className="secondary"
-            disabled={!dirty || !valid || needsDryRun}
+            disabled={!dirty || !valid || needsDryRun || !conflictsResolved}
             onClick={() => {
               void write(true);
             }}
@@ -722,7 +924,7 @@ export function Configuration({
           <button
             type="button"
             className="primary"
-            disabled={!dirty || !valid || needsDryRun}
+            disabled={!dirty || !valid || needsDryRun || !conflictsResolved}
             onClick={() => {
               void write(false);
             }}
@@ -740,7 +942,9 @@ export function Configuration({
         <ul className="configuration-diff" aria-label={t("configDiff")}>
           {checked.map((entry) => (
             <li key={entry.pointer}>
-              {entry.pointer.slice(1)}: {show(entry.from)} → {show(entry.to)}
+              <strong>{configFieldLabel(entry.pointer.slice(1), t)}:</strong>{" "}
+              {showConfigValue(entry.pointer.slice(1), entry.from, locale, t)} →{" "}
+              {showConfigValue(entry.pointer.slice(1), entry.to, locale, t)}
             </li>
           ))}
           {checked.length === 0 && <li>{t("configUnchanged")}</li>}
@@ -764,7 +968,7 @@ export function Configuration({
                   {change.diff
                     .map(
                       (entry) =>
-                        `${entry.pointer.slice(1)}: ${show(entry.from)} → ${show(entry.to)}`,
+                        `${configFieldLabel(entry.pointer.slice(1), t)}: ${showConfigValue(entry.pointer.slice(1), entry.from, locale, t)} → ${showConfigValue(entry.pointer.slice(1), entry.to, locale, t)}`,
                     )
                     .join("; ")}
                 </span>
