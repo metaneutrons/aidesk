@@ -31,6 +31,7 @@ const matchers = [...portalRule.matchAll(/(PathPrefix|Path)\(`([^`]+)`\)/g)].map
 const passes = (path: string): boolean =>
   matchers.some((m) => (m.kind === "Path" ? path === m.value : path.startsWith(m.value)));
 const served = [
+  "/",
   "/portal",
   "/portal/abc",
   "/api/portal/reply",
@@ -41,7 +42,6 @@ const served = [
   "/robots.txt",
 ];
 const refused = [
-  "/",
   "/login",
   "/setup",
   "/api/v1/tickets",

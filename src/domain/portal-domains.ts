@@ -23,6 +23,7 @@ export const challengeValue = (token: string): string => `aidesk-verify=${token}
 // These are the paths that it answers; every other path is not found there.
 export function portalHostMayServe(pathname: string): boolean {
   return (
+    pathname === "/" ||
     pathname === "/portal" ||
     pathname.startsWith("/portal/") ||
     pathname.startsWith("/api/portal/") ||
