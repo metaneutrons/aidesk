@@ -205,6 +205,14 @@ export const capabilities = {
     api: "src/server/api/routes.ts",
     mcp: "src/server/mcp.ts",
   },
+  "tickets.inbox_views": {
+    operation: "readInbox",
+    action: "ticket.read",
+    ui: "src/components/desk.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "overview.get": {
     operation: "getOverview",
     action: "ticket.read",

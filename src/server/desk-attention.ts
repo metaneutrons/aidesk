@@ -16,6 +16,7 @@ export async function ticketAttention(principal: Principal, ids: string[], now =
     db()
       .select({
         id: tickets.id,
+        status: tickets.status,
         remindAt: tickets.remindAt,
         project: { slug: projects.slug, color: projects.color, settings: projects.settings },
       })
@@ -53,16 +54,17 @@ export async function ticketAttention(principal: Principal, ids: string[], now =
     byTicket.set(draft.ticketId, entries);
   }
   return new Map(
-    rows.flatMap(({ id, project, remindAt }) => {
-      if (remindAt && remindAt > now) return [];
+    rows.flatMap(({ id, project, remindAt, status }) => {
+      if (status !== "resolved" && remindAt && remindAt > now) return [];
       const { draftThresholdHours } = operatorProjectSettings(project);
       const entries = (byTicket.get(id) ?? []).filter(({ snooze }) => !snooze || snooze <= now);
       const stale = entries
         .map(({ lastEditAt }) => draftThresholdAt(lastEditAt, draftThresholdHours))
         .filter((when) => when <= now);
-      const reminders = [remindAt, ...entries.map(({ snooze }) => snooze)].filter(
-        (when): when is Date => when !== null,
-      );
+      const reminders = [
+        status === "resolved" ? null : remindAt,
+        ...entries.map(({ snooze }) => snooze),
+      ].filter((when): when is Date => when !== null);
       const reasons: Attention["reasons"] = [];
       if (reminders.length) reasons.push("due_snooze");
       if (stale.length) reasons.push("stale_draft");

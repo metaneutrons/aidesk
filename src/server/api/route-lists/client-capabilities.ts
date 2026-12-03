@@ -28,6 +28,7 @@ export const ClientCapabilityRoutes: Route[] = [
       serverVersion: z.string().optional(),
       features: z.object({
         pairing: z.boolean(),
+        inboxViews: z.boolean(),
         queue: z.boolean(),
         queueSort: z.boolean(),
         messageTranslations: z.boolean(),
@@ -55,6 +56,7 @@ export const ClientCapabilityRoutes: Route[] = [
         serverVersion,
         features: {
           pairing: enabled,
+          inboxViews: true,
           queue: enabled,
           queueSort: enabled,
           messageTranslations: enabled,

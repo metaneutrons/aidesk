@@ -193,6 +193,7 @@ test("answers every documented route in the published shape, with real data", as
   const operatorId = String((device.operator as Json).id);
   await call("device_pairing.list", native);
   await call("tickets.queue", { ...native, query: { project, limit: "1" } });
+  await call("tickets.inbox_views", { ...native, query: { view: "overdue", project } });
   await call("tickets.composer_context", { ...native, params: { projectId: project } });
   await call("operator.inbound_suggestion", { ...native, params: { ticketId: ticket } });
 

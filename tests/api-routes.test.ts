@@ -37,6 +37,7 @@ describe("the route table", () => {
     for (const route of routes)
       expect(matchRoute(route.method, filled(route))?.route.id).toBe(route.id);
     expect(matchRoute("GET", "/tickets/search")?.route.id).toBe("tickets.search");
+    expect(matchRoute("GET", "/tickets/views")?.route.id).toBe("tickets.inbox_views");
     expect(matchRoute("GET", `/tickets/${sample}`)?.route.id).toBe("tickets.get");
     expect(matchRoute("GET", `/tickets/${sample}/`)).toBeNull();
     expect(matchRoute("DELETE", `/tickets/${sample}`)).toBeNull();
@@ -133,6 +134,22 @@ describe("the published definition", () => {
       expect(declared).toEqual(names);
       expect(Boolean(operation?.requestBody)).toBe(route.body !== undefined);
     }
+  });
+  it("publishes the paged inbox view and its native protocol header", () => {
+    const operation = (document.paths as Record<string, Record<string, Record<string, unknown>>>)[
+      "/tickets/views"
+    ]?.get;
+    const parameters = operation?.parameters as
+      ({ name: string; in: string; required?: boolean } | { $ref: string })[] | undefined;
+    expect(parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "view", in: "query", required: true }),
+        expect.objectContaining({ name: "cursor", in: "query" }),
+        { $ref: "#/components/parameters/NativeProtocol" },
+      ]),
+    );
+    const protocol = document["x-aidesk-native-protocol"] as { operations: string[] };
+    expect(protocol.operations).toContain("tickets.inbox_views");
   });
   it("equals the committed copy; run `pnpm api:docs` after changing the API", () => {
     expect(`${JSON.stringify(document, null, 2)}\n`).toBe(

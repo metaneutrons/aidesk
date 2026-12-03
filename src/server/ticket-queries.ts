@@ -17,12 +17,14 @@ const ticketScope = (ids: string[]) => and(inArray(tickets.projectId, ids), visi
 const overdueCandidate = (now: Date) =>
   sql`${tickets.pendingSince} <= ${now.toISOString()}::timestamptz - make_interval(hours => ${overdueLimit})`;
 const waiting = eq(tickets.status, "waiting");
+const activeReminder = and(isNotNull(tickets.remindAt), ne(tickets.status, "resolved"));
 const unassigned = and(
   eq(tickets.status, "open"),
   isNull(tickets.assigneeUserId),
   isNull(tickets.assigneeAgentId),
 );
-const dueReminder = (now: Date) => sql`${tickets.remindAt} <= ${now.toISOString()}::timestamptz`;
+const dueReminder = (now: Date) =>
+  and(activeReminder, sql`${tickets.remindAt} <= ${now.toISOString()}::timestamptz`);
 function isOverdue(
   ticket: Pick<typeof tickets.$inferSelect, "pendingSince" | "priority">,
   now: Date,
@@ -270,7 +272,7 @@ export async function readInbox(principal: Principal, query: InboxQueryInput, no
   const viewCondition = {
     inbox: ne(tickets.status, "resolved"),
     overdue: overdueCandidate(asOf),
-    reminders: isNotNull(tickets.remindAt),
+    reminders: activeReminder,
     remindersDue: dueReminder(asOf),
     waiting,
     resolved: eq(tickets.status, "resolved"),

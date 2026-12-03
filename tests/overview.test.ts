@@ -8,10 +8,12 @@ import { getOverview, listProjects, listTickets } from "../src/server/operations
 import { readInbox } from "../src/server/ticket-queries";
 import { clampLimit, listCeiling, listStep } from "../src/domain/paging";
 import type { Principal } from "../src/domain/permissions";
+import { handle } from "../src/server/api/router";
 const projectId = randomUUID();
 const otherProject = randomUUID();
 const hidden = randomUUID();
 const quick = randomUUID();
+const viewsProject = randomUUID();
 const now = new Date("2026-10-13T12:00:00Z");
 const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
 const reader: Principal = {
@@ -23,6 +25,7 @@ const reader: Principal = {
     { projectId, actions: ["project.read", "ticket.read"] },
     { projectId: otherProject, actions: ["project.read", "ticket.read"] },
     { projectId: quick, actions: ["project.read", "ticket.read"] },
+    { projectId: viewsProject, actions: ["project.read", "ticket.read"] },
   ],
 };
 async function ticket(project: string, values: Partial<typeof tickets.$inferInsert> = {}) {
@@ -42,7 +45,7 @@ beforeAll(async () => {
   await db()
     .insert(projects)
     .values(
-      [projectId, otherProject, hidden, quick].map((id) => ({
+      [projectId, otherProject, hidden, quick, viewsProject].map((id) => ({
         id,
         name: id.slice(0, 6),
         slug: `overview-${id}`,
@@ -81,7 +84,7 @@ beforeAll(async () => {
   await ticket(hidden, { pendingSince: hoursAgo(100) });
 });
 afterAll(async () => {
-  const ids = [projectId, otherProject, hidden, quick];
+  const ids = [projectId, otherProject, hidden, quick, viewsProject];
   await db().delete(tickets).where(inArray(tickets.projectId, ids));
   await db().delete(agents).where(inArray(agents.projectId, ids));
   await db().delete(projects).where(inArray(projects.id, ids));
@@ -166,6 +169,134 @@ describe("loading the list in steps", () => {
       listStep,
     ]);
   });
+});
+
+it("serves inbox views through the ticket API and leaves legacy list behavior intact", async () => {
+  const current = new Date();
+  const hoursAgoFromNow = (hours: number) => new Date(current.getTime() - hours * 3_600_000);
+  const fixtures = [
+    {
+      id: randomUUID(),
+      projectId: viewsProject,
+      subject: "View overdue",
+      requesterEmail: "views@example.test",
+      requesterName: "Views",
+      language: "en",
+      status: "open" as const,
+      pendingSince: hoursAgoFromNow(25),
+    },
+    {
+      id: randomUUID(),
+      projectId: viewsProject,
+      subject: "View recent",
+      requesterEmail: "views@example.test",
+      requesterName: "Views",
+      language: "en",
+      status: "open" as const,
+      pendingSince: hoursAgoFromNow(1),
+    },
+    {
+      id: randomUUID(),
+      projectId: viewsProject,
+      subject: "View waiting reminder",
+      requesterEmail: "views@example.test",
+      requesterName: "Views",
+      language: "en",
+      status: "waiting" as const,
+      remindAt: hoursAgoFromNow(1),
+    },
+    {
+      id: randomUUID(),
+      projectId: viewsProject,
+      subject: "View resolved reminder",
+      requesterEmail: "views@example.test",
+      requesterName: "Views",
+      language: "en",
+      status: "resolved" as const,
+      remindAt: hoursAgoFromNow(1),
+    },
+    {
+      id: randomUUID(),
+      projectId: viewsProject,
+      subject: "View future reminder",
+      requesterEmail: "views@example.test",
+      requesterName: "Views",
+      language: "en",
+      status: "open" as const,
+      remindAt: new Date(current.getTime() + 3_600_000),
+    },
+  ];
+  const extraReminders = Array.from({ length: 50 }, () => ({
+    id: randomUUID(),
+    projectId: viewsProject,
+    subject: "View paged reminder",
+    requesterEmail: "views@example.test",
+    requesterName: "Views",
+    language: "en",
+    status: "open" as const,
+    remindAt: hoursAgoFromNow(2),
+  }));
+  const allFixtures = [...fixtures, ...extraReminders];
+  await db().insert(tickets).values(allFixtures);
+  const readView = async (
+    view: string,
+    cursor?: { first: string; updated: string; id: string; asOf: string } | null,
+  ) => {
+    const params = new URLSearchParams({ view, project: viewsProject });
+    if (cursor) params.set("cursor", JSON.stringify(cursor));
+    const response = await handle(
+      new Request(`http://localhost:3000/api/v1/tickets/views?${params.toString()}`),
+      reader,
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as {
+      rows: { id: string; status: string; remindAt: string | null }[];
+      cursor: { first: string; updated: string; id: string; asOf: string } | null;
+    };
+  };
+  const readTickets = async (query = "") => {
+    const suffix = query ? `&${query}` : "";
+    const response = await handle(
+      new Request(
+        `http://localhost:3000/api/v1/tickets?project=${viewsProject}&limit=2000${suffix}`,
+      ),
+      reader,
+    );
+    expect(response.status).toBe(200);
+    return (await response.json()) as { id: string; status: string; remindAt: string | null }[];
+  };
+
+  expect((await readView("overdue")).rows.map(({ id }) => id)).toEqual([fixtures[0]?.id]);
+  expect((await readView("waiting")).rows.map(({ id }) => id)).toEqual([fixtures[2]?.id]);
+  expect((await readView("resolved")).rows.map(({ id }) => id)).toEqual([fixtures[3]?.id]);
+  const remindersFirst = await readView("reminders");
+  expect(remindersFirst.rows).toHaveLength(50);
+  expect(remindersFirst.cursor).not.toBeNull();
+  const remindersNext = await readView("reminders", remindersFirst.cursor);
+  expect(remindersNext.rows).toHaveLength(2);
+  expect(remindersNext.cursor).toBeNull();
+  const reminders = [...remindersFirst.rows, ...remindersNext.rows];
+  expect(reminders).toHaveLength(52);
+  expect(new Set(reminders.map(({ id }) => id)).size).toBe(52);
+  expect(reminders.some(({ id }) => id === fixtures[3]?.id)).toBe(false);
+  expect(reminders.map(({ remindAt }) => Date.parse(remindAt ?? "")).sort((a, b) => a - b)).toEqual(
+    reminders.map(({ remindAt }) => Date.parse(remindAt ?? "")),
+  );
+  expect((await readTickets("reminders=scheduled")).map(({ id }) => id).sort()).toEqual(
+    reminders.map(({ id }) => id).sort(),
+  );
+  expect((await readTickets()).map(({ id }) => id)).toHaveLength(allFixtures.length);
+  expect((await getOverview(reader, [viewsProject], current)).projects[0]?.remindersDue).toBe(51);
+  expect(
+    (
+      await handle(
+        new Request(
+          `http://localhost:3000/api/v1/tickets/views?project=${viewsProject}&view=invalid`,
+        ),
+        reader,
+      )
+    ).status,
+  ).toBe(400);
 });
 
 it("lists the newest arrival first when asked to, pages in that order and keeps tickets without a clock last", async () => {

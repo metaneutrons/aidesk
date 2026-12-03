@@ -38,6 +38,7 @@ import { correctMessage } from "../../translation";
 import { translateDraft, translateDraftInput } from "../../translate-text";
 import { stopAgentOnTicket } from "../../agent-controls";
 import { assistInput } from "../../../domain/assist";
+import { inboxQuery } from "../../../domain/inbox";
 import { setTicketTriage } from "../../triage";
 import { triageInput, triageOut, priorities } from "../../../domain/triage";
 import { addSenderRule, listSenderRules, removeSenderRule } from "../../sender-rules";
@@ -47,6 +48,22 @@ import { junkErasureResult } from "../../../domain/erasure";
 import { isoDate } from "../rows";
 import type { Route } from "../route-types";
 import { projects, projectQuery, list, download } from "../route-helpers";
+import { readInbox } from "../../ticket-queries";
+
+const inboxView = z.enum(["overdue", "waiting", "reminders", "resolved"]);
+const inboxViewCursor = inboxQuery.shape.cursor.unwrap();
+const inboxViewPage = z.object({
+  rows: z.array(out.ticketRow),
+  cursor: inboxViewCursor.nullable(),
+});
+const inboxViewQuery = z.object({
+  view: inboxView.describe("Which inbox view to read"),
+  sort: z.enum(["urgent", "newest"]).default("urgent"),
+  project: z.array(z.uuid()).max(50).optional().describe("Limit to these projects"),
+  priority: z.enum(priorities).optional(),
+  category: z.string().max(100).optional(),
+  cursor: z.string().max(1024).optional().describe("The JSON cursor returned by the previous page"),
+});
 
 export const TicketsRoutes: Route[] = [
   {
@@ -76,6 +93,39 @@ export const TicketsRoutes: Route[] = [
     response: list(out.searchHit),
     run: ({ principal, query }) =>
       searchTickets(principal, query.get("q"), query.getAll("project")),
+  },
+  {
+    id: "tickets.inbox_views",
+    mcp: { not: "A person's inbox views are a paged part of their permitted work" },
+    method: "GET",
+    path: "/tickets/views",
+    tag: "Tickets",
+    summary: "A filtered ticket view in the desk's order, with a cursor for the next page",
+    access: "ticket.read",
+    query: inboxViewQuery,
+    response: inboxViewPage,
+    run: ({ principal, query }) => {
+      const input = inboxViewQuery.parse({
+        view: query.get("view"),
+        sort: query.get("sort") ?? undefined,
+        project: query.getAll("project"),
+        priority: query.get("priority") ?? undefined,
+        category: query.get("category") ?? undefined,
+        cursor: query.get("cursor") ?? undefined,
+      });
+      const cursor = input.cursor ? inboxViewCursor.parse(JSON.parse(input.cursor)) : undefined;
+      return readInbox(principal, {
+        view: input.view,
+        sort: input.sort,
+        projects: input.project ?? [],
+        priority: input.priority,
+        category: input.category,
+        cursor,
+      }).then((page) => ({
+        rows: page.rows.map(({ snippet: _snippet, ...ticket }) => ticket),
+        cursor: page.cursor,
+      }));
+    },
   },
   {
     id: "tickets.get",

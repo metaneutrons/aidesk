@@ -1,5 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import type { Principal } from "../domain/permissions";
 import { allowedProjectIds } from "../domain/permissions";
@@ -261,7 +261,11 @@ async function createSnapshotItems(
         isNull(tickets.junkAt),
         isNull(tickets.trashedAt),
         or(
-          and(isNotNull(tickets.remindAt), lte(tickets.remindAt, asOf)),
+          and(
+            ne(tickets.status, "resolved"),
+            isNotNull(tickets.remindAt),
+            lte(tickets.remindAt, asOf),
+          ),
           and(
             eq(tickets.status, "open"),
             isNotNull(tickets.pendingSince),
@@ -290,10 +294,16 @@ async function createSnapshotItems(
     const visibleDrafts = ticketDrafts.filter(
       (draft) => !draft.snoozedUntil || draft.snoozedUntil.getTime() <= asOf.getTime(),
     );
+    const activeTicketReminder = ticket.status !== "resolved";
     const futureTicketSnooze =
-      ticket.remindAt !== null && ticket.remindAt.getTime() > asOf.getTime();
+      activeTicketReminder &&
+      ticket.remindAt !== null &&
+      ticket.remindAt.getTime() > asOf.getTime();
     if (futureTicketSnooze) continue;
-    const dueTicketSnooze = ticket.remindAt !== null && ticket.remindAt.getTime() <= asOf.getTime();
+    const dueTicketSnooze =
+      activeTicketReminder &&
+      ticket.remindAt !== null &&
+      ticket.remindAt.getTime() <= asOf.getTime();
     const staleDrafts = visibleDrafts.filter(
       (draft) =>
         asOf.getTime() >=
@@ -608,7 +618,12 @@ async function currentizeSnapshotItems(
       if (ticket?.projectId !== item.projectId) return null;
       // A ticket snooze hides the whole ticket work item, including its drafts
       // and suggestions, until the reminder time arrives.
-      if (ticket.remindAt !== null && ticket.remindAt.getTime() > now.getTime()) return null;
+      if (
+        ticket.status !== "resolved" &&
+        ticket.remindAt !== null &&
+        ticket.remindAt.getTime() > now.getTime()
+      )
+        return null;
 
       const ticketDrafts = (draftsByTicket.get(ticket.id) ?? []).filter((draft) =>
         meta.draftIds.includes(draft.id),
@@ -630,6 +645,7 @@ async function currentizeSnapshotItems(
       const ticketDue =
         originalReasons.has("due_snooze") &&
         meta.ticketReminder &&
+        ticket.status !== "resolved" &&
         ticket.remindAt !== null &&
         ticket.remindAt.getTime() <= now.getTime();
       const stale = originalReasons.has("stale_draft") && staleDrafts.length > 0;
