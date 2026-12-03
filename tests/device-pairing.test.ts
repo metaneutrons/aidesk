@@ -86,11 +86,13 @@ beforeAll(async () => {
       { id: junkProjectId, name: "Pairing junk", slug: `pairing-junk-${run}` },
       { id: outOfScopeProjectId, name: "Out of scope", slug: `pairing-outside-${run}` },
     ]);
-  await db().insert(memberships).values({
-    userId: operatorId,
-    projectId: junkProjectId,
-    actions: ["project.read", "ticket.read", "ticket.junk", "data.erase"],
-  });
+  await db()
+    .insert(memberships)
+    .values({
+      userId: operatorId,
+      projectId: junkProjectId,
+      actions: ["project.read", "ticket.read", "ticket.junk", "data.erase"],
+    });
 }, 60_000);
 
 afterAll(async () => {

@@ -1511,7 +1511,7 @@
   "aiTestRunning": "Synthetischer Test läuft …",
   "aiTestSucceeded": "Synthetischer Test mit {model} am {date} erfolgreich.",
   "aiTestFailed": "Synthetischer Test mit {model} am {date} fehlgeschlagen.",
-  "aiTestOutdated": "Letzter synthetischer Test: {model} am {date}; das Profil wurde seitdem geändert.",
+  "aiTestOutdated": "Letzter synthetischer Test {status}: {model} am {date}; das Profil wurde seitdem geändert.",
   "aiUnknownModel": "unbekanntes Modell",
   "aiTestRequiresEnabled": "Schalte die Aufgabe ein und speichere das Profil vor dem Test.",
   "aiTestSaveFirst": "Speichere das Profil vor dem Test. Der Test verwendet das gespeicherte Profil.",
@@ -1534,5 +1534,10 @@
   "junkEraseStale": "Diese Mail befindet sich nicht mehr im Junk-Bereich. Lade die Liste neu und prüfe den aktuellen Status.",
   "junkErasedResult": "Mail gelöscht. Entfernte Speicherobjekte: {removed}; weiterhin gemeinsam genutzt: {shared}; Bereinigung ausstehend: {failed}.",
   "configWarnDiff": "Warnung nach",
-  "configOverdueDiff": "Überfällig nach"
+  "configOverdueDiff": "Überfällig nach",
+  "aiTestStatusSucceeded": "erfolgreich",
+  "aiTestStatusFailed": "fehlgeschlagen",
+  "junkEraseMailNamed": "Junk-Mail löschen: {subject}",
+  "junkRowActions": "Aktionen für Junk-Eintrag",
+  "junkSwipeHint": "Die Aktionen gibt es auch in der Vorschau. Wische nach links, um sie in der Liste einzublenden."
 }

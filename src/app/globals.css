@@ -1559,6 +1559,52 @@ label {
     margin: 12px 0 0;
     padding: 0;
 }
+.junk-list-item {
+    position: relative;
+    overflow: hidden;
+    margin: 0 8px;
+    border-radius: 10px;
+}
+.junk-list-item + .junk-list-item {
+    margin-top: 4px;
+}
+.junk-list-item > .ticket-row {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin: 0;
+    touch-action: pan-y;
+    transition: transform 160ms ease;
+}
+.junk-list-item[data-actions-open="true"] > .ticket-row {
+    transform: translateX(-96px);
+}
+.junk-row-actions {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 0;
+    display: flex;
+    width: 96px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+.junk-list-item[data-actions-open="true"] .junk-row-actions {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+}
+.junk-row-actions .icon-button,
+.junk-row-actions .ticket-quick-actions.compact .icon-button {
+    box-sizing: border-box;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+}
 .junk-preview {
     flex: 1;
     min-width: 0;
@@ -1589,6 +1635,11 @@ label {
 .junk-preview-actions .ticket-quick-actions:not(.compact) .secondary {
     padding: 8px 12px;
     font-size: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .junk-list-item > .ticket-row {
+        transition: none;
+    }
 }
 @media (pointer: coarse) {
     .ticket-confirmation-modal .modal-actions > button {

@@ -1511,7 +1511,7 @@
   "aiTestRunning": "Running synthetic test…",
   "aiTestSucceeded": "Synthetic test succeeded with {model} at {date}.",
   "aiTestFailed": "Synthetic test failed with {model} at {date}.",
-  "aiTestOutdated": "Last synthetic test: {model} at {date}; this profile has changed since then.",
+  "aiTestOutdated": "Last synthetic test {status} with {model} at {date}; this profile has changed since then.",
   "aiUnknownModel": "unknown model",
   "aiTestRequiresEnabled": "Save and enable this task before testing it.",
   "aiTestSaveFirst": "Save the profile before testing it. The test uses the saved profile.",
@@ -1534,5 +1534,10 @@
   "junkEraseStale": "This mail is no longer in the quarantine. Reload the list and check its current status.",
   "junkErasedResult": "Mail erased. Storage objects removed: {removed}; still shared: {shared}; cleanup pending: {failed}.",
   "configWarnDiff": "Warn after",
-  "configOverdueDiff": "Overdue after"
+  "configOverdueDiff": "Overdue after",
+  "aiTestStatusSucceeded": "succeeded",
+  "aiTestStatusFailed": "failed",
+  "junkEraseMailNamed": "Erase quarantined mail: {subject}",
+  "junkRowActions": "Junk item actions",
+  "junkSwipeHint": "Actions are also available after opening this item. Swipe left to reveal them in the list."
 }

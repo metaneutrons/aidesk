@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
 import { expect, test } from "./fixtures";
 
@@ -15,6 +17,47 @@ interface JunkEntry {
   mailbox: string | null;
 }
 
+async function swipeLeft(page: Page, target: Locator, browserName: string) {
+  const box = await target.boundingBox();
+  expect(box).not.toBeNull();
+  const x = (box?.x ?? 0) + (box?.width ?? 0) - 36;
+  const y = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: x - 112, y }],
+    });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+    return;
+  }
+  // Firefox and WebKit do not expose CDP touch injection. Dispatch matching touch pointers to the row handler.
+  await target.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    pointerId: 1,
+    clientX: x,
+    clientY: y,
+    isPrimary: true,
+    button: 0,
+    buttons: 1,
+  });
+  await target.dispatchEvent("pointerup", {
+    pointerType: "touch",
+    pointerId: 1,
+    clientX: x - 112,
+    clientY: y,
+    isPrimary: true,
+    button: 0,
+    buttons: 0,
+  });
+}
+
 test.describe("junk actions on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -22,10 +65,12 @@ test.describe("junk actions on a phone", () => {
     page,
     desk,
     signIn,
+    browserName,
   }) => {
     const rawMailId = randomUUID();
     const legacyMailId = randomUUID();
     const ticketId = randomUUID();
+    const concurrentId = randomUUID();
     const at = new Date().toISOString();
     const base = {
       projectId: desk.projects.alpha.id,
@@ -47,6 +92,13 @@ test.describe("junk actions on a phone", () => {
       { ...base, kind: "mail", id: legacyMailId, subject: "Legacy spam" },
       {
         ...base,
+        kind: "mail",
+        id: concurrentId,
+        subject: "Restored elsewhere",
+        canErase: true,
+      },
+      {
+        ...base,
         kind: "ticket",
         id: ticketId,
         subject: "Ticket moved to spam",
@@ -54,6 +106,7 @@ test.describe("junk actions on a phone", () => {
       },
     ];
     let rawEraseCalls = 0;
+    let concurrentEraseCalls = 0;
     let mailRestoreCalls = 0;
     let ticketRequiresJunk = false;
 
@@ -88,7 +141,7 @@ test.describe("junk actions on a phone", () => {
     );
     await page.route(`**/api/v1/junk/${rawMailId}/erase`, async (route) => {
       rawEraseCalls += 1;
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
       rows = rows.filter((entry) => entry.id !== rawMailId);
       await route.fulfill({
         json: { erased: true, objects: { removed: 2, shared: 1, failed: 0 } },
@@ -98,6 +151,11 @@ test.describe("junk actions on a phone", () => {
       mailRestoreCalls += 1;
       rows = rows.filter((entry) => entry.id !== legacyMailId);
       await route.fulfill({ json: { restored: true } });
+    });
+    await page.route(`**/api/v1/junk/${concurrentId}/erase`, async (route) => {
+      concurrentEraseCalls += 1;
+      rows = rows.filter((entry) => entry.id !== concurrentId);
+      await route.fulfill({ status: 409, json: { error: "conflict" } });
     });
     await page.route(`**/api/v1/tickets/${ticketId}`, (route) =>
       route.fulfill({
@@ -155,23 +213,34 @@ test.describe("junk actions on a phone", () => {
     const navigation = page.getByRole("navigation");
     const more = navigation.getByRole("button", { name: "More" });
     if (await more.isVisible()) await more.click();
-    await navigation.getByRole("button", { name: "Junk", exact: true }).click();
+    await page.getByRole("button", { name: "Junk", exact: true }).click();
     const junk = page.getByRole("region", { name: "Junk" });
 
     await junk.getByRole("button", { name: /Confirmed raw spam/ }).click();
     const preview = junk.getByRole("article", { name: "Junk preview" });
     await expect(preview.getByText("Raw spam body.")).toBeVisible();
-    const rawErase = preview.getByRole("button", { name: "Erase this mail…" });
+    const previewErase = preview.getByRole("button", { name: "Erase this mail…" });
+    const previewButtonBox = await previewErase.boundingBox();
+    expect(previewButtonBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await swipeLeft(page, junk.getByRole("button", { name: /Confirmed raw spam/ }), browserName);
+    const rawErase = junk.getByRole("button", {
+      name: "Erase quarantined mail: Confirmed raw spam",
+    });
     const rawButtonBox = await rawErase.boundingBox();
     expect(rawButtonBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map((item) => item.id),
+    ).not.toContain("target-size");
     await rawErase.click();
     const rawDialog = page.getByRole("alertdialog", { name: "Erase quarantined mail" });
     await expect(rawDialog.getByText("Confirmed raw spam", { exact: false })).toBeVisible();
     const rawConfirm = rawDialog.getByRole("button", { name: "Erase for good" });
-    await rawConfirm.click();
-    await expect(rawConfirm).toBeDisabled();
-    // A second touch while the first request is pending must not issue another erasure.
-    await rawConfirm.dispatchEvent("click");
+    // Two immediate activations of the real confirmation handler must issue only one request.
+    // The delay in the mocked response keeps the first request pending during both activations.
+    await rawConfirm.evaluate((button: HTMLButtonElement) => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
     await expect(rawDialog).toBeHidden();
     expect(rawEraseCalls).toBe(1);
     await expect(junk.getByText(/Storage objects removed: 2/)).toBeVisible();
@@ -180,7 +249,13 @@ test.describe("junk actions on a phone", () => {
     await junk.getByRole("button", { name: /Legacy spam/ }).click();
     await expect(preview.getByText("Legacy body.")).toBeVisible();
     await expect(preview.getByRole("button", { name: "Erase this mail…" })).toHaveCount(0);
-    await preview.getByRole("button", { name: "Not junk" }).click();
+    await swipeLeft(page, junk.getByRole("button", { name: /Legacy spam/ }), browserName);
+    const restoreFromList = junk
+      .getByRole("group", { name: "Junk item actions" })
+      .getByRole("button", { name: "Not junk" });
+    const restoreBox = await restoreFromList.boundingBox();
+    expect(restoreBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await restoreFromList.click();
     await expect(junk.getByRole("button", { name: /Legacy spam/ })).toHaveCount(0);
     expect(mailRestoreCalls).toBe(1);
 
@@ -196,5 +271,16 @@ test.describe("junk actions on a phone", () => {
     await expect(ticketDialog).toBeHidden();
     expect(ticketRequiresJunk).toBe(true);
     await expect(junk.getByRole("button", { name: /Ticket moved to spam/ })).toHaveCount(0);
+
+    await swipeLeft(page, junk.getByRole("button", { name: /Restored elsewhere/ }), browserName);
+    await junk.getByRole("button", { name: "Erase quarantined mail: Restored elsewhere" }).click();
+    const staleDialog = page.getByRole("alertdialog", { name: "Erase quarantined mail" });
+    await staleDialog.getByRole("button", { name: "Erase for good" }).click();
+    await expect(staleDialog).toBeHidden();
+    await expect(junk.getByRole("alert")).toContainText(
+      "This mail is no longer in the quarantine.",
+    );
+    await expect(junk.getByRole("button", { name: /Restored elsewhere/ })).toHaveCount(0);
+    expect(concurrentEraseCalls).toBe(1);
   });
 });

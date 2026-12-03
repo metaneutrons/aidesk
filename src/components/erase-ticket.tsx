@@ -12,6 +12,7 @@ export function EraseTicket({
   ticketId,
   subject,
   compact = false,
+  disabled = false,
   requireJunk = false,
   onStale,
   onErased,
@@ -19,6 +20,7 @@ export function EraseTicket({
   ticketId: string;
   subject: string;
   compact?: boolean;
+  disabled?: boolean;
   requireJunk?: boolean;
   onStale?: () => void;
   onErased: () => void;
@@ -108,6 +110,7 @@ export function EraseTicket({
         className={compact ? "icon-button" : "secondary"}
         aria-label={compact ? t("eraseTicketNamed", { subject }) : undefined}
         title={compact ? label : undefined}
+        disabled={disabled}
       >
         <Trash2 size={16} aria-hidden="true" />
         {!compact && <span className="ticket-action-label">{label}</span>}

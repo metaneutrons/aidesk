@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { ShieldCheck, Trash2 } from "lucide-react";
+import { ShieldCheck, Trash2, Undo2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { junkErasureResult } from "../domain/erasure";
@@ -61,11 +62,15 @@ type JunkErasureObjects = z.infer<typeof junkErasureResult>["objects"];
 function EraseJunkMail({
   ingressId,
   subject,
+  compact = false,
+  disabled = false,
   onStale,
   onErased,
 }: {
   ingressId: string;
   subject: string;
+  compact?: boolean;
+  disabled?: boolean;
   onStale: () => void;
   onErased: (objects: JunkErasureObjects) => void;
 }) {
@@ -110,9 +115,14 @@ function EraseJunkMail({
         setOpen(next);
       }}
     >
-      <AlertDialog.Trigger className="secondary junk-erase-trigger">
+      <AlertDialog.Trigger
+        className={compact ? "icon-button" : "secondary junk-erase-trigger"}
+        aria-label={compact ? t("junkEraseMailNamed", { subject }) : undefined}
+        title={compact ? t("junkEraseMailButton") : undefined}
+        disabled={disabled}
+      >
         <Trash2 size={16} aria-hidden="true" />
-        <span>{t("junkEraseMailButton")}</span>
+        {!compact && <span>{t("junkEraseMailButton")}</span>}
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="modal-backdrop" />
@@ -168,6 +178,9 @@ export function Junk({
   const [failed, setFailed] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const actionRef = useRef<string | null>(null);
+  const [revealedActionId, setRevealedActionId] = useState<string | null>(null);
+  const swipeStart = useRef<{ id: string; pointerId: number; x: number; y: number } | null>(null);
+  const swipedRow = useRef<string | null>(null);
   const [stale, setStale] = useState(false);
   const [eraseResult, setEraseResult] = useState<JunkErasureObjects | null>(null);
   const load = useCallback(async () => {
@@ -191,6 +204,7 @@ export function Junk({
   }, [load]);
   async function open(item: Item) {
     if (busyAction) return;
+    setRevealedActionId(null);
     setStale(false);
     setEraseResult(null);
     setSelected(item);
@@ -238,6 +252,7 @@ export function Junk({
       }
       setSelected(null);
       setPreview(null);
+      setRevealedActionId(null);
       setStale(false);
       setEraseResult(null);
       await load();
@@ -252,12 +267,38 @@ export function Junk({
   async function completeErasure(itemId: string) {
     setSelected((current) => (current?.id === itemId ? null : current));
     setPreview(null);
+    setRevealedActionId(null);
     await load();
     onRestored();
   }
   async function refreshAfterStale(itemId: string) {
     setStale(true);
     await completeErasure(itemId);
+  }
+  function pointerDown(event: ReactPointerEvent<HTMLButtonElement>, item: Item) {
+    if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+    swipeStart.current = {
+      id: item.id,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+    swipedRow.current = null;
+  }
+  function pointerUp(event: ReactPointerEvent<HTMLButtonElement>, item: Item) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (start?.id !== item.id || start.pointerId !== event.pointerId) return;
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < 52 || Math.abs(deltaY) >= Math.abs(deltaX) || busyAction) return;
+    if (deltaX < 0 && (item.canRestore || item.canErase)) setRevealedActionId(item.id);
+    else if (deltaX > 0) setRevealedActionId(null);
+    else return;
+    swipedRow.current = item.id;
+    window.setTimeout(() => {
+      if (swipedRow.current === item.id) swipedRow.current = null;
+    }, 350);
   }
   const projectName = (id: string) => projects.find((project) => project.id === id)?.name ?? "";
   return (
@@ -292,12 +333,74 @@ export function Junk({
         ) : (
           <ul>
             {items.map((item) => (
-              <li key={`${item.kind}-${item.id}`}>
+              <li
+                key={`${item.kind}-${item.id}`}
+                className="junk-list-item"
+                data-actions-open={revealedActionId === item.id ? "true" : undefined}
+              >
+                <div className="junk-row-actions" role="group" aria-label={t("junkRowActions")}>
+                  {item.canRestore && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("notJunk")}
+                      title={t("notJunk")}
+                      disabled={busyAction !== null}
+                      onClick={() => void restore(item)}
+                    >
+                      <Undo2 size={18} aria-hidden="true" />
+                    </button>
+                  )}
+                  {item.kind === "mail" && item.canErase && (
+                    <EraseJunkMail
+                      key={`list-${item.id}`}
+                      compact
+                      disabled={busyAction !== null}
+                      ingressId={item.id}
+                      subject={item.subject}
+                      onStale={() => void refreshAfterStale(item.id)}
+                      onErased={(objects) => {
+                        setEraseResult(objects);
+                        setStale(false);
+                        void completeErasure(item.id);
+                      }}
+                    />
+                  )}
+                  {item.kind === "ticket" && item.canErase && (
+                    <div className="ticket-quick-actions compact">
+                      <EraseTicket
+                        ticketId={item.id}
+                        subject={item.subject}
+                        compact
+                        disabled={busyAction !== null}
+                        requireJunk
+                        onStale={() => void refreshAfterStale(item.id)}
+                        onErased={() => {
+                          setEraseResult(null);
+                          void completeErasure(item.id);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   className={`ticket-row ${selected?.id === item.id ? "selected" : ""}`}
                   disabled={busyAction !== null}
+                  onPointerDown={(event) => {
+                    pointerDown(event, item);
+                  }}
+                  onPointerUp={(event) => {
+                    pointerUp(event, item);
+                  }}
+                  onPointerCancel={() => {
+                    swipeStart.current = null;
+                  }}
                   onClick={() => {
+                    if (swipedRow.current === item.id) {
+                      swipedRow.current = null;
+                      return;
+                    }
                     void open(item);
                   }}
                 >
@@ -321,6 +424,7 @@ export function Junk({
                       <span>{t(mailboxStates[item.mailbox] ?? "junkMailboxPending")}</span>
                     </span>
                   )}
+                  <span className="visually-hidden">{t("junkSwipeHint")}</span>
                 </button>
               </li>
             ))}
@@ -347,7 +451,8 @@ export function Junk({
               )}
               {selected.kind === "mail" && selected.canErase && (
                 <EraseJunkMail
-                  key={selected.id}
+                  key={`preview-${selected.id}`}
+                  disabled={busyAction !== null}
                   ingressId={selected.id}
                   subject={preview?.subject ?? selected.subject}
                   onStale={() => void refreshAfterStale(selected.id)}
@@ -363,6 +468,7 @@ export function Junk({
                   <EraseTicket
                     ticketId={selected.id}
                     subject={preview?.subject ?? selected.subject}
+                    disabled={busyAction !== null}
                     requireJunk
                     onStale={() => void refreshAfterStale(selected.id)}
                     onErased={() => {
