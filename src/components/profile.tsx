@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
 import { SettingsLoadState, useSettingsResource } from "./settings-resource";
-import { useRouter } from "next/navigation";
+import { useSetZone } from "./time-zone";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
@@ -14,7 +14,7 @@ const profileSchema = z.object({
 });
 export function Profile() {
   const t = useTranslations();
-  const router = useRouter();
+  const updateZone = useSetZone();
   const titleId = useId();
   const [stored, setStored] = useState<z.infer<typeof profileSchema> | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -67,7 +67,7 @@ export function Profile() {
               show(parsed.data);
               setMessage("saved");
               // Times in the desk are shown in the zone that was just set.
-              if (parsed.data.timeZone !== stored.timeZone) router.refresh();
+              updateZone?.(parsed.data.timeZone);
             } else setMessage("error");
           })();
         }}
