@@ -1313,7 +1313,7 @@
   "configNotifyOverdue": "Tell operators of an overdue ticket",
   "configNotifyDraft": "Tell operators of a draft that waits",
   "configNotifyOff": "Nobody",
-  "configNotifyAssignee": "The assigned person (everybody who may reply when nobody is assigned)",
+  "configNotifyAssigneeFallback": "If nobody is assigned, everyone who may reply is notified.",
   "configNotifyMembers": "Everybody who may reply",
   "configNotifyAssigneeOnly": "The assigned person",
   "configNotifyMentioned": "The person who is mentioned",

@@ -9,15 +9,21 @@ import { ChevronRight } from "lucide-react";
 export function Group({
   title,
   note,
+  className,
   children,
 }: {
   title?: ReactNode;
   note?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <div className="group" role="group" aria-labelledby={title ? `${id}-title` : undefined}>
+    <div
+      className={className ? `group ${className}` : "group"}
+      role="group"
+      aria-labelledby={title ? `${id}-title` : undefined}
+    >
       {title && (
         <div id={`${id}-title`} className="group-title">
           {title}

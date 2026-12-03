@@ -46,11 +46,7 @@ const notificationRows = [
 function modeLabel(kind: NotificationKind, mode: RecipientMode): string {
   if (mode === "off") return "configNotifyOff";
   if (mode === "members") return "configNotifyMembers";
-  return kind === "mention"
-    ? "configNotifyMentioned"
-    : kind === "assignment"
-      ? "configNotifyAssigneeOnly"
-      : "configNotifyAssignee";
+  return kind === "mention" ? "configNotifyMentioned" : "configNotifyAssigneeOnly";
 }
 const applePushContentLabels = {
   generic: "configApplePushContentGeneric",
@@ -744,9 +740,17 @@ export function Configuration({
           )}
         </Row>
       </Group>
-      <Group title={t("configNotifyTitle")}>
+      <Group title={t("configNotifyTitle")} className="notification-rules">
         {notificationRows.map((row) => (
-          <Row key={row.key} label={t(row.label)}>
+          <Row
+            key={row.key}
+            label={t(row.label)}
+            hint={
+              draft[row.key] === "assignee" && modesOf[row.kind].includes("members")
+                ? t("configNotifyAssigneeFallback")
+                : undefined
+            }
+          >
             {(props) => (
               <select
                 {...props}

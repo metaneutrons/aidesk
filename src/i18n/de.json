@@ -1313,7 +1313,7 @@
   "configNotifyOverdue": "Operatoren bei einem überfälligen Ticket benachrichtigen",
   "configNotifyDraft": "Operatoren bei einem wartenden Entwurf benachrichtigen",
   "configNotifyOff": "Niemand",
-  "configNotifyAssignee": "Die zugewiesene Person (alle, die antworten dürfen, wenn niemand zugewiesen ist)",
+  "configNotifyAssigneeFallback": "Ohne Zuweisung werden alle benachrichtigt, die antworten dürfen.",
   "configNotifyMembers": "Alle, die antworten dürfen",
   "configNotifyAssigneeOnly": "Die zugewiesene Person",
   "configNotifyMentioned": "Die genannte Person",
