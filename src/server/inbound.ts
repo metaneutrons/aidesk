@@ -1,7 +1,7 @@
 import { queueInboundSuggestion } from "./operator-suggestions";
 import { assertProjectOpen } from "./archive";
 import { createHash } from "node:crypto";
-import { and, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { simpleParser, type AddressObject } from "mailparser";
 import TurndownService from "turndown";
 import type { Tx } from "./changes";
@@ -137,6 +137,7 @@ async function findByMailjetSubject(
     .where(
       and(
         eq(tickets.projectId, projectId),
+        isNull(tickets.trashedAt),
         sql`lower(${tickets.requesterEmail}) = ${sender}`,
         eq(messages.deliveryState, "sent"),
         sql`${messages.source}->'sent'->>'transport' = 'mailjet'`,
@@ -182,7 +183,10 @@ async function findTarget(
     )
     .orderBy(sql`${messages.createdAt} desc`)
     .limit(1);
-  if (match) return match.ticket.requesterEmail.toLowerCase() === sender ? match.ticket : undefined;
+  if (match)
+    return !match.ticket.trashedAt && match.ticket.requesterEmail.toLowerCase() === sender
+      ? match.ticket
+      : undefined;
   if (!references.some(isMailjetReference)) return undefined;
   const bySubject = await findByMailjetSubject(reader, projectId, subject, sender);
   note?.(bySubject ? "inbound.mailjet_matched_by_subject" : "inbound.mailjet_reference_unresolved");
@@ -414,7 +418,11 @@ export async function processIngress(
       const addressed = sent?.ticket.requesterEmail.toLowerCase() === report.recipient;
       if (sent && addressed) {
         // Further reports about a failure already recorded change nothing.
-        if (report.action !== "failed" || sent.message.source.deliveryError === "bounced")
+        if (
+          sent.ticket.trashedAt ||
+          report.action !== "failed" ||
+          sent.message.source.deliveryError === "bounced"
+        )
           return finish(sent.ticket.id, "processed", "report");
         await recordBounce(tx, sent, {
           status: report.status,
@@ -427,7 +435,7 @@ export async function processIngress(
     // A reply continues a ticket only through a reference to one of its
     // messages in this project and only from the ticket's requester. Claimed
     // identifiers alone, or another sender, start a separate ticket.
-    const target = await findTarget(
+    const candidate = await findTarget(
       tx,
       entry.projectId,
       references,
@@ -437,6 +445,15 @@ export async function processIngress(
         console.log(JSON.stringify({ event, ingressId: entry.id }));
       },
     );
+    // A customer reply arriving after a ticket was trashed becomes a new ticket.
+    // The row lock orders that decision with a simultaneous move or restoration.
+    const [target] = candidate
+      ? await tx
+          .select()
+          .from(tickets)
+          .where(and(eq(tickets.id, candidate.id), isNull(tickets.trashedAt)))
+          .for("update")
+      : [];
     // The model's verdict can only add to the rules: a mail that starts a ticket and that it
     // calls junk stays out of the inbox, where a person can restore it. A reply to a ticket was
     // not asked about, and what it was not sure about is a ticket like any other, marked.

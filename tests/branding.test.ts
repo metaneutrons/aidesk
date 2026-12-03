@@ -182,11 +182,12 @@ describe("what is set for the page", () => {
       expect(brandingInput.safeParse(input).success, JSON.stringify(input)).toBe(false);
   });
   it("is written to the audit with the names of the fields and not their text", async () => {
+    const prior = new Set((await entries("portal_branding.update")).map((entry) => entry.id));
     await setBranding(manager, projectA, { displayName: "Secret Brand Name" });
-    const found = await entries("portal_branding.update");
-    expect(found.length).toBeGreaterThan(0);
+    const found = (await entries("portal_branding.update")).filter((entry) => !prior.has(entry.id));
+    expect(found).toHaveLength(1);
     expect(JSON.stringify(found)).not.toContain("Secret Brand Name");
-    expect(found.at(-1)?.detail).toEqual({ fields: ["displayName"] });
+    expect(found[0]?.detail).toEqual({ fields: ["displayName"] });
   });
   it("is set by a person who may change the configuration, read by one who may read it, and by nobody else", async () => {
     const reader = person(projectA, ["project.read", "config.read"]);

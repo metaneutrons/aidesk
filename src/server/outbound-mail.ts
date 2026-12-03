@@ -95,6 +95,7 @@ export async function findRecipients(principal: Principal, project: string, quer
         eq(tickets.projectId, projectId),
         isNull(projects.archivedAt),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
         or(ilike(tickets.requesterEmail, pattern), ilike(tickets.requesterName, pattern)),
       ),
     )

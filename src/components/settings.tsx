@@ -50,6 +50,7 @@ import { GroupsPanel } from "./groups";
 import { CannedReplies } from "./canned-replies";
 import { KeyRotation } from "./key-rotation";
 import { EraseRequester } from "./erase-requester";
+import { TrashPolicy } from "./trash-policy";
 import { Processing } from "./processing";
 import { RequesterExport } from "./requester-export";
 import { RoutingRules } from "./routing-rules";
@@ -426,6 +427,7 @@ export function Settings({
         return (
           <>
             <WorkspaceControls />
+            {owner && <TrashPolicy />}
             {owner && <WorkspacePushSetup />}
             <Limits />
           </>

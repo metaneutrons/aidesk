@@ -2,9 +2,8 @@
 
 import { useRef, useState } from "react";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { Check } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { EraseTicket } from "./erase-ticket";
 
 interface Ticket {
   id: string;
@@ -102,33 +101,114 @@ function CloseTicket({
   );
 }
 
+function MoveTicketToTrash({
+  ticket,
+  compact,
+  onTrashed,
+}: {
+  ticket: Ticket;
+  compact: boolean;
+  onTrashed: () => void;
+}) {
+  const t = useTranslations();
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const label = t("trashMoveButton");
+
+  async function move() {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setFailed(false);
+    try {
+      const response = await fetch(`/api/v1/tickets/${ticket.id}/trash`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        setFailed(true);
+        return;
+      }
+      setOpen(false);
+      onTrashed();
+    } catch {
+      setFailed(true);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (submittingRef.current) return;
+        if (next) setFailed(false);
+        setOpen(next);
+      }}
+    >
+      <AlertDialog.Trigger
+        className={compact ? "icon-button" : "secondary"}
+        aria-label={compact ? t("trashMoveNamed", { subject: ticket.subject }) : undefined}
+        title={compact ? label : undefined}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        {!compact && <span className="ticket-action-label">{label}</span>}
+      </AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="modal-backdrop" />
+        <AlertDialog.Popup className="modal ticket-confirmation-modal" initialFocus={cancel}>
+          <AlertDialog.Title render={<h2 />}>{t("trashMoveTitle")}</AlertDialog.Title>
+          <AlertDialog.Description>
+            {t("trashMoveDescription", { subject: ticket.subject })}
+          </AlertDialog.Description>
+          {failed && (
+            <p className="error" role="alert">
+              {t("trashError")}
+            </p>
+          )}
+          <div className="modal-actions">
+            <AlertDialog.Close ref={cancel} className="secondary" disabled={submitting}>
+              {t("cancel")}
+            </AlertDialog.Close>
+            <button
+              type="button"
+              className="primary"
+              disabled={submitting}
+              onClick={() => void move()}
+            >
+              {t(submitting ? "trashMoving" : "trashMoveConfirm")}
+            </button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
 export function TicketQuickActions({
   ticket,
   canClose,
-  canErase,
+  canTrash,
   compact = false,
   onClosed,
-  onErased,
+  onTrashed,
 }: {
   ticket: Ticket;
   canClose: boolean;
-  canErase: boolean;
+  canTrash: boolean;
   compact?: boolean;
   onClosed: () => void;
-  onErased: () => void;
+  onTrashed: () => void;
 }) {
-  if (!canClose && !canErase) return null;
+  if (!canClose && !canTrash) return null;
   return (
     <div className={compact ? "ticket-quick-actions compact" : "ticket-quick-actions"}>
       {canClose && <CloseTicket ticket={ticket} compact={compact} onChanged={onClosed} />}
-      {canErase && (
-        <EraseTicket
-          ticketId={ticket.id}
-          subject={ticket.subject}
-          compact={compact}
-          onErased={onErased}
-        />
-      )}
+      {canTrash && <MoveTicketToTrash ticket={ticket} compact={compact} onTrashed={onTrashed} />}
     </div>
   );
 }

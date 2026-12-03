@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "../server/db";
 import { jobOfOpenProject } from "../server/archive";
-import { jobs, projects } from "../server/db/schema";
+import { jobs, messages, projects, tickets } from "../server/db/schema";
 // The queue of one kind of job that is read file by file: take the next due job under
 // a lease, give it back when its worker disappeared, and finish it with a status.
 // A failure of the machinery around a job (the storage does not answer) is tried
@@ -25,7 +26,7 @@ export interface Claimed {
 // with archiveProject's project-row lock. The durable marker makes a lost
 // worker lease conservative: once this point has been crossed, do not replay.
 export async function beginMailHandoff(
-  job: Pick<Job, "id" | "projectId" | "payload">,
+  job: Pick<Job, "id" | "projectId" | "payload" | "type">,
   leaseToken: string,
 ): Promise<boolean> {
   return db().transaction(async (tx) => {
@@ -35,6 +36,56 @@ export async function beginMailHandoff(
       .where(eq(projects.id, job.projectId))
       .for("update");
     if (!project || project.archivedAt) return false;
+    if (job.type === "mail.send") {
+      const payload = z
+        .object({
+          ticketId: z.uuid(),
+          messageId: z.uuid(),
+          expectedRevision: z.number().int(),
+          actorKind: z.enum(["human", "agent", "system"]),
+        })
+        .safeParse(job.payload);
+      if (!payload.success) throw new Error("ticket_changed_before_handoff");
+      const [ticket] = await tx
+        .select({
+          revision: tickets.revision,
+          junkAt: tickets.junkAt,
+          trashedAt: tickets.trashedAt,
+        })
+        .from(tickets)
+        .where(and(eq(tickets.id, payload.data.ticketId), eq(tickets.projectId, job.projectId)))
+        .for("update");
+      const [message] = await tx
+        .select({ internal: messages.internal, deliveryState: messages.deliveryState })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.id, payload.data.messageId),
+            eq(messages.ticketId, payload.data.ticketId),
+          ),
+        )
+        .for("update");
+      if (
+        !ticket ||
+        !message ||
+        message.internal ||
+        message.deliveryState !== "queued" ||
+        ticket.junkAt !== null ||
+        ticket.trashedAt !== null ||
+        (payload.data.actorKind !== "system" && ticket.revision !== payload.data.expectedRevision)
+      )
+        throw new Error("ticket_changed_before_handoff");
+    }
+    if (job.type === "notify.mail") {
+      const ticketId = z.uuid().safeParse(job.payload.ticketId);
+      if (!ticketId.success) throw new Error("notification_ticket_unavailable");
+      const [ticket] = await tx
+        .select({ trashedAt: tickets.trashedAt })
+        .from(tickets)
+        .where(and(eq(tickets.id, ticketId.data), eq(tickets.projectId, job.projectId)))
+        .for("share");
+      if (!ticket || ticket.trashedAt) throw new Error("notification_ticket_unavailable");
+    }
     const [owned] = await tx
       .update(jobs)
       .set({

@@ -405,6 +405,7 @@ export async function listTags(principal: Principal, requested: string[] = []) {
     select tag, count(*)::int as count
     from ${tickets}, jsonb_array_elements_text(${tickets.tags}) as tag
     where ${inArray(tickets.projectId, filtered)} and ${tickets.junkAt} is null
+      and ${tickets.trashedAt} is null
     group by tag order by count desc, tag asc limit 100`);
   return rows.map((row) => ({ tag: row.tag, count: row.count }));
 }
@@ -452,7 +453,13 @@ export async function getTicket(principal: Principal, ticketId: string) {
       const [found] = await tx
         .select()
         .from(tickets)
-        .where(and(eq(tickets.id, id.parse(ticketId)), inArray(tickets.projectId, allowed)))
+        .where(
+          and(
+            eq(tickets.id, id.parse(ticketId)),
+            inArray(tickets.projectId, allowed),
+            isNull(tickets.trashedAt),
+          ),
+        )
         .limit(1);
       if (!found) throw new DomainError("not_found", 404);
       const rows = await tx
@@ -586,6 +593,7 @@ export async function getSentSnapshot(principal: Principal, messageId: string) {
         eq(messages.id, id.parse(messageId)),
         eq(messages.internal, false),
         eq(messages.deliveryState, "sent"),
+        isNull(tickets.trashedAt),
       ),
     );
   const parsed = snapshot.safeParse(found?.source.sent);
@@ -619,6 +627,7 @@ async function attachmentOf(
       and(
         eq(attachments.id, id.parse(attachmentId)),
         inArray(tickets.projectId, allowed),
+        isNull(tickets.trashedAt),
         eq(attachments.projectId, tickets.projectId),
       ),
     )
@@ -812,7 +821,13 @@ async function originalOf(principal: Principal, messageId: string, action: Actio
     })
     .from(messages)
     .innerJoin(tickets, eq(tickets.id, messages.ticketId))
-    .where(and(eq(messages.id, id.parse(messageId)), inArray(tickets.projectId, allowed)))
+    .where(
+      and(
+        eq(messages.id, id.parse(messageId)),
+        inArray(tickets.projectId, allowed),
+        isNull(tickets.trashedAt),
+      ),
+    )
     .limit(1);
   if (!found?.rawObjectKey) throw new DomainError("not_found", 404);
   return {
@@ -872,7 +887,13 @@ export async function listJunk(principal: Principal, requested: string[] = []) {
       reason: tickets.junkReason,
     })
     .from(tickets)
-    .where(and(inArray(tickets.projectId, filtered), isNotNull(tickets.junkAt)))
+    .where(
+      and(
+        inArray(tickets.projectId, filtered),
+        isNotNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
+      ),
+    )
     .orderBy(desc(tickets.junkAt))
     .limit(250);
   const junkMail = await db()
@@ -1274,7 +1295,7 @@ async function draftOf(principal: Principal, messageId: string) {
     .select({ message: messages, ticket: tickets })
     .from(messages)
     .innerJoin(tickets, eq(tickets.id, messages.ticketId))
-    .where(eq(messages.id, id.parse(messageId)));
+    .where(and(eq(messages.id, id.parse(messageId)), isNull(tickets.trashedAt)));
   if (!row || !permits(principal, row.ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   if (!permits(principal, row.ticket.projectId, "ticket.reply"))

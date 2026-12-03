@@ -7,6 +7,7 @@ import { runNotificationMail } from "./notification-mail";
 import { runTranslations } from "./translate";
 import { scanAutoResolve } from "../server/auto-resolve";
 import { scanRetention } from "../server/retention";
+import { scanTrash } from "../server/trash";
 import { pruneNotifications } from "../server/notifications";
 import { scanResponseClock } from "../server/response-clock";
 import { reconcileIssues } from "../server/issues";
@@ -94,6 +95,7 @@ export async function runPass(): Promise<boolean> {
     if (await claimSlot("retention", 15 * 60_000))
       await timed("retention", async () => {
         await scanRetention();
+        await scanTrash();
         await pruneNotifications();
       });
   }

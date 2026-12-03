@@ -12,8 +12,8 @@ import { overdueLimit } from "./response-clock";
 import { type InboxQueryInput } from "../domain/inbox";
 
 const id = z.uuid();
-const nonJunk = isNull(tickets.junkAt);
-const ticketScope = (ids: string[]) => and(inArray(tickets.projectId, ids), nonJunk);
+const visibleTicket = and(isNull(tickets.junkAt), isNull(tickets.trashedAt));
+const ticketScope = (ids: string[]) => and(inArray(tickets.projectId, ids), visibleTicket);
 const overdueCandidate = (now: Date) =>
   sql`${tickets.pendingSince} <= ${now.toISOString()}::timestamptz - make_interval(hours => ${overdueLimit})`;
 const waiting = eq(tickets.status, "waiting");
@@ -63,6 +63,7 @@ export async function listTickets(
       and(
         inArray(tickets.projectId, filtered),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
         only.reminders
           ? and(isNotNull(tickets.remindAt), ne(tickets.status, "resolved"))
           : undefined,
@@ -127,6 +128,7 @@ export async function getOverview(
             and(
               eq(tickets.projectId, projectId),
               isNull(tickets.junkAt),
+              isNull(tickets.trashedAt),
               isNotNull(tickets.pendingSince),
             ),
           )
@@ -149,7 +151,14 @@ export async function getOverview(
       .select({ pendingSince: tickets.pendingSince, priority: tickets.priority })
       .from(tickets)
       .innerJoin(projects, eq(projects.id, tickets.projectId))
-      .where(and(eq(tickets.projectId, projectId), isNull(tickets.junkAt), overdueCandidate(now)));
+      .where(
+        and(
+          eq(tickets.projectId, projectId),
+          isNull(tickets.junkAt),
+          isNull(tickets.trashedAt),
+          overdueCandidate(now),
+        ),
+      );
     counted_.set(
       projectId,
       waiting.filter((ticket) => isOverdue(ticket, now, settings, calendar)).length,
@@ -219,6 +228,7 @@ export async function searchTickets(principal: Principal, text: unknown, request
       and(
         inArray(tickets.projectId, filtered),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
         matchingText(pattern, true),
       ),
     )

@@ -26,6 +26,7 @@ export async function ticketAttention(principal: Principal, ids: string[], now =
           inArray(tickets.id, ids),
           inArray(tickets.projectId, readable),
           isNull(tickets.junkAt),
+          isNull(tickets.trashedAt),
           isNull(projects.archivedAt),
         ),
       ),

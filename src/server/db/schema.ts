@@ -414,6 +414,9 @@ export const tickets = pgTable(
     // until a person restores it.
     junkAt: timestamp("junk_at", { withTimezone: true }),
     junkReason: text("junk_reason"),
+    // Trash is separate from junk: the ticket keeps its exact status, junk
+    // marker and reminder so restoring it only needs to clear this timestamp.
+    trashedAt: timestamp("trashed_at", { withTimezone: true }),
     requesterEmail: text("requester_email").notNull(),
     requesterName: text("requester_name").notNull(),
     language: text("language").notNull().default("en"),
@@ -446,6 +449,9 @@ export const tickets = pgTable(
   (t) => [
     index("ticket_project_idx").on(t.projectId),
     index("ticket_pending_idx").on(t.pendingSince),
+    index("ticket_trash_idx")
+      .on(t.projectId, t.trashedAt)
+      .where(sql`${t.trashedAt} is not null`),
   ],
 );
 export const messages = pgTable(

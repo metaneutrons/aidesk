@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
   assistInput,
@@ -61,7 +61,11 @@ export async function assistDraft(
   const readable = allowedProjectIds(principal, "ticket.read");
   if (!readable.length) throw new DomainError("not_found", 404);
   const id = z.uuid().parse(ticketId);
-  const [ticket] = await db().select().from(tickets).where(eq(tickets.id, id)).limit(1);
+  const [ticket] = await db()
+    .select()
+    .from(tickets)
+    .where(and(eq(tickets.id, id), isNull(tickets.trashedAt)))
+    .limit(1);
   if (!ticket || !readable.includes(ticket.projectId)) throw new DomainError("not_found", 404);
   if (
     !permits(principal, ticket.projectId, request.mode === "reply" ? "ticket.reply" : "ticket.note")

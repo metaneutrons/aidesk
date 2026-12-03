@@ -7,6 +7,7 @@ import {
   requesterQuery,
   type ErasureCounts,
 } from "../domain/erasure";
+import { trashPolicy, trashRetentionDays } from "../domain/trash";
 import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { db } from "./db";
 import {
@@ -24,6 +25,7 @@ import {
   tickets,
   ticketIssues,
   translations,
+  workspaceSettings,
 } from "./db/schema";
 import { DomainError } from "./errors";
 import { deleteObjects } from "./storage";
@@ -300,7 +302,7 @@ async function run(
   expected: ErasureCounts | null,
   detail: Record<string, unknown>,
   action = "data.erase",
-  options: { requireJunk?: boolean } = {},
+  options: { requireJunk?: boolean; requireTrash?: boolean; requireTrashAt?: Date } = {},
 ) {
   const outcome = await db().transaction(async (tx) => {
     await lockErasureProject(tx, project);
@@ -308,12 +310,23 @@ async function run(
     const scope = await scopeOf(tx);
     const lockedTickets = scope.ticketIds.length
       ? await tx
-          .select({ id: tickets.id, junkAt: tickets.junkAt })
+          .select({ id: tickets.id, junkAt: tickets.junkAt, trashedAt: tickets.trashedAt })
           .from(tickets)
           .where(inArray(tickets.id, scope.ticketIds))
           .for("update")
       : [];
-    if (options.requireJunk && (lockedTickets.length !== 1 || !lockedTickets[0]?.junkAt))
+    if (options.requireJunk) {
+      const onlyLockedTicket = lockedTickets.length === 1 ? lockedTickets[0] : null;
+      if (!onlyLockedTicket?.junkAt || onlyLockedTicket.trashedAt)
+        throw new DomainError("conflict", 409);
+    }
+    if (options.requireTrash && (lockedTickets.length !== 1 || !lockedTickets[0]?.trashedAt))
+      throw new DomainError("conflict", 409);
+    if (
+      options.requireTrashAt &&
+      (lockedTickets.length !== 1 ||
+        lockedTickets[0]?.trashedAt?.getTime() !== options.requireTrashAt.getTime())
+    )
       throw new DomainError("conflict", 409);
     const measured = await measure(tx, scope);
     if (expected && JSON.stringify(measured.counts) !== JSON.stringify(expected))
@@ -589,6 +602,73 @@ export async function eraseTicket(principal: Principal, ticketId: string, input:
     { scope: "ticket", ticket: numbered?.number ?? null },
     "data.erase",
     { requireJunk: requireJunk === true },
+  );
+}
+// Trash purge is an erasure without a separate preview: the operation is only
+// available for a ticket in trash, and that state is checked again under the
+// same ticket lock as the deletion. It therefore cannot erase a ticket that a
+// concurrent restore has already returned to service.
+export async function eraseTrashedTicket(
+  principal: Principal,
+  ticketId: string,
+  expectedTrashedAt: string,
+) {
+  const parsed = id.parse(ticketId);
+  const expected = new Date(z.iso.datetime().parse(expectedTrashedAt));
+  const [row] = await db()
+    .select({ projectId: tickets.projectId, number: tickets.number })
+    .from(tickets)
+    .where(eq(tickets.id, parsed));
+  if (!row) throw new DomainError("not_found", 404);
+  const project = eraser(principal, row.projectId);
+  return run(
+    principal.id,
+    project,
+    () => Promise.resolve({ project, ticketIds: [parsed], email: null }),
+    null,
+    { scope: "ticket", ticket: row.number, source: "trash" },
+    "data.erase",
+    { requireTrashAt: expected },
+  );
+}
+// The worker uses the same erasure transaction and journal as a manual purge.
+// It receives candidate ids from the cutoff scan; every ticket is rechecked
+// after its row lock, so a concurrent restore always wins safely.
+export async function eraseTrashedTicketAsSystem(
+  project: string,
+  ticketId: string,
+  policyKey: string,
+  now: Date,
+) {
+  const parsedProject = id.parse(project);
+  const parsedTicket = id.parse(ticketId);
+  return run(
+    "system",
+    parsedProject,
+    async (tx) => {
+      // The owner setting and the destructive worker decision share a lock.
+      // A longer retention policy therefore cannot commit between the check
+      // and the deletion of a ticket that was due under the previous policy.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aidesk-ticket-trash-policy'))`);
+      const [setting] = await tx
+        .select({ value: workspaceSettings.value })
+        .from(workspaceSettings)
+        .where(eq(workspaceSettings.key, policyKey));
+      const parsedPolicy = trashPolicy.safeParse(setting?.value);
+      const days = parsedPolicy.success ? parsedPolicy.data.days : trashRetentionDays.default;
+      const [ticket] = await tx
+        .select({ number: tickets.number, trashedAt: tickets.trashedAt })
+        .from(tickets)
+        .where(and(eq(tickets.id, parsedTicket), eq(tickets.projectId, parsedProject)))
+        .for("update");
+      if (!ticket?.trashedAt || ticket.trashedAt.getTime() >= now.getTime() - days * 86_400_000)
+        throw new DomainError("conflict", 409);
+      return { project: parsedProject, ticketIds: [parsedTicket], email: null };
+    },
+    null,
+    { scope: "ticket", source: "trash_retention" },
+    "data.erase",
+    { requireTrash: true },
   );
 }
 export async function eraseRequester(principal: Principal, projectId: string, input: unknown) {

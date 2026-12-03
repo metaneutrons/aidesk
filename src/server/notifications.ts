@@ -184,10 +184,15 @@ export async function listNotifications(principal: Principal, input: unknown) {
   const limit = query.limit ?? 30;
   const projectIds = await readableProjects(userId);
   if (projectIds.length === 0) return { notifications: [], unread: 0, next: null };
-  const mine = and(eq(notifications.userId, userId), inArray(notifications.projectId, projectIds));
+  const mine = and(
+    eq(notifications.userId, userId),
+    inArray(notifications.projectId, projectIds),
+    isNull(tickets.trashedAt),
+  );
   const [counted] = await db()
     .select({ unread: sql<number>`count(*)::int` })
     .from(notifications)
+    .leftJoin(tickets, eq(tickets.id, notifications.ticketId))
     .where(and(mine, isNull(notifications.readAt)));
   const cursor = query.before ? decode(query.before) : null;
   const rows = await db()

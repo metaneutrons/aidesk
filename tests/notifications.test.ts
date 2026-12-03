@@ -362,6 +362,21 @@ describe("the list of a person", () => {
       listNotifications(principal(worker), { before: "not-a-cursor" }),
     ).rejects.toThrow();
   });
+  it("hides notifications and their unread count while a ticket is in the trash", async () => {
+    await reset();
+    const [row] = await tell(1, worker);
+    if (!row) throw new Error("Missing ticket fixture");
+    await db().update(tickets).set({ trashedAt: new Date() }).where(eq(tickets.id, row.id));
+    expect(await listNotifications(principal(worker), {})).toMatchObject({
+      notifications: [],
+      unread: 0,
+    });
+    await db().update(tickets).set({ trashedAt: null }).where(eq(tickets.id, row.id));
+    expect(await listNotifications(principal(worker), {})).toMatchObject({
+      notifications: [{ ticketId: row.id }],
+      unread: 1,
+    });
+  });
   it("marks one, several or all as read, only its own, and filters the unread ones", async () => {
     await reset();
     await tell(3, worker);

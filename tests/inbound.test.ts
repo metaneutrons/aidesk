@@ -125,6 +125,19 @@ describe("inbound mail", () => {
     // A Message-ID seen in another project is not a duplicate here.
     expect((await ingest(raw, otherProject)).outcome).toBe("created");
   });
+  it("routes new mail to a fresh ticket when its referenced conversation is in the trash", async () => {
+    const original = `<${randomUUID()}@example.test>`;
+    const first = await ingest(mail({ messageId: original, text: "Question" }));
+    const { ticket } = await ticketOf(first.ingressId);
+    const id = ticket?.id ?? "";
+    await db().update(tickets).set({ trashedAt: new Date() }).where(eq(tickets.id, id));
+    const reply = await ingest(
+      mail({ references: original, inReplyTo: original, text: "I still need help." }),
+    );
+    expect(reply.outcome).toBe("created");
+    expect((await ticketOf(reply.ingressId)).ticket?.id).not.toBe(id);
+    expect(await db().select().from(messages).where(eq(messages.ticketId, id))).toHaveLength(1);
+  });
   it("threads a requester's reply to our message and reopens the obligation", async () => {
     const first = await ingest(mail({ text: "Question" }));
     const { ticket } = await ticketOf(first.ingressId);

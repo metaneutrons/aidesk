@@ -151,6 +151,7 @@ async function currentSuggestionTickets(
   const scope = [
     inArray(tickets.projectId, projectIds),
     isNull(tickets.junkAt),
+    isNull(tickets.trashedAt),
     ticketIds ? inArray(tickets.id, ticketIds) : undefined,
   ];
   const [agentRows, inboundRows] = await Promise.all([
@@ -258,6 +259,7 @@ async function createSnapshotItems(
       and(
         inArray(tickets.projectId, activeProjectIds),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
         or(
           and(isNotNull(tickets.remindAt), lte(tickets.remindAt, asOf)),
           and(
@@ -516,9 +518,16 @@ async function currentizeSnapshotItems(
               pendingSince: tickets.pendingSince,
               remindAt: tickets.remindAt,
               junkAt: tickets.junkAt,
+              trashedAt: tickets.trashedAt,
             })
             .from(tickets)
-            .where(and(inArray(tickets.id, ticketIds), isNull(tickets.junkAt)))
+            .where(
+              and(
+                inArray(tickets.id, ticketIds),
+                isNull(tickets.junkAt),
+                isNull(tickets.trashedAt),
+              ),
+            )
         : Promise.resolve([]),
       draftIds.length || ticketIds.length
         ? tx

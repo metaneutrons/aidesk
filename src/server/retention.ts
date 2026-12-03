@@ -48,6 +48,7 @@ function dueTickets(project: string, days: number, now: Date) {
   const before = cutoff(days, now);
   return and(
     eq(tickets.projectId, project),
+    isNull(tickets.trashedAt),
     or(
       and(
         eq(tickets.status, "resolved"),

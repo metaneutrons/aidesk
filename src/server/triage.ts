@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { categoriesOf, categoryIn, priorityOf, triageInput, type Priority } from "../domain/triage";
 import { permits, type Principal } from "../domain/permissions";
 import type { Tx } from "./changes";
@@ -24,7 +24,7 @@ export async function applyTriage(
     .select({ ticket: tickets, settings: projects.settings })
     .from(tickets)
     .innerJoin(projects, eq(projects.id, tickets.projectId))
-    .where(eq(tickets.id, ticketId))
+    .where(and(eq(tickets.id, ticketId), isNull(tickets.trashedAt)))
     .for("update", { of: tickets });
   if (!row) throw new DomainError("not_found", 404);
   const { ticket } = row;
@@ -42,7 +42,7 @@ export async function applyTriage(
   await tx
     .update(tickets)
     .set({ priority: after.priority, category: after.category, updatedAt: new Date() })
-    .where(and(eq(tickets.id, ticket.id)));
+    .where(and(eq(tickets.id, ticket.id), isNull(tickets.trashedAt)));
   await tx.insert(audit).values({
     projectId: ticket.projectId,
     actorId: actorId ?? "system",

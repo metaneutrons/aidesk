@@ -1,5 +1,5 @@
 import { operatorWorkspaceEnabled } from "./env";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { permits, type Principal } from "../domain/permissions";
 import type { AiDeps } from "./ai-run";
@@ -38,7 +38,9 @@ export async function prepareInboundSuggestion(
     .from(tickets)
     .innerJoin(projects, eq(projects.id, tickets.projectId))
     .leftJoin(operatorSuggestions, eq(operatorSuggestions.ticketId, tickets.id))
-    .where(and(eq(tickets.id, ticketId), eq(tickets.projectId, projectId)));
+    .where(
+      and(eq(tickets.id, ticketId), eq(tickets.projectId, projectId), isNull(tickets.trashedAt)),
+    );
   if (
     !entry ||
     entry.prepared ||
@@ -73,13 +75,13 @@ export async function prepareInboundSuggestion(
         .where(eq(projects.id, projectId))
         .for("share");
       const [ticket] = await tx
-        .select({ revision: tickets.revision })
+        .select({ revision: tickets.revision, trashedAt: tickets.trashedAt })
         .from(tickets)
         .where(eq(tickets.id, ticketId))
         .for("share");
       if (
         !current ||
-        !ticket ||
+        ticket?.trashedAt !== null ||
         current.version !== draft.promptVersion ||
         ticket.revision !== draft.ticketRevision
       )
@@ -121,7 +123,7 @@ export async function inboundSuggestion(principal: Principal, rawId: string) {
     .from(tickets)
     .innerJoin(projects, eq(projects.id, tickets.projectId))
     .leftJoin(operatorSuggestions, eq(operatorSuggestions.ticketId, tickets.id))
-    .where(eq(tickets.id, ticketId));
+    .where(and(eq(tickets.id, ticketId), isNull(tickets.trashedAt)));
   if (!entry || !permits(principal, entry.ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   const { ticket, project, suggestion } = entry;

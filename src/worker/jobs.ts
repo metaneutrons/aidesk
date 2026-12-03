@@ -61,6 +61,7 @@ function deliveryError(code: string) {
 // internal details never reach the stored reason.
 const refusalCodes = new Set([
   "stale_or_paused_dispatch",
+  "ticket_changed_before_handoff",
   "dispatch_grant_revoked",
   "acknowledgement_not_enabled",
   "auto_resolve_not_enabled",
@@ -148,6 +149,7 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
       // An acknowledgement does not depend on the ticket's later changes.
       (payload.actorKind !== "system" && ticket.revision !== payload.expectedRevision) ||
       ticket.junkAt !== null ||
+      ticket.trashedAt !== null ||
       project.settings.pauseOutgoing === true ||
       (await workspaceControls()).pauseOutgoing ||
       project.settings.outboundConnectionId !== connection.id

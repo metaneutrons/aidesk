@@ -122,7 +122,7 @@ export async function issuePortalGrant(
 // link. The epoch is not raised, so links in earlier mail keep working.
 export async function portalLinkForMail(ticketId: string): Promise<string | null> {
   const [ticket] = await db().select().from(tickets).where(eq(tickets.id, ticketId));
-  if (ticket?.junkAt !== null) return null;
+  if (!ticket || ticket.junkAt || ticket.trashedAt) return null;
   const email = ticket.requesterEmail.toLowerCase();
   const expiresAt = new Date(Date.now() + (await getLimits()).portalLinkDays * 86_400_000);
   const [row] = await db()
@@ -181,6 +181,7 @@ export async function resolvePortalGrant(token: unknown, host: PortalHost | null
         isNull(participants.revokedAt),
         gt(participants.grantExpiresAt, sql`now()`),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
       ),
     );
   if (!grant) return null;
@@ -234,7 +235,7 @@ export async function portalConversation(
     })
     .from(tickets)
     .innerJoin(projects, eq(projects.id, tickets.projectId))
-    .where(eq(tickets.id, ticketId));
+    .where(and(eq(tickets.id, ticketId), isNull(tickets.trashedAt), isNull(tickets.junkAt)));
   if (!row) throw new DomainError("not_found", 404);
   const conversation = await db()
     .select()
@@ -391,7 +392,7 @@ export async function portalReply(
       .from(tickets)
       .where(eq(tickets.id, grant.ticketId))
       .for("update");
-    if (ticket?.junkAt !== null) throw new DomainError("not_found", 404);
+    if (!ticket || ticket.junkAt || ticket.trashedAt) throw new DomainError("not_found", 404);
     const [again] = await tx
       .select({ id: messages.id })
       .from(messages)

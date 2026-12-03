@@ -1659,6 +1659,33 @@ label {
     .junk-preview {
         padding: 20px 16px 32px;
     }
+    .trash-list {
+        padding: 16px 12px 28px;
+    }
+    .trash-row {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px;
+    }
+    .trash-row-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .trash-row-actions button {
+        min-height: 44px;
+        padding-inline: 8px;
+        font-size: 12px;
+    }
+    .trash-policy-form {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .trash-policy-form input,
+    .trash-policy-form button {
+        width: 100%;
+        min-height: 44px;
+    }
 }
 
 .project-settings {
@@ -3683,6 +3710,103 @@ section.notifications {
     justify-items: center;
     gap: 8px;
     color: var(--muted);
+}
+.trash {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+    background: var(--panel);
+}
+.trash-list {
+    width: min(100%, 1120px);
+    margin: 0 auto;
+    padding: 20px 24px 36px;
+}
+.trash-list > p {
+    margin: 0 0 12px;
+}
+.trash-list ul {
+    display: grid;
+    gap: 8px;
+    list-style: none;
+    margin: 16px 0 0;
+    padding: 0;
+}
+.trash-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+}
+.trash-row-info {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+}
+.trash-row-info > strong {
+    overflow-wrap: anywhere;
+}
+.trash-row-info .ticket-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+}
+.trash-row-actions {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.trash-row-actions button {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+}
+.trash-empty {
+    display: grid;
+    min-height: 240px;
+    align-content: center;
+    justify-items: center;
+    gap: 8px;
+    color: var(--muted);
+}
+.trash-empty p {
+    margin: 0;
+}
+.trash-policy {
+    display: grid;
+    gap: 10px;
+    max-width: 680px;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+}
+.trash-policy h3,
+.trash-policy p {
+    margin: 0;
+}
+.trash-policy-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+}
+.trash-policy-form label {
+    display: grid;
+    gap: 6px;
+    min-width: 150px;
+}
+.trash-policy-form input {
+    width: 150px;
 }
 @media (max-width: 760px) {
     /* The column of the desk is as high as the window; a column taller than that would push its header out of the
