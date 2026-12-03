@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { createECDH } from "node:crypto";
 import { z } from "zod";
+import { applePushContract } from "../domain/apple-push-contract";
 import { applePushContentOf } from "../domain/configuration";
 import type { Principal } from "../domain/permissions";
 import { db } from "./db";
@@ -387,6 +388,7 @@ export async function deliverOperatorPushWakeup(
     .select({
       device: operatorPushDevices,
       noticeUserId: notifications.userId,
+      notificationKind: notifications.kind,
       projectId: notifications.projectId,
       readAt: notifications.readAt,
       userActive: user.active,
@@ -452,6 +454,9 @@ export async function deliverOperatorPushWakeup(
   )
     return { state: "stale" };
 
+  const apnsEvent = applePushContract.keys.find(
+    (key) => key === `aidesk.push.${delivery.notificationKind}`,
+  );
   const credentials = JSON.parse(device.credentials) as
     { deviceToken: string } | WebPushSubscription;
   const contentMode = applePushContentOf(delivery.projectSettings);
@@ -465,15 +470,17 @@ export async function deliverOperatorPushWakeup(
       : undefined;
   const result =
     device.platform === "apns"
-      ? config.apns
+      ? config.apns && apnsEvent
         ? viaRelay(config.apns)
           ? await sendApnsWakeupViaRelay(
+              apnsEvent,
               (credentials as { deviceToken: string }).deviceToken,
               job.notificationId,
               config.apns,
               dependencies,
             )
           : await sendApnsWakeup(
+              apnsEvent,
               (credentials as { deviceToken: string }).deviceToken,
               config.apns,
               dependencies,

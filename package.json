@@ -19,7 +19,7 @@
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "check:catalogs": "tsx scripts/check-catalogs.ts",
+    "check:catalogs": "tsx scripts/check-catalogs.ts && tsx scripts/sync-apple-push-catalog.ts",
     "api:docs": "tsx scripts/api-docs.ts",
     "capabilities:docs": "tsx scripts/capability-docs.ts",
     "check:gates": "node scripts/verify-gates.mjs",
