@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { ShieldCheck, Trash2, Undo2 } from "lucide-react";
@@ -163,12 +163,16 @@ function EraseJunkMail({
 // arrival. Neither appears in the inbox until it is restored here.
 export function Junk({
   projects,
+  projectFilter,
+  linkedTicket,
   locale,
   onRestored,
 }: {
   projects: { id: string; name: string }[];
+  projectFilter: string[];
+  linkedTicket: string | null;
   locale: string;
-  onRestored: () => void;
+  onRestored: (id: string) => void;
 }) {
   const t = useTranslations();
   const zone = useZone();
@@ -183,24 +187,48 @@ export function Junk({
   const swipedRow = useRef<string | null>(null);
   const [stale, setStale] = useState(false);
   const [eraseResult, setEraseResult] = useState<JunkErasureObjects | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/v1/junk");
-      if (!response.ok) {
-        setFailed(true);
-        return;
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const query = new URLSearchParams(
+          linkedTicket ? [] : projectFilter.map((id) => ["project", id]),
+        );
+        const response = await fetch(query.size ? `/api/v1/junk?${query}` : "/api/v1/junk", {
+          signal: signal ?? null,
+        });
+        if (signal?.aborted) return;
+        if (!response.ok) {
+          setFailed(true);
+          return;
+        }
+        const parsed = z.array(itemSchema).safeParse(await response.json());
+        if (signal?.aborted) return;
+        if (parsed.success) {
+          setItems(
+            parsed.data.filter(
+              (item) =>
+                !projectFilter.length ||
+                projectFilter.includes(item.projectId) ||
+                (item.kind === "ticket" && item.id === linkedTicket),
+            ),
+          );
+          setFailed(false);
+        } else setFailed(true);
+      } catch {
+        if (!signal?.aborted) setFailed(true);
       }
-      const parsed = z.array(itemSchema).safeParse(await response.json());
-      if (parsed.success) {
-        setItems(parsed.data);
-        setFailed(false);
-      } else setFailed(true);
-    } catch {
-      setFailed(true);
-    }
-  }, []);
+    },
+    [linkedTicket, projectFilter],
+  );
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    setItems(null);
+    setSelected(null);
+    setPreview(null);
+    void load(controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [load]);
   async function open(item: Item) {
     if (busyAction) return;
@@ -233,6 +261,14 @@ export function Junk({
       setFailed(true);
     }
   }
+  const openLinked = useEffectEvent((rows: Item[], id: string) => {
+    const matched = rows.find((item) => item.kind === "ticket" && item.id === id);
+    if (matched && selected?.id !== id) void open(matched);
+  });
+  useEffect(() => {
+    if (items && linkedTicket) openLinked(items, linkedTicket);
+  }, [items, linkedTicket]);
+
   async function restore(item: Item) {
     const key = `restore:${item.kind}:${item.id}`;
     if (actionRef.current) return;
@@ -256,7 +292,7 @@ export function Junk({
       setStale(false);
       setEraseResult(null);
       await load();
-      onRestored();
+      onRestored(item.id);
     } catch {
       setFailed(true);
     } finally {
@@ -269,7 +305,7 @@ export function Junk({
     setPreview(null);
     setRevealedActionId(null);
     await load();
-    onRestored();
+    onRestored(itemId);
   }
   async function refreshAfterStale(itemId: string) {
     setStale(true);

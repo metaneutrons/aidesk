@@ -262,6 +262,7 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
         [id]: {
           write: { ...draft, expectedVersion },
           discarded: false,
+          editedAt: new Date().toISOString(),
           ...(previous?.conflict ? { conflict: previous.conflict } : {}),
         },
       },
@@ -303,6 +304,7 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
       if (!pending.discarded || !conflict.discardedAt)
         writes[resolvedId] = {
           discarded: pending.discarded,
+          editedAt: pending.editedAt ?? new Date().toISOString(),
           write: {
             ...pending.write,
             expectedVersion: conflict.discardedAt ? null : conflict.version,

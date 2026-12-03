@@ -123,7 +123,7 @@ test("records an internal note and delivers a reply without it", async ({ page, 
   await expect(sent).toBeInViewport();
   // The open ticket follows the worker's outcome without a reload.
   await expect(sent.getByText("Accepted by mail transport")).toBeVisible({ timeout: 30_000 });
-  await expect(panel.getByText("Waiting for customer")).toBeVisible();
+  await expect(panel.getByText("Waiting for reply")).toBeVisible();
   const messages = z.object({
     messages: z.array(z.object({ markdown: z.string(), deliveryState: z.string() })),
   });

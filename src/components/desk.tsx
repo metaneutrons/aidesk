@@ -18,8 +18,8 @@ import {
   Monitor,
   Moon,
   Search,
-  Ellipsis,
   Settings as SettingsIcon,
+  FileText,
   ShieldAlert,
   Sun,
   Trash2,
@@ -53,6 +53,7 @@ import type { SavedView } from "../domain/views";
 import { useCompositionDrafts } from "./use-composition-drafts";
 import { useWorkspaceTicketDraft } from "./use-workspace-ticket-draft";
 import { readPreference, writePreference } from "./ticket-draft";
+import { trashEntry } from "../domain/trash";
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
 import { Trash } from "./trash";
@@ -67,6 +68,8 @@ import { tagStyle } from "../domain/tags";
 import { priorityKey, Triage } from "./triage";
 import { priorities, priorityOf, type Priority } from "../domain/triage";
 import { useZone } from "./time-zone";
+import { DeskDrafts } from "./desk-drafts";
+import { DeskNavigation, DeskNavigationToggle, useDeskNavigation } from "./desk-navigation";
 import { PaneToggle, moveRowFocus, PaneResizer, usePaneLayout } from "./pane-layout";
 const messageSchema = z.object({
   id: z.uuid(),
@@ -179,6 +182,7 @@ interface Project {
   name: string;
   slug: string;
   shortLabel?: string;
+  draftThresholdHours?: number;
   color: string;
   defaultLanguage: string;
   // After how many hours without an answer a ticket of the project is overdue.
@@ -238,6 +242,7 @@ function applyTheme(theme: Theme): void {
 }
 type View =
   | InboxQuery["view"]
+  | "draftFolder"
   | "overview"
   | "notifications"
   | "junk"
@@ -248,6 +253,7 @@ type View =
 
 function hasTicketList(view: View): view is InboxQuery["view"] {
   return (
+    view !== "draftFolder" &&
     view !== "overview" &&
     view !== "notifications" &&
     view !== "junk" &&
@@ -337,19 +343,21 @@ export function Desk({
     return true;
   }
   const [unreadNotifications, setUnreadNotifications] = useState(initialUnread);
-  // On a narrow screen the part of the menu below the tabs is closed until the last tab opens it.
-  const [more, setMore] = useState(false);
+  const folderNavigation = useDeskNavigation();
   // On a narrow screen the details of a ticket (assignee, tags, reminder, link) are closed until asked for.
   const [inspector, setInspector] = useState(false);
   const pane = usePaneLayout();
   const listView = hasTicketList(view);
+  const showTicketPane = listView || view === "draftFolder";
+  const keepsTicketAddress = showTicketPane || view === "junk" || view === "trash";
+  const directTicket = useRef(initialTicketId);
   // The settings and the account have their own address (see settings.tsx).
   useEffect(() => {
     const search = new URLSearchParams(window.location.search);
     const named = search.get("settings");
     const wanted = view === "account" ? "account" : view === "settings" ? "workspace" : null;
     const here = named === null ? null : areaOf(named === "" ? null : named);
-    if (!listView && ticketIdFromPath(window.location.pathname)) {
+    if (!keepsTicketAddress && ticketIdFromPath(window.location.pathname)) {
       setSelected(null);
       const destination =
         wanted === null
@@ -373,7 +381,7 @@ export function Desk({
       const destination = ticketId ? ticketUrl(ticketId, search) : pathWithSearch("/", search);
       window.history.replaceState(null, "", destination);
     }
-  }, [view, listView]);
+  }, [view, keepsTicketAddress]);
   // Follow browser history for both tickets and settings.
   const settingsView = useRef(settingsViewOf);
   settingsView.current = settingsViewOf;
@@ -397,9 +405,10 @@ export function Desk({
         window.history.pushState(null, "", settingsAddress.current);
         return;
       }
+      directTicket.current = ticketId;
       setSelected(ticketId);
       if (ticketId) {
-        setView((previous) => (hasTicketList(previous) ? previous : "inbox"));
+        setView("inbox");
         return;
       }
       if (named === null) {
@@ -467,6 +476,7 @@ export function Desk({
     drafts,
   );
   const [ticketRetry, retryTicket] = useState(0);
+  const classifiedDestination = useRef<{ id: string; folder: View } | null>(null);
   const [theme, setTheme] = useState<Theme>("system");
   const [now, setNow] = useState(serverTime);
   const messageList = useRef<HTMLDivElement>(null);
@@ -503,6 +513,23 @@ export function Desk({
     setConversation(null);
     void fetch(`/api/v1/tickets/${selected}`, { signal: controller.signal })
       .then(async (response) => {
+        if (response.status === 404 && directTicket.current === selected) {
+          const trash = await fetch("/api/v1/trash", { signal: controller.signal }).catch(
+            () => null,
+          );
+          const entries = trash?.ok ? z.array(trashEntry).safeParse(await trash.json()) : null;
+          if (
+            !controller.signal.aborted &&
+            entries?.success &&
+            entries.data.some((item) => item.id === selected)
+          ) {
+            classifiedDestination.current = { id: selected, folder: "trash" };
+            directTicket.current = null;
+            setView("trash");
+            setLoading(false);
+            return;
+          }
+        }
         if (response.status === 403 || response.status === 404) {
           if (!controller.signal.aborted) {
             setError("noAccess");
@@ -513,7 +540,21 @@ export function Desk({
         if (!response.ok) throw new Error("ticket_unavailable");
         const body: unknown = await response.json();
         if (controller.signal.aborted) return;
-        setConversation(conversationSchema.parse(body));
+        const detail = conversationSchema.parse(body);
+        if (directTicket.current === selected) {
+          const { junkAt, status, remindAt } = detail.ticket;
+          const folder = junkAt
+            ? "junk"
+            : status === "resolved"
+              ? "resolved"
+              : remindAt && Date.parse(remindAt) > Date.now()
+                ? "reminders"
+                : "inbox";
+          directTicket.current = null;
+          classifiedDestination.current = { id: selected, folder };
+          setView(folder);
+        }
+        setConversation(detail);
         setLoading(false);
       })
       .catch(() => {
@@ -628,6 +669,13 @@ export function Desk({
   }, [selected, queued, router]);
   const projectById = new Map(projects.map((project) => [project.id, project]));
   const searching = search.trim().length >= 2;
+  const plainQueue =
+    workspaceEnabled &&
+    view === "inbox" &&
+    !search.trim() &&
+    !tagFilter &&
+    !priorityFilter &&
+    !categoryFilter;
   const inbox = useInbox(
     listView ? view : null,
     filters,
@@ -638,13 +686,6 @@ export function Desk({
     serverTime,
     order,
   );
-  const plainQueue =
-    workspaceEnabled &&
-    view === "inbox" &&
-    !search.trim() &&
-    !tagFilter &&
-    !priorityFilter &&
-    !categoryFilter;
   const draftStamp = Object.values(drafts.cache.remote)
     .map((draft) => (draft ? `${draft.id}:${String(draft.version)}` : ""))
     .join(",");
@@ -661,16 +702,8 @@ export function Desk({
   );
   const queueItems = queue.page?.items ?? [];
   const inboxRows = inbox.page?.rows ?? [];
-  const inQueue = new Set(queueItems.map((item) => item.ticketId));
-  const otherTickets =
-    plainQueue && queue.page?.next === null
-      ? inboxRows.filter(
-          (ticket) =>
-            !inQueue.has(ticket.id) && (!ticket.remindAt || Date.parse(ticket.remindAt) <= now),
-        )
-      : [];
   const displayed = plainQueue
-    ? [...queueItems, ...otherTickets.map((ticket) => ({ ticket, draftId: null }))]
+    ? queueItems
     : inboxRows.map((ticket) => ({ ticket, draftId: null }));
   const visible = displayed.flatMap((item) => (item.ticket ? [item.ticket] : []));
   const visibleDrafts = plainQueue ? queueItems.filter((item) => !item.ticketId) : [];
@@ -691,9 +724,8 @@ export function Desk({
       })
     : [];
   const list = plainQueue ? queue : inbox;
-  const queueHasMore = plainQueue && Boolean(queue.page?.next);
-  const pager = queueHasMore ? queue : inbox;
-  const hasMore = queueHasMore || Boolean(inbox.page?.cursor);
+  const pager = list;
+  const hasMore = plainQueue ? Boolean(queue.page?.next) : Boolean(inbox.page?.cursor);
 
   useEffect(() => {
     if (!plainQueue || !queue.page || autoOpened.current || selected) return;
@@ -773,16 +805,20 @@ export function Desk({
     setSearch("");
     setView(next);
   }
-  function select(ticketId: string) {
+  function select(ticketId: string, linked = false) {
+    directTicket.current = linked ? ticketId : null;
+    classifiedDestination.current = null;
     autoOpened.current = true;
     pane.revealConversation();
     setSelected(ticketId);
-    if (!listView) setView("inbox");
+    if (!showTicketPane || linked) setView("inbox");
     const destination = ticketUrl(ticketId, window.location.search);
     if (destination !== window.location.pathname + window.location.search)
       window.history.pushState(null, "", destination);
   }
   function clearTicket(push = false) {
+    directTicket.current = null;
+    classifiedDestination.current = null;
     setSelected(null);
     const destination = pathWithSearch("/", window.location.search);
     if (push) window.history.pushState(null, "", destination);
@@ -796,6 +832,7 @@ export function Desk({
     });
   }
   function selectWork(item: DeskQueueItem) {
+    setView("inbox");
     if (item.ticketId) select(item.ticketId);
     else if (item.draftId) setOpenDraft({ id: item.draftId, stamp: Date.now() });
   }
@@ -856,21 +893,32 @@ export function Desk({
       router.refresh();
     });
   }
-  // On a narrow screen these views are in the panel of the last tab; the others have a tab.
-  const secondary: View[] = ["overview", "reminders", "waiting", "resolved", "junk", "trash"];
-  const navigation: { view: View; icon: typeof Inbox }[] = [
+  const folderItems: { view: View; icon: typeof Inbox }[] = [
     { view: "inbox", icon: Inbox },
-    { view: "overdue", icon: Clock3 },
-    { view: "reminders", icon: BellRing },
-    { view: "waiting", icon: ArrowUpRight },
+    { view: "reminders", icon: Clock3 },
+    ...(workspaceEnabled ? [{ view: "draftFolder" as const, icon: FileText }] : []),
     { view: "resolved", icon: Check },
     { view: "junk", icon: ShieldAlert },
     { view: "trash", icon: Trash2 },
     { view: "overview", icon: LayoutDashboard },
-    { view: "notifications", icon: Bell },
-    // A person who manages nothing has no settings of the workspace; their account is behind their name.
     ...(settingsAvailable ? [{ view: "settings" as const, icon: SettingsIcon }] : []),
   ];
+  const inboxScope = view === "inbox" || view === "overdue" || view === "waiting";
+  const activeFolder =
+    inboxScope || view === "unassigned" ? "inbox" : view === "remindersDue" ? "reminders" : view;
+  function chooseFolder(next: View) {
+    if (!navigateDesk(next)) return;
+    if (activeFolder !== next || view !== next) {
+      autoOpened.current = true;
+      if (selected) clearTicket(true);
+      setSearch("");
+      setTagFilter(null);
+      setPriorityFilter("");
+      setCategoryFilter("");
+    }
+    folderNavigation.close();
+    setEntry(null);
+  }
   const backToList = (
     <button
       type="button"
@@ -886,74 +934,32 @@ export function Desk({
   return (
     <>
       <div className="desk-shell">
-        <aside className={`sidebar${more ? " more" : ""}`}>
+        <DeskNavigation navigation={folderNavigation}>
           <a className="brand" href="/">
             <span className="brand-mark">
               <Layers3 size={20} />
             </span>
             aidesk
           </a>
-          <nav aria-label={t("inbox")}>
-            {navigation.map((item) => (
+          <nav aria-label={t("folders")}>
+            {folderItems.map(({ view: destination, icon: Icon }) => (
               <button
-                key={item.view}
-                aria-current={view === item.view ? "page" : undefined}
-                className={`nav-item ${view === item.view ? "active" : ""}${secondary.includes(item.view) ? " nav-secondary" : ""}${item.view === "overview" || item.view === "settings" ? " nav-section-start" : ""}`}
+                key={destination}
+                type="button"
+                aria-current={activeFolder === destination ? "page" : undefined}
+                className={`nav-item${activeFolder === destination ? " active" : ""}${
+                  destination === "junk" || destination === "overview" ? " nav-section-start" : ""
+                }`}
                 onClick={() => {
-                  if (!navigateDesk(item.view)) return;
-                  setMore(false);
-                  setEntry(null);
+                  chooseFolder(destination);
                 }}
               >
-                <item.icon size={18} />
-                {item.view === "notifications" ? (
-                  <>
-                    <span className="label-full">{t(item.view)}</span>
-                    <span className="label-short">{t("notificationsShort")}</span>
-                  </>
-                ) : (
-                  t(item.view)
-                )}
-                {item.view === "overdue" && sum("overdue") > 0 && (
-                  <span className="nav-count">{sum("overdue")}</span>
-                )}
-                {item.view === "notifications" && unreadNotifications > 0 && (
-                  <span className="nav-count">{unreadNotifications}</span>
-                )}
+                <Icon size={18} aria-hidden />
+                {t(destination)}
               </button>
             ))}
-            <button
-              type="button"
-              className={`nav-item nav-more ${more || secondary.includes(view) ? "active" : ""}`}
-              aria-expanded={more}
-              onClick={() => {
-                setMore(!more);
-              }}
-            >
-              <Ellipsis size={18} />
-              {t("more")}
-            </button>
           </nav>
           <div className="sidebar-bottom">
-            <div className="more-views">
-              {navigation
-                .filter((item) => secondary.includes(item.view))
-                .map((item) => (
-                  <button
-                    key={item.view}
-                    type="button"
-                    aria-current={view === item.view ? "page" : undefined}
-                    className={`nav-item ${view === item.view ? "active" : ""}`}
-                    onClick={() => {
-                      if (!navigateDesk(item.view)) return;
-                      setMore(false);
-                    }}
-                  >
-                    <item.icon size={18} />
-                    {t(item.view)}
-                  </button>
-                ))}
-            </div>
             <label className="locale-select">
               {t("language")}
               <select
@@ -1003,7 +1009,7 @@ export function Desk({
                 aria-current={view === "account" ? "page" : undefined}
                 onClick={() => {
                   if (!navigateDesk("account")) return;
-                  setMore(false);
+                  folderNavigation.close();
                   setEntry(null);
                 }}
               >
@@ -1031,12 +1037,13 @@ export function Desk({
               </button>
             </div>
           </div>
-        </aside>
+        </DeskNavigation>
         <main className="desk-main">
-          <header className={`topbar${listView && selected ? " reading-ticket" : ""}`}>
+          <header className={`topbar${showTicketPane && selected ? " reading-ticket" : ""}`}>
             <div className="topbar-title">
+              <DeskNavigationToggle navigation={folderNavigation} />
               <h1>{t(view)}</h1>
-              {listView && selected && (
+              {showTicketPane && selected && (
                 <div className="pane-toggles">
                   <PaneToggle
                     side="left"
@@ -1062,7 +1069,29 @@ export function Desk({
               )}
             </div>
             <div className="topbar-actions">
-              {workspaceEnabled && listView && (
+              <span className="notification-control">
+                <button
+                  type="button"
+                  className="icon-button notifications-toggle"
+                  aria-label={
+                    unreadNotifications
+                      ? t("notificationsUnread", { count: unreadNotifications })
+                      : t("notifications")
+                  }
+                  aria-pressed={view === "notifications"}
+                  onClick={() => {
+                    chooseFolder(view === "notifications" ? "inbox" : "notifications");
+                  }}
+                >
+                  <Bell size={18} aria-hidden />
+                </button>
+                {unreadNotifications > 0 && (
+                  <span className="nav-count" aria-hidden>
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
+              </span>
+              {workspaceEnabled && view === "inbox" && (
                 <button
                   type="button"
                   className="primary next-ticket"
@@ -1080,7 +1109,7 @@ export function Desk({
                   {t("inboxLoadFailed")}
                 </p>
               )}
-              {(listView || view === "overview") && (
+              {(listView || view === "draftFolder" || view === "overview") && (
                 <NewOutboundMail
                   projects={outboundProjects}
                   draftProjects={draftProjects}
@@ -1099,24 +1128,26 @@ export function Desk({
               {view !== "settings" && view !== "account" && view !== "notifications" && (
                 <>
                   <ProjectFilter projects={projects} selected={filters} onChange={setFilters} />
-                  <SavedViews
-                    views={views}
-                    current={{
-                      list: view,
-                      projects: filters,
-                      tag: tagFilter,
-                      priority: priorityFilter,
-                      category: categoryFilter,
-                    }}
-                    onChange={setViews}
-                    onApply={(saved) => {
-                      setView(saved.list);
-                      setFilters(saved.projects);
-                      setTagFilter(saved.tag);
-                      setPriorityFilter(saved.priority ?? "");
-                      setCategoryFilter(saved.category ?? "");
-                    }}
-                  />
+                  {view !== "draftFolder" && (
+                    <SavedViews
+                      views={views}
+                      current={{
+                        list: view,
+                        projects: filters,
+                        tag: tagFilter,
+                        priority: priorityFilter,
+                        category: categoryFilter,
+                      }}
+                      onChange={setViews}
+                      onApply={(saved) => {
+                        setView(saved.list);
+                        setFilters(saved.projects);
+                        setTagFilter(saved.tag);
+                        setPriorityFilter(saved.priority ?? "");
+                        setCategoryFilter(saved.category ?? "");
+                      }}
+                    />
+                  )}
                 </>
               )}
             </div>
@@ -1124,14 +1155,19 @@ export function Desk({
           {view === "notifications" ? (
             <Notifications
               locale={initialLocale}
-              onOpen={select}
+              onOpen={(id) => {
+                select(id, true);
+              }}
               onUnread={setUnreadNotifications}
             />
           ) : view === "junk" ? (
             <Junk
               projects={projects}
+              projectFilter={filters}
+              linkedTicket={classifiedDestination.current?.folder === "junk" ? selected : null}
               locale={initialLocale}
-              onRestored={() => {
+              onRestored={(id) => {
+                if (id === selected) clearTicket();
                 transition(() => {
                   router.refresh();
                 });
@@ -1141,8 +1177,10 @@ export function Desk({
             <Trash
               projects={projects}
               projectFilter={filters}
+              linkedTicket={classifiedDestination.current?.folder === "trash" ? selected : null}
               locale={initialLocale}
-              onChanged={() => {
+              onChanged={(id) => {
+                if (id === selected) clearTicket();
                 transition(() => {
                   router.refresh();
                 });
@@ -1265,290 +1303,343 @@ export function Desk({
               <section
                 id="ticket-list"
                 className="ticket-list"
-                aria-label={t("inbox")}
+                aria-label={t(view === "draftFolder" ? "draftFolder" : "inbox")}
                 tabIndex={-1}
                 onKeyDown={moveRowFocus}
               >
-                <label className="search-field">
-                  <Search size={16} />
-                  <input
-                    aria-label={t("search")}
-                    placeholder={t("search")}
-                    maxLength={100}
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
+                {view === "draftFolder" ? (
+                  <DeskDrafts
+                    drafts={drafts}
+                    projects={projects}
+                    selectedProjectIds={filters}
+                    selectedDraftId={selected ? composer.activeDraft : undefined}
+                    onOpenTicketDraft={(draft) => {
+                      composer.openDraft(draft.ticketId, draft.kind, draft.id);
+                      select(draft.ticketId);
                     }}
-                  />
-                </label>
-                {tagCounts.length > 0 && (
-                  <div className="tag-filter" role="group" aria-label={t("tagFilter")}>
-                    <button
-                      type="button"
-                      className={`tag-chip ${tagFilter === null ? "active" : ""}`}
-                      aria-pressed={tagFilter === null}
-                      onClick={() => {
-                        setTagFilter(null);
-                      }}
-                    >
-                      {t("tagFilterClear")}
-                    </button>
-                    {tagCounts.map(({ tag, count }) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        style={tagStyle(
-                          filters.length === 1
-                            ? projectById.get(filters[0] ?? "")?.tagColors[tag]
-                            : undefined,
-                          textOn,
-                        )}
-                        className={`tag-chip ${tagFilter === tag ? "active" : ""}`}
-                        aria-pressed={tagFilter === tag}
-                        onClick={() => {
-                          setTagFilter(tagFilter === tag ? null : tag);
-                        }}
-                      >
-                        {tag} <span className="muted">{count}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="triage-filter" role="group" aria-label={t("triageFilter")}>
-                  <label>
-                    {t("sortLabel")}
-                    <select
-                      value={order}
-                      onChange={(event) => {
-                        setOrder(event.target.value === "newest" ? "newest" : "urgent");
-                      }}
-                    >
-                      {listOrders.map((entry) => (
-                        <option key={entry} value={entry}>
-                          {t(
-                            entry === "newest"
-                              ? "sortNewest"
-                              : plainQueue
-                                ? "sortQueueUrgency"
-                                : "sortUrgent",
-                          )}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t("priorityLabel")}
-                    <select
-                      value={priorityFilter}
-                      onChange={(event) => {
-                        setPriorityFilter(
-                          event.target.value === "" ? "" : priorityOf(event.target.value),
-                        );
-                      }}
-                    >
-                      <option value="">{t("filterAll")}</option>
-                      {priorities.map((entry) => (
-                        <option key={entry} value={entry}>
-                          {t(priorityKey(entry))}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {categoryChoices.length > 0 && (
-                    <label>
-                      {t("categoryLabel")}
-                      <select
-                        value={categoryFilter}
-                        onChange={(event) => {
-                          setCategoryFilter(event.target.value);
-                        }}
-                      >
-                        <option value="">{t("filterAll")}</option>
-                        {categoryChoices.map((entry) => (
-                          <option key={entry} value={entry}>
-                            {entry}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                {localFirstEmails.map((draft) => (
-                  <button
-                    key={draft.id}
-                    className="ticket-row"
-                    type="button"
-                    onClick={() => {
+                    onOpenFirstEmail={(draft) => {
+                      if (selected) clearTicket();
                       setOpenDraft({ id: draft.id, stamp: Date.now() });
                     }}
-                  >
-                    <span className="ticket-row-top">
-                      <strong>
-                        {draft.recipientName || draft.recipientEmail || t("newOutboundMail")}
-                      </strong>
-                    </span>
-                    <span className="ticket-row-subject">
-                      {draft.subject || t("outboundMailTitle")}
-                    </span>
-                    <span className="ticket-row-meta">
-                      <TicketBadge project={draft.project} />
-                      {t("operatorDraftWaitingForSync")}
-                    </span>
-                  </button>
-                ))}
-                {list.state === "loading" ? (
-                  <p className="muted" role="status">
-                    {t("inboxLoading")}
-                  </p>
-                ) : list.state === "error" ? (
-                  <div className="empty">
-                    <p role="alert">{t("inboxLoadFailed")}</p>
-                    <button type="button" className="secondary" onClick={list.retry}>
-                      {t("retryLoad")}
-                    </button>
-                  </div>
+                  />
                 ) : (
                   <>
-                    <div className="list-heading" role={searching ? "status" : undefined}>
-                      {searching && !inbox.page?.cursor
-                        ? t("filteredSearchResults", { count: visible.length })
-                        : t("ticketCount", { count: visible.length + visibleDrafts.length })}
-                    </div>
-                    {displayed.map((entry) => {
-                      if (!entry.ticket) {
-                        if (!("draftSubject" in entry) || !entry.draftId) return null;
-                        const project = projectById.get(entry.projectId);
-                        return (
+                    {inboxScope && (
+                      <div className="inbox-scopes" role="group" aria-label={t("inboxViews")}>
+                        {(["inbox", "overdue", "waiting"] as const).map((scope) => (
                           <button
-                            key={entry.draftId}
-                            className="ticket-row"
+                            key={scope}
                             type="button"
+                            className="secondary"
+                            aria-pressed={scope === view}
                             onClick={() => {
-                              selectWork(entry);
+                              if (selected) clearTicket(true);
+                              openMetric(scope);
                             }}
                           >
-                            <span className="ticket-row-top">
-                              <strong>{entry.draftRecipient ?? t("newOutboundMail")}</strong>
-                            </span>
-                            <span className="ticket-row-subject">
-                              {entry.draftSubject ?? t("outboundMailTitle")}
-                            </span>
-                            <OperatorAttention item={entry} />
-                            <span className="ticket-row-meta">
-                              <TicketBadge project={project} />
-                            </span>
+                            {t(scope === "inbox" ? "inboxActionable" : scope)}
+                            {scope === "overdue" && sum("overdue") > 0 && (
+                              <span className="nav-count">{sum("overdue")}</span>
+                            )}
                           </button>
-                        );
-                      }
-                      const ticket = entry.ticket;
-                      return (
-                        <div className="ticket-list-item" key={ticket.id}>
-                          <button
-                            type="button"
-                            className={`ticket-row ${selected === ticket.id ? "selected" : ""}`}
-                            aria-current={selected === ticket.id ? "true" : undefined}
-                            onClick={() => {
-                              select(ticket.id);
-                            }}
-                          >
-                            <span className="ticket-row-top">
-                              <strong>{ticket.requesterName}</strong>
-                              <span className={overdue(ticket) ? "urgent-text" : "muted"}>
-                                {age(ticket)}
-                              </span>
-                            </span>
-                            <span className="ticket-row-subject">{ticket.subject}</span>
-                            {ticket.snippet && (
-                              <span className="ticket-row-snippet">{ticket.snippet}</span>
-                            )}
-                            {ticket.remindAt && (
-                              <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
-                                {t(reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort", {
-                                  date: new Intl.DateTimeFormat(initialLocale, {
-                                    ...zone,
-                                    dateStyle: "medium",
-                                    timeStyle: "short",
-                                  }).format(new Date(ticket.remindAt)),
-                                })}
-                              </span>
-                            )}
-                            {(priorityOf(ticket.priority) !== "normal" ||
-                              ticket.category !== null) && (
-                              <span className="ticket-row-triage">
-                                {priorityOf(ticket.priority) !== "normal" && (
-                                  <span className={`priority-badge ${priorityOf(ticket.priority)}`}>
-                                    {t(priorityKey(priorityOf(ticket.priority)))}
-                                  </span>
-                                )}
-                                {ticket.category !== null && (
-                                  <span className="tag-chip">{ticket.category}</span>
-                                )}
-                              </span>
-                            )}
-                            {ticket.tags.length > 0 && (
-                              <span className="ticket-row-tags">
-                                {ticket.tags.map((tag) => (
-                                  <span
-                                    key={tag}
-                                    className="tag-chip"
-                                    style={tagStyle(
-                                      projectById.get(ticket.projectId)?.tagColors[tag],
-                                      textOn,
-                                    )}
-                                  >
-                                    {tag}
-                                  </span>
-                                ))}
-                              </span>
-                            )}
-                            <OperatorAttention
-                              item={ticket.attention ?? attention.get(ticket.id)}
-                            />
-                            <span className="ticket-row-meta">
-                              <TicketBadge
-                                project={projectById.get(ticket.projectId)}
-                                number={ticket.number}
-                              />
-                            </span>
-                          </button>
-                          <TicketQuickActions
-                            ticket={ticket}
-                            compact
-                            canClose={
-                              ticket.status !== "resolved" &&
-                              closableProjectIds.includes(ticket.projectId)
-                            }
-                            canTrash={erasableProjectIds.includes(ticket.projectId)}
-                            onClosed={() => {
-                              refreshTicket(ticket.id);
-                            }}
-                            onTrashed={() => {
-                              ticketRemoved(ticket.id);
-                            }}
-                          />
-                        </div>
-                      );
-                    })}
-                    {visible.length === 0 &&
-                      visibleDrafts.length === 0 &&
-                      localFirstEmails.length === 0 && (
-                        <div className="empty">
-                          <Inbox size={24} />
-                          <h3>{t(searching ? "noSearchResults" : "noTickets")}</h3>
-                        </div>
-                      )}
-                    {hasMore && (
-                      <div className="list-more">
-                        {pager.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
+                        ))}
+                      </div>
+                    )}
+                    <label className="search-field">
+                      <Search size={16} />
+                      <input
+                        aria-label={t("search")}
+                        placeholder={t("search")}
+                        maxLength={100}
+                        value={search}
+                        onChange={(event) => {
+                          setSearch(event.target.value);
+                        }}
+                      />
+                    </label>
+                    {tagCounts.length > 0 && (
+                      <div className="tag-filter" role="group" aria-label={t("tagFilter")}>
                         <button
                           type="button"
-                          className="secondary"
-                          disabled={pager.loadingMore}
-                          onClick={pager.loadMore}
+                          className={`tag-chip ${tagFilter === null ? "active" : ""}`}
+                          aria-pressed={tagFilter === null}
+                          onClick={() => {
+                            setTagFilter(null);
+                          }}
                         >
-                          {t(pager.loadingMore ? "inboxLoading" : "showMore")}
+                          {t("tagFilterClear")}
+                        </button>
+                        {tagCounts.map(({ tag, count }) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            style={tagStyle(
+                              filters.length === 1
+                                ? projectById.get(filters[0] ?? "")?.tagColors[tag]
+                                : undefined,
+                              textOn,
+                            )}
+                            className={`tag-chip ${tagFilter === tag ? "active" : ""}`}
+                            aria-pressed={tagFilter === tag}
+                            onClick={() => {
+                              setTagFilter(tagFilter === tag ? null : tag);
+                            }}
+                          >
+                            {tag} <span className="muted">{count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="triage-filter" role="group" aria-label={t("triageFilter")}>
+                      <label>
+                        {t("sortLabel")}
+                        <select
+                          value={order}
+                          onChange={(event) => {
+                            setOrder(event.target.value === "newest" ? "newest" : "urgent");
+                          }}
+                        >
+                          {listOrders.map((entry) => (
+                            <option key={entry} value={entry}>
+                              {t(
+                                entry === "newest"
+                                  ? "sortNewest"
+                                  : plainQueue
+                                    ? "sortQueueUrgency"
+                                    : "sortUrgent",
+                              )}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {t("priorityLabel")}
+                        <select
+                          value={priorityFilter}
+                          onChange={(event) => {
+                            setPriorityFilter(
+                              event.target.value === "" ? "" : priorityOf(event.target.value),
+                            );
+                          }}
+                        >
+                          <option value="">{t("filterAll")}</option>
+                          {priorities.map((entry) => (
+                            <option key={entry} value={entry}>
+                              {t(priorityKey(entry))}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {categoryChoices.length > 0 && (
+                        <label>
+                          {t("categoryLabel")}
+                          <select
+                            value={categoryFilter}
+                            onChange={(event) => {
+                              setCategoryFilter(event.target.value);
+                            }}
+                          >
+                            <option value="">{t("filterAll")}</option>
+                            {categoryChoices.map((entry) => (
+                              <option key={entry} value={entry}>
+                                {entry}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                    {localFirstEmails.map((draft) => (
+                      <button
+                        key={draft.id}
+                        className="ticket-row"
+                        type="button"
+                        onClick={() => {
+                          setOpenDraft({ id: draft.id, stamp: Date.now() });
+                        }}
+                      >
+                        <span className="ticket-row-top">
+                          <strong>
+                            {draft.recipientName || draft.recipientEmail || t("newOutboundMail")}
+                          </strong>
+                        </span>
+                        <span className="ticket-row-subject">
+                          {draft.subject || t("outboundMailTitle")}
+                        </span>
+                        <span className="ticket-row-meta">
+                          <TicketBadge project={draft.project} />
+                          {t("operatorDraftWaitingForSync")}
+                        </span>
+                      </button>
+                    ))}
+                    {list.state === "loading" ? (
+                      <p className="muted" role="status">
+                        {t("inboxLoading")}
+                      </p>
+                    ) : list.state === "error" ? (
+                      <div className="empty">
+                        <p role="alert">{t("inboxLoadFailed")}</p>
+                        <button type="button" className="secondary" onClick={list.retry}>
+                          {t("retryLoad")}
                         </button>
                       </div>
+                    ) : (
+                      <>
+                        <div className="list-heading" role={searching ? "status" : undefined}>
+                          {searching && !inbox.page?.cursor
+                            ? t("filteredSearchResults", { count: visible.length })
+                            : t("ticketCount", { count: visible.length + visibleDrafts.length })}
+                        </div>
+                        {displayed.map((entry) => {
+                          if (!entry.ticket) {
+                            if (!("draftSubject" in entry) || !entry.draftId) return null;
+                            const project = projectById.get(entry.projectId);
+                            return (
+                              <button
+                                key={entry.draftId}
+                                className="ticket-row"
+                                type="button"
+                                onClick={() => {
+                                  selectWork(entry);
+                                }}
+                              >
+                                <span className="ticket-row-top">
+                                  <strong>{entry.draftRecipient ?? t("newOutboundMail")}</strong>
+                                </span>
+                                <span className="ticket-row-subject">
+                                  {entry.draftSubject ?? t("outboundMailTitle")}
+                                </span>
+                                <OperatorAttention item={entry} />
+                                <span className="ticket-row-meta">
+                                  <TicketBadge project={project} />
+                                </span>
+                              </button>
+                            );
+                          }
+                          const ticket = entry.ticket;
+                          return (
+                            <div className="ticket-list-item" key={ticket.id}>
+                              <button
+                                type="button"
+                                className={`ticket-row ${selected === ticket.id ? "selected" : ""}`}
+                                aria-current={selected === ticket.id ? "true" : undefined}
+                                onClick={() => {
+                                  select(ticket.id);
+                                }}
+                              >
+                                <span className="ticket-row-top">
+                                  <strong>{ticket.requesterName}</strong>
+                                  <span className={overdue(ticket) ? "urgent-text" : "muted"}>
+                                    {age(ticket)}
+                                  </span>
+                                </span>
+                                <span className="ticket-row-subject">{ticket.subject}</span>
+                                {ticket.snippet && (
+                                  <span className="ticket-row-snippet">{ticket.snippet}</span>
+                                )}
+                                {ticket.remindAt && (
+                                  <span className={reminderDue(ticket) ? "urgent-text" : "muted"}>
+                                    {t(
+                                      reminderDue(ticket) ? "reminderDueShort" : "reminderSetShort",
+                                      {
+                                        date: new Intl.DateTimeFormat(initialLocale, {
+                                          ...zone,
+                                          dateStyle: "medium",
+                                          timeStyle: "short",
+                                        }).format(new Date(ticket.remindAt)),
+                                      },
+                                    )}
+                                  </span>
+                                )}
+                                {(priorityOf(ticket.priority) !== "normal" ||
+                                  ticket.category !== null) && (
+                                  <span className="ticket-row-triage">
+                                    {priorityOf(ticket.priority) !== "normal" && (
+                                      <span
+                                        className={`priority-badge ${priorityOf(ticket.priority)}`}
+                                      >
+                                        {t(priorityKey(priorityOf(ticket.priority)))}
+                                      </span>
+                                    )}
+                                    {ticket.category !== null && (
+                                      <span className="tag-chip">{ticket.category}</span>
+                                    )}
+                                  </span>
+                                )}
+                                {ticket.tags.length > 0 && (
+                                  <span className="ticket-row-tags">
+                                    {ticket.tags.map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className="tag-chip"
+                                        style={tagStyle(
+                                          projectById.get(ticket.projectId)?.tagColors[tag],
+                                          textOn,
+                                        )}
+                                      >
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  </span>
+                                )}
+                                <OperatorAttention
+                                  item={ticket.attention ?? attention.get(ticket.id)}
+                                />
+                                <span className="ticket-row-meta">
+                                  <TicketBadge
+                                    project={projectById.get(ticket.projectId)}
+                                    number={ticket.number}
+                                  />
+                                </span>
+                              </button>
+                              <TicketQuickActions
+                                ticket={ticket}
+                                compact
+                                canClose={
+                                  ticket.status !== "resolved" &&
+                                  closableProjectIds.includes(ticket.projectId)
+                                }
+                                canTrash={erasableProjectIds.includes(ticket.projectId)}
+                                onClosed={() => {
+                                  refreshTicket(ticket.id);
+                                }}
+                                onTrashed={() => {
+                                  ticketRemoved(ticket.id);
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                        {visible.length === 0 &&
+                          visibleDrafts.length === 0 &&
+                          localFirstEmails.length === 0 && (
+                            <div className="empty">
+                              <Inbox size={24} />
+                              <h3>
+                                {t(
+                                  searching
+                                    ? "noSearchResults"
+                                    : plainQueue
+                                      ? "inboxCaughtUp"
+                                      : "noTickets",
+                                )}
+                              </h3>
+                            </div>
+                          )}
+                        {hasMore && (
+                          <div className="list-more">
+                            {pager.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={pager.loadingMore}
+                              onClick={pager.loadMore}
+                            >
+                              {t(pager.loadingMore ? "inboxLoading" : "showMore")}
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
                   </>
                 )}
@@ -1967,7 +2058,7 @@ export function Desk({
                 ) : (
                   <div className="empty">
                     <Layers3 size={32} />
-                    <h2>{t("chooseTicket")}</h2>
+                    <h2>{t(view === "draftFolder" ? "chooseDraft" : "chooseTicket")}</h2>
                   </div>
                 )}
                 {error === "ticketLoadFailed" && (

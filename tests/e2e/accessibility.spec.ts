@@ -47,8 +47,8 @@ for (const colorScheme of ["light", "dark"] as const) {
         page.getByRole("textbox", { name: "Write your reply in Markdown…" }),
       ).toBeVisible();
       expect(await audit(page)).toEqual([]);
-      await page.getByRole("navigation").getByRole("button", { name: "Junk" }).click();
-      await expect(page.getByRole("region", { name: "Junk" })).toBeVisible();
+      await page.getByRole("navigation").getByRole("button", { name: "Spam" }).click();
+      await expect(page.getByRole("region", { name: "Spam" })).toBeVisible();
       expect(await audit(page)).toEqual([]);
       await openSettings(page, "People");
       await expect(page.getByRole("heading", { level: 2, name: "People" })).toBeVisible();

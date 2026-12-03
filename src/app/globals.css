@@ -222,8 +222,116 @@ label {
     color: var(--accent-text);
     box-shadow: var(--surface-shadow);
 }
-.nav-more {
+.sidebar[hidden] {
     display: none;
+}
+.sidebar .nav-section-start {
+    margin-top: 8px;
+}
+.sidebar .nav-item > svg {
+    flex: none;
+}
+.folder-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px 8px 12px;
+}
+.folder-dialog-header h2 {
+    margin: 0;
+    font-size: 15px;
+}
+.folder-dialog {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(320px, 86vw);
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    color: var(--text);
+    background: var(--bg);
+    border: 0;
+    overflow: hidden;
+}
+.folder-dialog::backdrop {
+    background: #10102066;
+}
+.folder-toggle,
+.notifications-toggle {
+    flex: none;
+}
+.notification-control {
+    position: relative;
+    display: inline-flex;
+}
+.notifications-toggle[aria-pressed="true"],
+.inbox-scopes button[aria-pressed="true"] {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+}
+.notification-control .nav-count {
+    position: absolute;
+    inset: 0 0 auto auto;
+    transform: translate(35%, -24%);
+    line-height: 1.4;
+    pointer-events: none;
+}
+.trash-row[aria-current="true"] {
+    background: var(--accent-soft);
+}
+.inbox-scopes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 12px 0;
+}
+.inbox-scopes button {
+    gap: 5px;
+}
+.draft-kind-filter {
+    display: block;
+    max-width: calc(100% - 24px);
+    min-height: 36px;
+    margin: 8px 12px 4px;
+}
+@media (pointer: coarse) {
+    .draft-kind-filter {
+        min-height: 44px;
+    }
+}
+.desk-drafts .ticket-row-meta {
+    flex-wrap: wrap;
+}
+.desk-drafts .ticket-row-meta :is(time, .urgent-text) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.draft-kind-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: var(--draft-kind-text);
+    background: var(--draft-kind-bg);
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.draft-kind-badge[data-kind="reply"] {
+    --draft-kind-text: light-dark(#174887, #bfd8ff);
+    --draft-kind-bg: light-dark(#e8f1ff, #253b5c);
+}
+.draft-kind-badge[data-kind="note"] {
+    --draft-kind-text: light-dark(#633488, #e1ccfb);
+    --draft-kind-bg: light-dark(#f3e9fd, #47305c);
+}
+.draft-kind-badge[data-kind="firstEmail"] {
+    --draft-kind-text: light-dark(#075d56, #b0f0e2);
+    --draft-kind-bg: light-dark(#e0f6f0, #1d4943);
 }
 .nav-count {
     flex: none;
@@ -1052,7 +1160,6 @@ label {
     }
 }
 @media (max-width: 1100px) {
-    /* The longest entry of the menu in German ("Benachrichtigungen") needs about 175 px next to its icon. */
     .sidebar {
         width: 200px;
         padding-inline: 8px;
@@ -1106,73 +1213,29 @@ label {
     }
 }
 @media (max-width: 760px) {
-    /* The menu is a bar of tabs at the lower edge; what is below the menu on a wide screen (language, appearance, the
-       person) opens above the bar with the last tab. */
-    .desk-shell {
-        flex-direction: column-reverse;
+    .desk-shell > .sidebar {
+        display: none;
     }
-    .sidebar {
-        position: relative;
+    .folder-dialog .sidebar {
         width: 100%;
-        flex-direction: row;
-        padding: 0 4px env(safe-area-inset-bottom);
-        border-right: 0;
-        border-top: 1px solid var(--line);
+        height: 100%;
+        padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+        overflow-y: auto;
+        overscroll-behavior: contain;
     }
-    .sidebar .brand {
+    .folder-dialog .brand {
         display: none;
     }
-    .sidebar nav {
-        display: flex;
-        flex: 1;
-        gap: 0;
-        overflow-x: auto;
+    .folder-dialog .nav-item,
+    .folder-dialog-header .icon-button,
+    .folder-toggle,
+    .notifications-toggle {
+        min-height: 44px;
     }
-    .nav-item {
-        position: relative;
-        flex: 1 0 auto;
-        flex-direction: column;
-        justify-content: center;
-        gap: 3px;
-        width: auto;
-        min-width: 60px;
-        min-height: 54px;
-        padding: 6px 8px;
-        font-size: 10px;
-        text-align: center;
-    }
-    .nav-item.active {
-        background: none;
-        box-shadow: none;
-        color: var(--accent-text);
-    }
-    .nav-count {
-        position: absolute;
-        top: 4px;
-        left: 50%;
-        margin: 0 0 0 6px;
-    }
-    .nav-more {
-        display: flex;
-    }
-    .sidebar-bottom {
-        display: none;
-        position: absolute;
-        right: 8px;
-        bottom: calc(100% + 8px);
-        left: 8px;
-        z-index: 20;
-        padding: 12px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--panel);
-        box-shadow: 0 8px 30px #10102030;
-    }
-    .sidebar.more .sidebar-bottom {
-        display: block;
-    }
-    .sidebar-bottom .locale-select {
-        margin: 0 0 12px;
+    .folder-dialog-header .icon-button,
+    .folder-toggle,
+    .notifications-toggle {
+        min-width: 44px;
     }
     .topbar {
         padding: 0 16px;
@@ -3484,34 +3547,6 @@ select:not([multiple]) {
     border: 0;
     background: none;
 }
-.more-views {
-    display: none;
-}
-@media (max-width: 760px) {
-    .sidebar nav .nav-secondary {
-        display: none;
-    }
-    .more-views {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 4px;
-        margin-bottom: 12px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--line);
-    }
-    .more-views .nav-item {
-        flex-direction: row;
-        justify-content: flex-start;
-        min-height: 44px;
-        gap: 10px;
-        padding: 8px 12px;
-        font-size: 13px;
-        text-align: left;
-    }
-    .more-views .nav-item.active {
-        background: var(--accent-soft);
-    }
-}
 .row.stacked .row-control.weekdays > * {
     width: auto;
 }
@@ -3529,28 +3564,6 @@ select:not([multiple]) {
 }
 .settings-detail-body .sso-register form {
     max-width: none;
-}
-.label-short {
-    display: none;
-}
-@media (max-width: 760px) {
-    /* The tabs share the width; a long name is replaced by a short one. */
-    .sidebar nav .nav-item {
-        flex: 1 1 0;
-        min-width: 0;
-        padding-inline: 0;
-        font-size: 10px;
-        letter-spacing: -0.01em;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-    .label-full {
-        display: none;
-    }
-    .label-short {
-        display: inline;
-    }
 }
 /* A text field smaller than 16 px makes a phone zoom into the page when it takes the focus. */
 @media (pointer: coarse) {
@@ -3921,13 +3934,6 @@ section.notifications {
         max-height: 55dvh;
         overflow-y: auto;
         flex-shrink: 0;
-    }
-}
-@media (max-width: 760px) {
-    /* The tabs share the width, so the bar does not scroll; a scroll container made a browser report the tabs as
-       partly covered. */
-    .sidebar nav {
-        overflow: visible;
     }
 }
 /* The header of a list view on a phone: the title in the first row, and in the second the project filter, the views and
@@ -4513,11 +4519,6 @@ section.notifications {
 .conversation-header .eyebrow {
     text-transform: none;
     letter-spacing: normal;
-}
-@media (min-width: 761px) {
-    .sidebar nav > .nav-section-start {
-        margin-top: 8px;
-    }
 }
 @media (max-width: 900px) {
     .reading-ticket .project-filter,

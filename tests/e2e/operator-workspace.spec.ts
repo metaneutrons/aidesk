@@ -502,3 +502,97 @@ test("keeps independently edited project prompts and requires a decision for a s
       prompts: { reply: "My reply instructions", rewrite: "Keep factual details" },
     });
 });
+
+test("filters draft kinds and opens an exact copy in the conversation editor", async ({
+  page,
+  desk,
+  signIn,
+  baseURL,
+}) => {
+  await signIn();
+  const projectId = desk.projects.alpha.id;
+  const ticketId = desk.projects.alpha.tickets[0];
+  const detail = await page.request.get(`/api/v1/tickets/${ticketId}`);
+  const {
+    ticket: { revision },
+  } = (await detail.json()) as { ticket: { revision: number } };
+  const options = { headers: { origin: baseURL ?? "" } };
+  const savedCopies: { path: string; version: number }[] = [];
+  try {
+    for (const [kind, contentMarkdown] of [
+      ["reply", "Exact reply in the draft folder"],
+      ["note", "Exact note in the draft folder"],
+      ["firstEmail", "Exact first email in the draft folder"],
+    ] as const) {
+      const path = `/api/v1/me/drafts/${randomUUID()}`;
+      const saved = await page.request.put(path, {
+        ...options,
+        data: {
+          projectId,
+          kind,
+          ...(kind === "firstEmail"
+            ? { subject: contentMarkdown, recipientName: "", recipientEmail: "" }
+            : { ticketId, baseTicketRevision: revision }),
+          contentMarkdown,
+          expectedVersion: null,
+          snoozedUntil: null,
+        },
+      });
+      expect(saved.ok()).toBe(true);
+      const write = operatorDraftResponse.parse(await saved.json());
+      savedCopies.push({ path, version: write.version });
+    }
+    await page.goto("/");
+    const folders = page.getByRole("navigation", { name: "Folders" });
+    await folders.getByRole("button", { name: "Drafts", exact: true }).click();
+    const list = page.getByRole("region", { name: "Drafts" });
+    const kind = list.getByRole("combobox", { name: "Draft type" });
+    const note = list.getByRole("button", { name: /Exact note in the draft folder/ });
+    const reply = list.getByRole("button", { name: /Exact reply in the draft folder/ });
+    const firstEmail = list.getByRole("button", { name: /Exact first email in the draft folder/ });
+    await expect(firstEmail.locator('.draft-kind-badge[data-kind="firstEmail"]')).toHaveText(
+      "First email",
+    );
+    await kind.selectOption("firstEmail");
+    await expect(firstEmail).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await kind.selectOption("all");
+    await expect(note.locator('.draft-kind-badge[data-kind="note"]')).toHaveText("Internal note");
+    await expect(reply.locator('.draft-kind-badge[data-kind="reply"]')).toHaveText("Reply");
+    await kind.selectOption("note");
+    await expect(reply).toHaveCount(0);
+    const projects = page.locator(".project-filter .filter-trigger");
+    await projects.click();
+    await page.getByRole("checkbox", { name: desk.projects.beta.name }).check();
+    await projects.click();
+    await expect(note).toHaveCount(0);
+    await projects.click();
+    await page.getByRole("button", { name: "All projects", exact: true }).click();
+    await projects.click();
+    await expect(kind).toHaveValue("note");
+    await note.click();
+    await expect(page.getByRole("textbox", { name: /Add a private note/i })).toHaveValue(
+      "Exact note in the draft folder",
+    );
+    await kind.selectOption("reply");
+    await expect(note).toHaveCount(0);
+    await reply.click();
+    await expect(page.getByRole("textbox", { name: /Write your reply/i })).toHaveValue(
+      "Exact reply in the draft folder",
+    );
+    await expect(folders.getByRole("button", { name: "Drafts", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(reply).toBeVisible();
+    expect(await reply.evaluate((row) => row.scrollWidth <= row.clientWidth + 1)).toBe(true);
+  } finally {
+    for (const { path, version } of savedCopies) {
+      expect(
+        (await page.request.delete(path, { ...options, data: { expectedVersion: version } })).ok(),
+      ).toBe(true);
+    }
+  }
+});

@@ -75,7 +75,11 @@ const id = z.uuid();
 // `archived`: the archived projects are left out ("hide"), listed with the others ("include") or the only ones ("only").
 export type ArchivedFilter = "hide" | "include" | "only";
 const settingsProjectActionSet = new Set<Action>(settingsProjectActions);
-export async function listProjects(principal: Principal, archived: ArchivedFilter = "hide") {
+export async function listProjects(
+  principal: Principal,
+  archived: ArchivedFilter = "hide",
+  { includeDraftThreshold = false } = {},
+) {
   const allowed = allowedProjectIds(principal);
   if (allowed.length === 0) return [];
   const colours = new Map<string, Record<string, string>>();
@@ -111,17 +115,21 @@ export async function listProjects(principal: Principal, archived: ArchivedFilte
     )
     .orderBy(projects.name);
   return Promise.all(
-    rows.map(async ({ settings, ...row }) => ({
-      ...row,
-      shortLabel: operatorProjectSettings({ ...row, settings }).shortLabel,
-      tagColors: colours.get(row.id) ?? {},
-      clock: businessSettingsOf(settings),
-      limits: priorityLimitsOf(settings),
-      categories: categoriesOf(settings),
-      ...(principal.owner && row.archivedAt
-        ? { deletionEligibility: await projectDeletionEligibility(row.id) }
-        : {}),
-    })),
+    rows.map(async ({ settings, ...row }) => {
+      const { shortLabel, draftThresholdHours } = operatorProjectSettings({ ...row, settings });
+      return {
+        ...row,
+        shortLabel,
+        ...(includeDraftThreshold ? { draftThresholdHours } : {}),
+        tagColors: colours.get(row.id) ?? {},
+        clock: businessSettingsOf(settings),
+        limits: priorityLimitsOf(settings),
+        categories: categoriesOf(settings),
+        ...(principal.owner && row.archivedAt
+          ? { deletionEligibility: await projectDeletionEligibility(row.id) }
+          : {}),
+      };
+    }),
   );
 }
 // Projects with a settings topic, including projects whose grants do not also

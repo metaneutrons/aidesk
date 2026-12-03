@@ -79,10 +79,7 @@ test("shows times in the time zone of the profile and refuses one that does not 
   const zone = section.getByLabel("Time zone");
   const save = section.getByRole("button", { name: "Save profile" });
   const listed = async () => {
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: /^Notifications/ })
-      .click();
+    await page.getByRole("button", { name: /^Notifications/ }).click();
     // Not the first entry: the worker can add a newer one (an overdue ticket) while the test runs.
     return page.locator("section.notifications");
   };
