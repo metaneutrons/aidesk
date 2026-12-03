@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/metaneutrons/aidesk/compare/v0.16.0...v0.17.0) (2026-12-03)
+
+
+### Features
+
+* add recoverable ticket trash and configurable retention ([#358](https://github.com/metaneutrons/aidesk/issues/358)) ([f547287](https://github.com/metaneutrons/aidesk/commit/f5472877d6fea2c8cb390a15de4c5ec23daa2cd0))
+
 ## [0.16.0](https://github.com/metaneutrons/aidesk/compare/v0.15.0...v0.16.0) (2026-12-03)
 
 
