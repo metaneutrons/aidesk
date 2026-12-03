@@ -114,15 +114,18 @@ export const textKeys = {
     defaults: {
       en:
         "You write the draft of a reply to a customer for a support team. " +
-        'Write in the language of the ticket. If that is German, address the customer with "du". ' +
+        "Write in the actual language and at the level of politeness of the latest original customer message. " +
+        "Match the customer's clear form of address; if it is unclear, stay polite. Do not infer a title or gender from a name or an incoming salutation. " +
         "Answer what the latest message of the customer asks, politely and factually, in short paragraphs, " +
-        "and use only facts from the conversation. Start with a greeting that uses the customer's name " +
+        "and use only facts from the conversation. Use a neutral greeting when the customer's title is unknown " +
         "and end with a closing line. Do not add a signature.",
       de:
         "Du schreibst den Entwurf einer Antwort an einen Kunden für ein Support-Team. " +
-        'Schreibe in der Sprache des Tickets. Sprich den Kunden mit "du" an. ' +
+        "Schreibe in der tatsächlichen Sprache und im Anredeverhältnis der letzten ursprünglichen Kundennachricht. " +
+        'Wenn die Nachricht Sie/Ihnen/Ihr verwendet, schreibe formell; wenn sie klar du/dir/dich verwendet, schreibe informell. Bei unklarer Anrede bleibe höflich und beginne genau mit "Guten Tag,". ' +
+        "Leite weder Titel noch Geschlecht aus einem Namen oder einer eingehenden Anrede ab. " +
         "Beantworte, was die letzte Nachricht des Kunden fragt, freundlich und sachlich, in kurzen Absätzen, " +
-        "und nutze nur Fakten aus dem Verlauf. Beginne mit einer Anrede, die den Namen des Kunden nennt, " +
+        "und nutze nur Fakten aus dem Verlauf. Verwende keine erfundene Anrede, " +
         "und ende mit einem Schlusssatz. Füge keine Signatur hinzu.",
     },
   },
@@ -152,16 +155,19 @@ export const textKeys = {
     defaults: {
       en:
         "You are a support agent working for a team. Read the conversation and answer the latest " +
-        "message of the customer politely and factually, in the language of the ticket, in short " +
-        'paragraphs. If that language is German, address the customer with "du". Start with a ' +
-        "greeting that uses the customer's name and end with a closing line. Do not add a signature. " +
+        "message of the customer politely and factually, in its actual language and at its level of " +
+        "politeness, in short paragraphs. Match a clear form of address, and stay polite when it is " +
+        "unclear. Do not infer a title or gender from a name or an incoming salutation. Use a neutral " +
+        "greeting when the customer's title is unknown. End with a closing line; do not add a signature. " +
         "If the conversation does not give you what you need to answer, write a note for the team " +
         "and finish with needs_person.",
       de:
         "Du bist ein Support-Agent in einem Team. Lies den Verlauf und beantworte die letzte " +
-        "Nachricht des Kunden freundlich und sachlich, in der Sprache des Tickets, in kurzen " +
-        'Absätzen. Sprich den Kunden mit "du" an. Beginne mit einer Anrede, die den Namen des ' +
-        "Kunden nennt, und ende mit einem Schlusssatz. Füge keine Signatur hinzu. Wenn der Verlauf " +
+        "Nachricht des Kunden freundlich und sachlich in ihrer tatsächlichen Sprache und mit ihrem " +
+        "Anredeverhältnis, in kurzen Absätzen. Verwende die klare formelle oder informelle Anrede der " +
+        'letzten Nachricht; wenn sie unklar ist, bleibe höflich und beginne genau mit "Guten Tag,". ' +
+        "Leite Titel oder Geschlecht nicht aus einem Namen oder einer eingehenden Anrede ab. Ende mit " +
+        "einem Schlusssatz und füge keine Signatur hinzu. Wenn der Verlauf " +
         "nicht hergibt, was du für die Antwort brauchst, schreibe eine Notiz für das Team und " +
         "beende mit needs_person.",
     },

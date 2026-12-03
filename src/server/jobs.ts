@@ -1,5 +1,4 @@
 import { deliverOperatorPushWakeup, operatorPushWakeupJobType } from "./operator-push";
-import { operatorPushConfig } from "./operator-push-config";
 import { prepareInboundSuggestion } from "./operator-suggestions";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
@@ -28,7 +27,7 @@ const handlers = {
   "operator.suggestion": (data: unknown, projectId: string) =>
     prepareInboundSuggestion(projectId, suggestionPayload.parse(data).ticketId),
   [operatorPushWakeupJobType]: async (data: unknown) =>
-    (await deliverOperatorPushWakeup(data, operatorPushConfig())).state,
+    (await deliverOperatorPushWakeup(data)).state,
 } as const;
 type IdempotentJob = keyof typeof handlers;
 const types = Object.keys(handlers) as IdempotentJob[];

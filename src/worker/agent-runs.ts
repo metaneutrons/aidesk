@@ -12,6 +12,8 @@ import {
   type AgentMessage,
 } from "../domain/agent";
 import { effectiveText } from "../domain/texts";
+import { detectGermanRegister, detectLanguage } from "../domain/language";
+import { latestIncomingLanguage } from "../domain/translation";
 import { permits, type Principal } from "../domain/permissions";
 import { endRun, runJob, staleReason, type RunState } from "../server/agent-runs";
 import { runAiTask, type AiDeps, type AiOutcome } from "../server/ai-run";
@@ -71,7 +73,15 @@ async function principalOf(agentId: string): Promise<Principal | null> {
 }
 // The conversation without what is private: drafts, discarded messages, system messages and
 // internal notes are not part of it.
-async function conversationOf(ticketId: string): Promise<AgentMessage[]> {
+async function conversationOf(
+  ticketId: string,
+  fallbackLanguage: string,
+): Promise<{
+  language: string;
+  languageIsReliable: boolean;
+  register: ReturnType<typeof detectGermanRegister>;
+  messages: AgentMessage[];
+}> {
   const rows = await db()
     .select()
     .from(messages)
@@ -87,7 +97,7 @@ async function conversationOf(ticketId: string): Promise<AgentMessage[]> {
     .from(attachments)
     .innerJoin(messages, eq(messages.id, attachments.messageId))
     .where(and(eq(messages.ticketId, ticketId), isNull(attachments.refusal)));
-  return rows.flatMap((row) => {
+  const conversation = rows.flatMap((row) => {
     if (row.internal || row.authorType === "system") return [];
     if (row.deliveryState === "draft" || row.deliveryState === "discarded") return [];
     return [
@@ -100,6 +110,14 @@ async function conversationOf(ticketId: string): Promise<AgentMessage[]> {
       },
     ];
   });
+  const latestCustomer = [...rows].reverse().find((row) => row.authorType === "customer");
+  const detectedLanguage = detectLanguage(latestCustomer?.markdown ?? "").language;
+  return {
+    language: detectedLanguage ?? latestIncomingLanguage(rows, fallbackLanguage),
+    languageIsReliable: detectedLanguage !== null,
+    register: detectGermanRegister(latestCustomer?.markdown ?? ""),
+    messages: conversation,
+  };
 }
 // A reply that this run made before (a crash after it, a second attempt of the job) ends the
 // run as it ended then, without a call of the model.
@@ -120,6 +138,7 @@ async function callTool(
   run: Run,
   principal: Principal,
   counters: { attachments: number; searches: number },
+  replyLanguage: string,
   name: string,
   input: unknown,
 ): Promise<Result> {
@@ -174,7 +193,12 @@ async function callTool(
   if (name === "list_canned_replies") {
     if (!permits(principal, ticket.projectId, "ticket.reply")) return refuse("list_canned_replies");
     try {
-      return { text: JSON.stringify(await cannedForTicket(principal, ticket.id)).slice(0, 30_000) };
+      return {
+        text: JSON.stringify(await cannedForTicket(principal, ticket.id, replyLanguage)).slice(
+          0,
+          30_000,
+        ),
+      };
     } catch (error) {
       if (error instanceof DomainError)
         return { text: `The canned replies cannot be read (${error.code}).` };
@@ -261,7 +285,7 @@ async function callTool(
     const made = await reply(principal, ticket.id, {
       markdown,
       internal: false,
-      language: ticket.language,
+      language: replyLanguage,
       resolve,
       expectedRevision: fresh.currentRevision,
       idempotencyKey: replyKey(run),
@@ -367,19 +391,26 @@ export async function runAgents(
     return true;
   }
   const boundary = `ticket-data-${randomUUID()}`;
+  const conversation = await conversationOf(ticket.id, ticket.language);
   const standard = effectiveText(
     agentKey,
-    ticket.language,
-    await activeTexts(ticket.projectId, ticket.language),
+    conversation.language,
+    await activeTexts(ticket.projectId, conversation.language),
   );
-  const system = agentSystem({ standard, boundary });
+  const system = agentSystem({
+    standard,
+    boundary,
+    language: conversation.language,
+    register: conversation.register,
+    languageIsReliable: conversation.languageIsReliable,
+  });
   const prompt = agentPrompt({
     boundary,
     number: ticket.number,
     subject: ticket.subject,
     customer: ticket.requesterName,
-    language: ticket.language,
-    messages: await conversationOf(ticket.id),
+    language: conversation.language,
+    messages: conversation.messages,
   });
   const transcript: ModelMessage[] = [];
   const counters = { attachments: 0, searches: 0 };
@@ -440,7 +471,7 @@ export async function runAgents(
     for (const call of outcome.toolCalls) {
       const result = end
         ? { text: "The run has ended." }
-        : await callTool(run, principal, counters, call.name, call.input);
+        : await callTool(run, principal, counters, conversation.language, call.name, call.input);
       if (result.end && !end) end = result.end;
       results.push({
         type: "tool-result",

@@ -41,10 +41,10 @@ export const ClientCapabilityRoutes: Route[] = [
       webPushPublicKey: z.string().nullable(),
     }),
     headers: { "Cache-Control": "no-store" },
-    run: () => {
+    run: async () => {
       const enabled = operatorWorkspaceEnabled();
-      const push = operatorPushConfig();
-      return Promise.resolve({
+      const push = await operatorPushConfig();
+      return {
         instance: operatorInstance(),
         contractVersion: "0.1.0",
         clientProtocol: { min: 1, max: 1 },
@@ -63,7 +63,7 @@ export const ClientCapabilityRoutes: Route[] = [
           apns: Boolean(push.apns),
         },
         webPushPublicKey: push.webPush?.publicKey ?? null,
-      });
+      };
     },
   },
 ];

@@ -8,6 +8,7 @@ import {
   jobs,
   memberships,
   notifications,
+  operatorPushConfig as operatorPushConfigTable,
   operatorPushDevices,
   pairedDevices,
   projects,
@@ -16,6 +17,9 @@ import {
 import { resetEnv } from "../src/server/env";
 import { runIdempotentJob } from "../src/server/jobs";
 import { notifyKind } from "../src/server/notifications";
+import { operatorPushConfig } from "../src/server/operator-push-config";
+import { getOperatorPushSetup, setOperatorPushSetup } from "../src/server/operator-push-config";
+import { keyStatus } from "../src/server/key-rotation";
 import {
   deliverOperatorPushWakeup,
   listOperatorPushDevices,
@@ -30,6 +34,7 @@ const actorId = randomUUID();
 const pairedId = randomUUID();
 const otherPairedId = randomUUID();
 const relayPairedId = randomUUID();
+const configOwnerId = randomUUID();
 const human: Principal = {
   id: actorId,
   kind: "human",
@@ -42,6 +47,7 @@ const otherDevice = { ...human, deviceId: otherPairedId };
 const relayDevice = { ...human, deviceId: relayPairedId };
 
 beforeAll(async () => {
+  await db().delete(operatorPushConfigTable).where(eq(operatorPushConfigTable.id, "installation"));
   await db()
     .insert(user)
     .values({ id: actorId, name: "Operator", email: `${actorId}@example.test` });
@@ -73,10 +79,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db().delete(operatorPushConfigTable).where(eq(operatorPushConfigTable.id, "installation"));
   await db().delete(jobs).where(eq(jobs.projectId, projectId));
   await db().delete(audit).where(eq(audit.actorId, actorId));
   await db().delete(projects).where(eq(projects.id, projectId));
   await db().delete(user).where(eq(user.id, actorId));
+  await db().delete(user).where(eq(user.id, configOwnerId));
   await sqlClient().end();
 });
 
@@ -104,6 +112,7 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
   vi.stubEnv("APNS_TOPIC", "eu.example.aidesk");
   resetEnv();
   try {
+    const activeConfig = await operatorPushConfig();
     await db().transaction((tx) => notifyKind(tx, projectId, "new_ticket", {}));
     const [notice] = await db()
       .select()
@@ -117,10 +126,26 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
     const notificationId = notice!.id;
     expect(
       await db().transaction((tx) =>
-        queueOperatorPushWakeups(tx, [notificationId, notificationId]),
+        queueOperatorPushWakeups(tx, [notificationId, notificationId], activeConfig.revision),
       ),
     ).toBe(0);
-    const wake = (deviceId: string) => deliverOperatorPushWakeup({ notificationId, deviceId }, {});
+    const wake = (deviceId: string) =>
+      deliverOperatorPushWakeup(
+        { notificationId, deviceId, configRevision: activeConfig.revision },
+        { revision: activeConfig.revision },
+      );
+    expect(
+      await deliverOperatorPushWakeup(
+        { notificationId, deviceId: first.id },
+        { revision: "environment" },
+      ),
+    ).toEqual({ state: "unconfigured" });
+    expect(
+      await deliverOperatorPushWakeup(
+        { notificationId, deviceId: first.id },
+        { revision: "stored:changed" },
+      ),
+    ).toEqual({ state: "stale" });
     expect(await wake(first.id)).toEqual({ state: "unconfigured" });
 
     // Through a push relay: the device token and the notification go to the relay, "sent" counts as delivered
@@ -148,9 +173,16 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
     });
     const relayWake = () =>
       deliverOperatorPushWakeup(
-        { notificationId, deviceId: viaRelay.id },
-        { apns: relay },
-        { fetch: fetch as unknown as typeof globalThis.fetch },
+        { notificationId, deviceId: viaRelay.id, configRevision: activeConfig.revision },
+        { apns: relay, revision: activeConfig.revision },
+        {
+          fetch: fetch as unknown as typeof globalThis.fetch,
+          resolveHost: () =>
+            Promise.resolve({
+              verdict: "allowed" as const,
+              addresses: [{ address: "8.8.8.8", family: 4 }],
+            }),
+        },
       );
     expect(await relayWake()).toEqual({ state: "sent", status: 200 });
     expect(requests[0]).toEqual({
@@ -192,6 +224,221 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
       outcome: "stale",
     });
     expect(await runIdempotentJob({ projectId })).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+    resetEnv();
+  }
+});
+
+it("keeps owner relay selection encrypted, versioned, and isolated from environment settings", async () => {
+  const owner: Principal = {
+    id: configOwnerId,
+    kind: "human",
+    active: true,
+    owner: true,
+    grants: [],
+  };
+  await db()
+    .insert(user)
+    .values({ id: configOwnerId, name: "Owner", email: `${configOwnerId}@example.test` });
+  vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "true");
+  vi.stubEnv("APP_URL", "https://desk.example.test");
+  resetEnv();
+
+  const resolver = vi.fn((_host: string, options?: { publicOnly?: boolean }) => {
+    expect(options?.publicOnly).toBe(true);
+    return Promise.resolve({
+      verdict: "allowed" as const,
+      addresses: [{ address: "8.8.8.8", family: 4 }],
+    });
+  });
+  const refusedResolver = () => Promise.resolve({ verdict: "refused" as const, addresses: [] });
+  const serverKey = "pr_custom-secret";
+  try {
+    await expect(getOperatorPushSetup(human)).rejects.toMatchObject({ code: "forbidden" });
+    const initial = await getOperatorPushSetup(owner);
+    expect(initial).toMatchObject({
+      mode: "off",
+      source: "default",
+      ready: false,
+      updatedAt: null,
+    });
+
+    await expect(
+      setOperatorPushSetup(
+        owner,
+        {
+          mode: "custom",
+          expectedUpdatedAt: null,
+          relayUrl: "https://127.0.0.1:8080",
+          relayApp: "aidesk",
+          relayKey: serverKey,
+        },
+        { resolveHost: refusedResolver },
+      ),
+    ).rejects.toMatchObject({ code: "invalid_input", status: 400 });
+
+    const custom = await setOperatorPushSetup(
+      owner,
+      {
+        mode: "custom",
+        expectedUpdatedAt: null,
+        relayUrl: "https://relay.example.test/base",
+        relayApp: "aidesk",
+        relayKey: serverKey,
+      },
+      { resolveHost: resolver },
+    );
+    expect(custom).toMatchObject({
+      mode: "custom",
+      source: "stored",
+      relayUrl: "https://relay.example.test/base/",
+      relayApp: "aidesk",
+      secretConfigured: true,
+      ready: true,
+    });
+    expect(JSON.stringify(custom)).not.toContain(serverKey);
+    const [rawCustom] = await db().execute<{ custom_relay_key: string }>(sql`
+      select custom_relay_key from ${operatorPushConfigTable} where id = 'installation'
+    `);
+    expect(rawCustom?.custom_relay_key).toBeTruthy();
+    expect(rawCustom?.custom_relay_key).not.toContain(serverKey);
+    expect((await operatorPushConfig()).apns).toMatchObject({
+      relayUrl: "https://relay.example.test/base/",
+      relayApp: "aidesk",
+      relayKey: serverKey,
+      publicOnly: true,
+    });
+
+    const preserved = await setOperatorPushSetup(
+      owner,
+      {
+        mode: "custom",
+        expectedUpdatedAt: custom.updatedAt,
+        relayUrl: "https://relay.example.test/base/",
+        relayApp: "aidesk",
+      },
+      { resolveHost: resolver },
+    );
+    expect(preserved.secretConfigured).toBe(true);
+    await expect(
+      setOperatorPushSetup(
+        owner,
+        {
+          mode: "custom",
+          expectedUpdatedAt: preserved.updatedAt,
+          relayUrl: "https://other.example.test/base",
+          relayApp: "aidesk",
+        },
+        { resolveHost: resolver },
+      ),
+    ).rejects.toMatchObject({ code: "invalid_input", status: 400 });
+    await expect(
+      setOperatorPushSetup(owner, { mode: "off", expectedUpdatedAt: custom.updatedAt }),
+    ).rejects.toMatchObject({ code: "conflict", status: 409 });
+    expect(resolver).toHaveBeenCalledTimes(3);
+
+    const off = await setOperatorPushSetup(owner, {
+      mode: "off",
+      expectedUpdatedAt: preserved.updatedAt,
+    });
+    expect(off).toMatchObject({ mode: "off", source: "stored", ready: false });
+    expect((await operatorPushConfig()).apns).toBeUndefined();
+
+    vi.stubEnv("APNS_TEAM_ID", "ENVTEAM123");
+    vi.stubEnv("APNS_KEY_ID", "ENVKEY123");
+    vi.stubEnv("APNS_PRIVATE_KEY", "env-private-key-placeholder");
+    vi.stubEnv("APNS_TOPIC", "cc.metaneutrons.aidesk");
+    resetEnv();
+    const environment = await setOperatorPushSetup(owner, {
+      mode: "environment",
+      expectedUpdatedAt: off.updatedAt,
+    });
+    expect(environment).toMatchObject({ mode: "environment", source: "environment", ready: true });
+    expect(environment.relayUrl).toBeNull();
+    expect((await operatorPushConfig()).apns).toMatchObject({ teamId: "ENVTEAM123" });
+
+    const beforeHosted = await getOperatorPushSetup(owner);
+    const registrationCalls: {
+      authorization: string | undefined;
+      body: Record<string, unknown>;
+    }[] = [];
+    const responses = [
+      { status: 201, body: JSON.stringify({ key: "pr_hosted_first" }) },
+      { status: 409, body: JSON.stringify({ error: "install_id_in_use" }) },
+      { status: 201, body: JSON.stringify({ key: "pr_hosted_second" }) },
+      { status: 200, body: JSON.stringify({ key: "pr_hosted_third" }) },
+    ];
+    const post = vi.fn((_url: URL, headers: Record<string, string>, body: string) => {
+      registrationCalls.push({
+        authorization: headers.authorization,
+        body: JSON.parse(body) as Record<string, unknown>,
+      });
+      const response = responses.shift();
+      if (!response) throw new Error("unexpected_registration");
+      return Promise.resolve(response);
+    });
+    expect(registrationCalls).toHaveLength(0);
+    const hosted = await setOperatorPushSetup(
+      owner,
+      { mode: "hosted", expectedUpdatedAt: beforeHosted.updatedAt },
+      { resolveHost: resolver, post },
+    );
+    expect(hosted).toMatchObject({ mode: "hosted", source: "stored", relayApp: "aidesk" });
+    expect(registrationCalls[0]).toMatchObject({
+      authorization: undefined,
+      body: { app: "aidesk" },
+    });
+    expect(Object.keys(registrationCalls[0]?.body ?? {}).sort()).toEqual(["app", "installId"]);
+
+    const recovered = await setOperatorPushSetup(
+      owner,
+      { mode: "hosted", expectedUpdatedAt: hosted.updatedAt },
+      { resolveHost: resolver, post },
+    );
+    expect(registrationCalls[1]?.authorization).toBe("Bearer pr_hosted_first");
+    expect(registrationCalls[2]?.authorization).toBeUndefined();
+    expect(registrationCalls[2]?.body.installId).not.toBe(registrationCalls[1]?.body.installId);
+    expect(recovered.mode).toBe("hosted");
+
+    const selectCustom = await setOperatorPushSetup(
+      owner,
+      {
+        mode: "custom",
+        expectedUpdatedAt: recovered.updatedAt,
+        relayUrl: "https://relay.example.test/base/",
+        relayApp: "aidesk",
+      },
+      { resolveHost: resolver },
+    );
+    const returnHosted = await setOperatorPushSetup(
+      owner,
+      { mode: "hosted", expectedUpdatedAt: selectCustom.updatedAt },
+      { resolveHost: resolver, post },
+    );
+    expect(registrationCalls[3]?.authorization).toBe("Bearer pr_hosted_second");
+    expect(returnHosted.mode).toBe("hosted");
+
+    const status = await keyStatus(owner);
+    expect(status.groups.find(({ name }) => name === "push_config")).toMatchObject({
+      total: 2,
+      current: 2,
+      previous: 0,
+      unreadable: 0,
+    });
+    const auditRows = await db()
+      .select({ detail: audit.detail })
+      .from(audit)
+      .where(eq(audit.actorId, configOwnerId));
+    expect(JSON.stringify(auditRows)).not.toContain(serverKey);
+    expect(JSON.stringify(auditRows)).not.toContain("pr_hosted_first");
+
+    await db().delete(user).where(eq(user.id, configOwnerId));
+    const [retained] = await db().execute<{ mode: string; updated_by: string }>(sql`
+      select mode, updated_by from ${operatorPushConfigTable} where id = 'installation'
+    `);
+    expect(retained).toMatchObject({ mode: "hosted", updated_by: configOwnerId });
+    expect((await operatorPushConfig()).apns).toMatchObject({ relayKey: "pr_hosted_third" });
   } finally {
     vi.unstubAllEnvs();
     resetEnv();

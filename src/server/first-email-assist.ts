@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { assistLimits, assistSystem } from "../domain/assist";
+import { detectGermanRegister, spokenLanguageName } from "../domain/language";
 import {
   assistMetadata,
   draftVersion,
@@ -55,6 +56,7 @@ export async function assistFirstEmail(
   if (!mayCompose(principal, id)) throw new DomainError("forbidden", 403);
   const request = firstEmailAssistInput.parse(input);
   const current = rewriteSource(request.current, request.rewrite, assistLimits.current);
+  const draftRegister = detectGermanRegister(request.current ?? "");
   if (request.rewrite && current === undefined) throw new DomainError("invalid_input", 400);
   const [project] = await db().select().from(projects).where(eq(projects.id, id));
   if (!project) throw new DomainError("not_found", 404);
@@ -76,10 +78,13 @@ export async function assistFirstEmail(
           : standard,
         instruction: request.instruction,
         boundary,
+        firstEmailLanguage: project.defaultLanguage,
+        firstEmailRegister: draftRegister,
+        ...(request.rewrite ? { revision: true } : {}),
       }),
       prompt: [
         `${boundary}-begin`,
-        `Language: ${project.defaultLanguage}`,
+        `Project language: ${spokenLanguageName(project.defaultLanguage)} (${project.defaultLanguage})`,
         `Subject: ${cleanText(request.subject).text}`,
         `Recipient name: ${cleanText(request.recipientName ?? "").text}`,
         `Operator's draft: ${cleanText(current ?? "").text}`,

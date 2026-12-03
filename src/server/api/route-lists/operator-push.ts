@@ -8,12 +8,45 @@ import {
   revokeOperatorPushDevice,
   revokeOperatorPushDeviceForOwner,
 } from "../../operator-push";
+import {
+  getOperatorPushSetup,
+  operatorPushSetupInput,
+  setOperatorPushSetup,
+} from "../../operator-push-config";
+import { operatorPushSetupOut } from "../../../domain/operator-push-setup";
 import type { Route } from "../route-types";
 
 const deviceList = z.array(operatorPushDeviceOut);
 const revoked = z.object({ revoked: z.boolean() });
 
 export const OperatorPushRoutes: Route[] = [
+  {
+    id: "operator.push_config_get",
+    method: "GET",
+    path: "/operator-push/config",
+    tag: "Workspace",
+    summary:
+      "Read the installation's effective APNs push relay selection without returning a secret",
+    access: "owner",
+    mcp: { not: "Push delivery is configured in the owner web interface" },
+    response: operatorPushSetupOut,
+    headers: { "Cache-Control": "private, no-store" },
+    run: ({ principal }) => getOperatorPushSetup(principal),
+  },
+  {
+    id: "operator.push_config_set",
+    method: "PUT",
+    path: "/operator-push/config",
+    tag: "Workspace",
+    summary:
+      "Select no APNs relay, the hosted relay, a custom relay, or the deployment's environment settings; only the owner",
+    access: "owner",
+    mcp: { not: "Push delivery is configured in the owner web interface" },
+    body: operatorPushSetupInput,
+    response: operatorPushSetupOut,
+    headers: { "Cache-Control": "private, no-store" },
+    run: ({ principal, input }) => setOperatorPushSetup(principal, input),
+  },
   {
     id: "operator.push_devices_list",
     method: "GET",

@@ -559,6 +559,33 @@ describe("translating a draft at once", () => {
       ),
     ).toEqual({ text: translatedDraft });
   });
+  it.each([
+    ["Sehr geehrter Herr Muster, können Sie mich anrufen?", "formal Sie/Ihnen/Ihr"],
+    ["Hallo Alex, kannst du mich anrufen?", "informal du/dir/dein"],
+  ])(
+    "uses the last customer's address when translating a draft into German",
+    async (incoming, register) => {
+      const { ticket } = await message({ markdown: incoming });
+      const ticketId = ticket?.id ?? "";
+      await db().insert(messages).values({
+        ticketId,
+        authorType: "human",
+        authorName: "Team",
+        markdown: "Anrede intern noch prüfen",
+        internal: true,
+      });
+      const script = model(answer("Der Rückruf ist für morgen vorgesehen."));
+      await translateDraft(
+        staff,
+        ticketId,
+        { markdown: "We can call you back tomorrow.", language: "de" },
+        { generate: script.generate },
+      );
+      expect(script.calls[0]?.system).toContain(`establishes ${register}`);
+      expect(script.calls[0]?.prompt).not.toContain(incoming);
+      expect(script.calls[0]?.prompt).not.toContain("Anrede intern");
+    },
+  );
   it("needs the right to write and read, and leaves the model out of what is already in the language", async () => {
     const { ticket } = await message();
     const script = model(answer(translatedDraft));

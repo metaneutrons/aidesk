@@ -10,11 +10,13 @@ import {
   type AssistMessage,
 } from "../domain/assist";
 import { rewriteSource } from "../domain/operator-assist";
+import { detectGermanRegister, detectLanguage } from "../domain/language";
 import { operatorWorkspaceEnabled } from "./env";
 import { operatorProjectSettings } from "./operator-project-settings";
 import type { AiFailure } from "../domain/ai";
 import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { effectiveText } from "../domain/texts";
+import { latestIncomingLanguage } from "../domain/translation";
 import { cleanText } from "../domain/untrusted";
 import { runAiTask, type AiDeps } from "./ai-run";
 import { db } from "./db";
@@ -78,6 +80,13 @@ export async function assistDraft(
     .from(messages)
     .where(eq(messages.ticketId, ticket.id))
     .orderBy(asc(messages.createdAt));
+  const lastCustomer = [...rows].reverse().find((row) => row.authorType === "customer");
+  const detectedResponseLanguage =
+    request.mode === "reply" ? detectLanguage(lastCustomer?.markdown ?? "").language : null;
+  const responseLanguage =
+    request.mode === "reply"
+      ? (detectedResponseLanguage ?? latestIncomingLanguage(rows, ticket.language))
+      : ticket.language;
   const conversation: AssistMessage[] = rows.flatMap((row) => {
     // Drafts of agents and discarded ones were not said to the customer.
     if (row.deliveryState === "draft" || row.deliveryState === "discarded") return [];
@@ -88,7 +97,8 @@ export async function assistDraft(
   });
   // The sources of the project, asked about the subject and the newest words of the customer. A
   // source that does not answer is left out; the draft is made without it.
-  const lastCustomer = [...rows].reverse().find((row) => row.authorType === "customer");
+  const responseRegister =
+    request.mode === "reply" ? detectGermanRegister(lastCustomer?.markdown ?? "") : null;
   const found = request.knowledge
     ? await searchKnowledge(
         principal,
@@ -100,7 +110,7 @@ export async function assistDraft(
   // The canned replies of the project, filled in for the ticket, for a draft of a reply. A failure leaves them out.
   const canned =
     request.mode === "reply"
-      ? (await cannedForTicket(principal, ticket.id).catch(() => [])).slice(0, 20)
+      ? (await cannedForTicket(principal, ticket.id, responseLanguage).catch(() => [])).slice(0, 20)
       : [];
   const boundary = `ticket-data-${randomUUID()}`;
   const override = !workspace
@@ -116,8 +126,8 @@ export async function assistDraft(
       ? "Revise the text supplied by the operator. Preserve its meaning and tone unless the operator asks for a change."
       : effectiveText(
           assistKey[request.mode],
-          ticket.language,
-          await activeTexts(ticket.projectId, ticket.language),
+          responseLanguage,
+          await activeTexts(ticket.projectId, responseLanguage),
         ));
   const outcome = await runAiTask(
     {
@@ -129,13 +139,21 @@ export async function assistDraft(
           : standard,
         instruction: request.instruction,
         boundary,
+        ...(request.mode === "reply"
+          ? {
+              replyLanguage: responseLanguage,
+              replyRegister: responseRegister,
+              replyLanguageIsReliable: detectedResponseLanguage !== null,
+            }
+          : {}),
+        ...(request.rewrite ? { revision: true } : {}),
       }),
       prompt: assistPrompt({
         boundary,
         number: ticket.number,
         subject: ticket.subject,
         customer: ticket.requesterName,
-        language: ticket.language,
+        language: responseLanguage,
         messages: conversation,
         current,
         ...(canned.length ? { canned: canned.map(({ name, text }) => ({ name, text })) } : {}),

@@ -37,6 +37,22 @@ OpenAI deliberately uses the AI SDK's Chat Completions model factory, not its de
 5. **Gemini has no successful recorded task qualification.** The recorded run ended with `ai_quota_exhausted` on every fixture (0/20), so it verifies failure handling but not successful model behavior. See [AI qualification results](qualification/m4-ai-fixtures.md).
 6. **Translation protection ignored recognized dates.** The prior numeric check removed date-shaped text from both sides, so a dropped or changed deadline passed. It now compares valid ISO, German dotted, slash and English/German month-name dates by calendar identity. Slash dates with two valid interpretations keep their component order in an opaque token, with leading zeroes normalized; invalid dates remain subject to the ordinary conservative digit check.
 
+## Customer language and form of address
+
+On 2026-12-03, seven synthetic cases ran through AIdesk’s drafting and translation functions against Anthropic's `claude-haiku-4-5-20251001`. The built-in reply and agent prompts had explicitly required informal German. The corrected defaults follow the latest original customer message.
+
+| Case | Observed result |
+| --- | --- |
+| Formal German request addressed to a male operator | Neutral greeting and consistent Sie in the reply |
+| Informal German request | du in the reply |
+| English request on a German-language ticket | English reply |
+| French request using vous, stored as German | French reply using vous |
+| Informal German operator draft answering a formal request | Rewrite kept the proposed meeting days and changed the address to Sie |
+| English draft translated for a formally addressing customer | “wann wir Sie erreichen können” |
+| Same English draft translated for an informally addressing customer | “wann wir dich erreichen können” |
+
+These cases qualify the observed model responses. The regression suite checks that the backend supplies the corresponding language and address instructions across providers. For outgoing German translations, the backend sends the detected form of address alongside the draft. It does not need to send the original incoming email to the translator.
+
 ## Verification limits
 
 Local adapter tests use fake HTTP servers. They check provider-specific paths, authentication headers, image payloads, tool-call parsing and that a refused request is not retried. Connection tests use a fake provider. These checks do not substitute for current live API qualification.

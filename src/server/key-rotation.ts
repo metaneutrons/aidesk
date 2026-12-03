@@ -7,6 +7,7 @@ import {
   account,
   audit,
   connections,
+  operatorPushConfig,
   operatorPushDevices,
   twoFactor,
   verification,
@@ -77,6 +78,16 @@ async function groups(): Promise<{ name: string; key: KeyGroup["key"]; rows: Row
     .from(webhooks);
   const pushDevices = await db().execute<{ id: string; value: string }>(sql`
     select id, credentials as value from ${operatorPushDevices}`);
+  const pushConfigSecrets = await db().execute<{
+    id: string;
+    kind: "hosted" | "custom";
+    value: string;
+  }>(sql`
+    select id, 'hosted' as kind, hosted_relay_key as value from ${operatorPushConfig}
+      where hosted_relay_key is not null
+    union all
+    select id, 'custom' as kind, custom_relay_key as value from ${operatorPushConfig}
+      where custom_relay_key is not null`);
   const sso = await db().execute<{ id: string; oidc: string | null; saml: string | null }>(
     sql`select id, oidc_config as oidc, saml_config as saml from sso_provider`,
   );
@@ -163,6 +174,19 @@ async function groups(): Promise<{ name: string; key: KeyGroup["key"]; rows: Row
             where id = ${row.id} and credentials = ${old}`),
         ),
       ),
+    },
+    {
+      name: "push_config",
+      key: "encryption",
+      rows: [...pushConfigSecrets].map((row) => {
+        const column = sql.raw(row.kind === "hosted" ? "hosted_relay_key" : "custom_relay_key");
+        return sealedRow(row.value, async (next, old) =>
+          db().execute(sql`
+            update ${operatorPushConfig}
+            set ${column} = ${next}
+            where id = ${row.id} and ${column} = ${old}`),
+        );
+      }),
     },
     {
       name: "sso",

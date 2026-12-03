@@ -58,6 +58,8 @@ const publishedDefinition = async (request: APIRequestContext) =>
 // What is not exercised with a success answer, and why. A route that is not here
 // and not called below fails the test that counts them.
 const notCalled: Record<string, string> = {
+  "operator.push_config_set":
+    "changes the installation-wide relay and may contact an external service; covered by the push setup tests",
   "signin.session_end":
     "ends a session of the person and needs a second one; covered by the sign-in tests and the sign-in spec",
   "projects.create": "creates a project of the instance; the shape is checked by the invalid call",
@@ -224,6 +226,7 @@ test("answers every documented route in the published shape, with real data", as
     data: { ...projectWorkspace, expectedVersion },
   });
 
+  await call("operator.push_config_get");
   const registration = await call("operator.push_devices_register", {
     ...native,
     data: {
