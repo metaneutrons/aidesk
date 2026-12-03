@@ -6,7 +6,6 @@ const globalControlTestFiles = [
 ];
 export default defineConfig({
   test: {
-    include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup-env.ts"],
     globalSetup: ["tests/global-setup.ts"],
     projects: [
@@ -14,6 +13,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "parallel",
+          include: ["tests/**/*.test.ts"],
           exclude: globalControlTestFiles,
           sequence: { groupOrder: 0 },
         },
