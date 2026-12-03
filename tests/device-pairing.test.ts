@@ -1,3 +1,8 @@
+import {
+  nativeProtocolHeader,
+  nativeProtocolRejection,
+  serverVersion,
+} from "../src/server/api/native-protocol";
 import { createHmac, createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
@@ -384,6 +389,88 @@ describe("human device pairing", () => {
       else process.env.OPERATOR_WORKSPACE_ENABLED = original;
       resetEnv();
     }
+  });
+
+  it("rejects an incompatible protocol before redemption or any paired-device operation", async () => {
+    const challenge = await createDevicePairing(principal());
+    const endpoint = "https://localhost:3000/api/v1";
+    const versioned = (version: string, token?: string) => ({
+      [nativeProtocolHeader]: version,
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    });
+    const redeem = (version: string) =>
+      dispatch(
+        new Request(`${endpoint}/pairings/redeem`, {
+          method: "POST",
+          headers: {
+            ...versioned(version),
+            "content-type": "application/json",
+            "x-forwarded-for": `pairing-test-${run}-protocol`,
+          },
+          body: JSON.stringify({ code: challenge.code, deviceName: "Native protocol test" }),
+        }),
+      );
+    const rejected = await redeem("2");
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toEqual({
+      error: "server_update_required",
+      clientProtocol: { min: 1, max: 1 },
+      serverVersion,
+    });
+
+    const accepted = await redeem("1");
+    expect(accepted.status).toBe(201);
+    const { token } = (await accepted.json()) as { token: string };
+    const refusal = await dispatch(
+      new Request(`${endpoint}/tickets/${randomUUID()}/status`, {
+        method: "POST",
+        headers: versioned("2", token),
+        body: "{invalid-json",
+      }),
+    );
+    expect(refusal.status).toBe(409);
+    expect(await refusal.json()).toMatchObject({ error: "server_update_required" });
+    expect(
+      (
+        await dispatch(
+          new Request(`${endpoint}/projects`, {
+            headers: versioned("garbage", token),
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await dispatch(
+          new Request(`${endpoint}/projects`, {
+            headers: versioned("1", token),
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await dispatch(
+          new Request(`${endpoint}/projects`, {
+            headers: { authorization: `Bearer ${token}` },
+          }),
+        )
+      ).status,
+    ).toBe(200);
+
+    expect(nativeProtocolRejection(null, { min: 2, max: 2 })).toMatchObject({
+      status: 409,
+      body: { error: "client_update_required" },
+    });
+    expect(
+      (
+        await dispatch(
+          new Request(`${endpoint}/client-capabilities`, {
+            headers: versioned("2"),
+          }),
+        )
+      ).status,
+    ).toBe(200);
   });
 
   it("uses a paired bearer through dispatch for junk listing, restore, erase, and scope denial", async () => {

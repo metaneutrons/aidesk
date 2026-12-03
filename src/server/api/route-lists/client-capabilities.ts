@@ -1,3 +1,4 @@
+import { nativeProtocol, nativeProtocolRange, serverVersion } from "../native-protocol";
 import { operatorPushConfig } from "../../operator-push-config";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -23,7 +24,8 @@ export const ClientCapabilityRoutes: Route[] = [
     response: z.object({
       instance: z.object({ origin: z.url(), id: z.string() }),
       contractVersion: z.string(),
-      clientProtocol: z.object({ min: z.number().int(), max: z.number().int() }),
+      clientProtocol: nativeProtocolRange,
+      serverVersion: z.string().optional(),
       features: z.object({
         pairing: z.boolean(),
         queue: z.boolean(),
@@ -48,7 +50,8 @@ export const ClientCapabilityRoutes: Route[] = [
       return {
         instance: operatorInstance(),
         contractVersion: "0.1.0",
-        clientProtocol: { min: 1, max: 1 },
+        clientProtocol: nativeProtocol,
+        serverVersion,
         features: {
           pairing: enabled,
           queue: enabled,

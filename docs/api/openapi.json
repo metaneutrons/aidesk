@@ -1,5 +1,78 @@
 {
   "openapi": "3.1.0",
+  "x-aidesk-native-protocol": {
+    "min": 1,
+    "max": 1,
+    "legacy": 1,
+    "header": "X-AIdesk-Protocol",
+    "operations": [
+      "attachments.get",
+      "attachments.read",
+      "device_pairing.list",
+      "device_pairing.redeem",
+      "device_pairing.revoke",
+      "erasure.ticket",
+      "erasure.ticket_preview",
+      "junk.erase",
+      "junk.get",
+      "junk.list",
+      "junk.restore",
+      "messages.original_preview",
+      "messages.original_text",
+      "notifications.list",
+      "notifications.preferences_get",
+      "notifications.read",
+      "operator.drafts_discard",
+      "operator.drafts_list",
+      "operator.drafts_put",
+      "operator.drafts_sync",
+      "operator.inbound_suggestion",
+      "operator.profile_get",
+      "operator.push_devices_list",
+      "operator.push_devices_register",
+      "operator.push_devices_revoke",
+      "overview.get",
+      "projects.list",
+      "tags.list",
+      "tickets.assign",
+      "tickets.assignees",
+      "tickets.assist_draft",
+      "tickets.composer_context",
+      "tickets.get",
+      "tickets.junk",
+      "tickets.list",
+      "tickets.outbound",
+      "tickets.outbound_assist",
+      "tickets.queue",
+      "tickets.recipients",
+      "tickets.reminder",
+      "tickets.reply",
+      "tickets.restore",
+      "tickets.search",
+      "tickets.status",
+      "tickets.tags",
+      "tickets.translate_draft",
+      "tickets.trash",
+      "tickets.triage",
+      "translations.list",
+      "translations.request",
+      "trash.erase",
+      "trash.list",
+      "trash.restore"
+    ],
+    "rejection": {
+      "status": 409,
+      "codes": [
+        "client_update_required",
+        "server_update_required"
+      ],
+      "fields": [
+        "error",
+        "clientProtocol",
+        "serverVersion"
+      ]
+    }
+  },
   "info": {
     "title": "aidesk API",
     "version": "0.1.0",
@@ -1050,6 +1123,9 @@
                         "max"
                       ],
                       "additionalProperties": false
+                    },
+                    "serverVersion": {
+                      "type": "string"
                     },
                     "features": {
                       "type": "object",
@@ -7192,7 +7268,11 @@
         ],
         "summary": "Redeem a one-use code and receive a human-bound device bearer",
         "x-required-access": "any",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "security": [],
         "requestBody": {
           "required": true,
@@ -7341,7 +7421,11 @@
         ],
         "summary": "List the paired devices of the signed-in operator without their credentials",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -7441,6 +7525,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -11088,6 +11175,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -11177,6 +11267,9 @@
               "type": "string",
               "pattern": "^[a-zA-Z0-9_-]{43}\\.[0-9]{1,16}$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -11395,7 +11488,11 @@
         ],
         "summary": "List this operator's active composition drafts",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -11595,6 +11692,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -12117,6 +12217,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -13188,7 +13291,11 @@
         ],
         "summary": "List this human's push installations without returning provider credentials",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -13291,7 +13398,11 @@
         ],
         "summary": "Register or refresh this browser or paired Apple device's push endpoint",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -13496,6 +13607,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -15070,7 +15184,11 @@
         ],
         "summary": "Read the display name and the signature of the signed-in operator",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -16399,6 +16517,9 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -16542,7 +16663,11 @@
         ],
         "summary": "Mark some notifications, or all of them when none is named, as read",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -16617,7 +16742,11 @@
         ],
         "summary": "For each kind of notification, whether it reaches the signed-in operator in the desk and by mail",
         "x-required-access": "human",
-        "parameters": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -16824,6 +16953,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -16997,6 +17129,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -17120,6 +17255,9 @@
               "minLength": 2,
               "maxLength": 254
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -17203,6 +17341,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -18446,6 +18587,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -18632,6 +18776,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -19897,6 +20044,9 @@
                 "only"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -21721,6 +21871,9 @@
                 "newest"
               ]
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -21906,6 +22059,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -21990,6 +22146,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22116,6 +22275,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22424,6 +22586,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22558,6 +22723,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22656,6 +22824,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22766,6 +22937,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22860,6 +23034,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -22913,6 +23090,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -23181,6 +23361,9 @@
               "type": "string",
               "maxLength": 40
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -23241,6 +23424,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -23639,6 +23825,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -23726,6 +23915,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -23823,6 +24015,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -24005,6 +24200,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -24065,6 +24263,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -24125,6 +24326,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -24185,6 +24389,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -24274,6 +24481,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -24403,6 +24613,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -24506,6 +24719,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -24623,6 +24839,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -24735,6 +24954,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -25279,6 +25501,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -25513,6 +25738,9 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               }
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -25611,6 +25839,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -25672,6 +25903,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -25733,6 +25967,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -26062,6 +26299,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "requestBody": {
@@ -26160,6 +26400,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
@@ -31737,6 +31980,18 @@
     }
   },
   "components": {
+    "parameters": {
+      "NativeProtocol": {
+        "name": "X-AIdesk-Protocol",
+        "in": "header",
+        "required": false,
+        "description": "Protocol negotiated through GET /client-capabilities. Released headerless clients speak protocol 1.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "securitySchemes": {
       "bearer": {
         "type": "http",
@@ -32504,6 +32759,31 @@
           "error": {
             "type": "string",
             "description": "A stable code such as invalid_input, forbidden or stale_version"
+          },
+          "clientProtocol": {
+            "description": "Present when a native API upgrade is needed",
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "max": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "min",
+              "max"
+            ],
+            "additionalProperties": false
+          },
+          "serverVersion": {
+            "description": "Present when a native API upgrade is needed",
+            "type": "string"
           },
           "issues": {
             "description": "Present for invalid_input",

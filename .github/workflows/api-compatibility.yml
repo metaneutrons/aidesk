@@ -26,3 +26,5 @@ jobs:
           tar -xzf oasdiff.tgz oasdiff
           git -C "$GITHUB_WORKSPACE" show "$BASE_SHA:docs/api/openapi.json" > base.json
           ./oasdiff breaking base.json "$GITHUB_WORKSPACE/docs/api/openapi.json" --fail-on ERR
+          node --test "$GITHUB_WORKSPACE/scripts/native-protocol.test.mjs"
+          node "$GITHUB_WORKSPACE/scripts/check-native-protocol.mjs" base.json "$GITHUB_WORKSPACE/docs/api/openapi.json"
