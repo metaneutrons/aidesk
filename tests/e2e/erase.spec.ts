@@ -52,30 +52,32 @@ test("erases a ticket and a requester after showing what goes", async ({ page, d
   await page.getByRole("navigation").getByRole("button", { name: "Inbox", exact: true }).click();
   await page.getByRole("textbox", { name: "Search tickets", exact: true }).fill(subjectToErase);
   const inbox = page.getByRole("region", { name: "Inbox" });
-  const rowAction = inbox.getByRole("button", { name: `Erase ticket: ${subjectToErase}` });
-  const dialog = page.getByRole("alertdialog", { name: "Erase this ticket" });
-  await rowAction.click();
-  await expect(dialog.getByText("1 ticket", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(rowAction).toBeFocused();
-  expect((await tickets()).some((ticket) => ticket.subject === subjects[0])).toBe(true);
+  const trashAction = inbox.getByRole("button", { name: `Move to Trash: ${subjectToErase}` });
+  await expect(trashAction).toBeVisible();
+  await expect(inbox.getByRole("button", { name: `Erase ticket: ${subjectToErase}` })).toHaveCount(
+    0,
+  );
+
   await page.goto(`/?ticket=${ids.get(subjects[0] ?? "") ?? ""}`);
   const panel = page.getByRole("region", { name: "Ticket" });
-  await panel.getByRole("button", { name: "Erase this ticket…" }).click();
-  const group = dialog;
-  await expect(group.getByText("1 ticket", { exact: true })).toBeVisible();
-  await expect(group.getByText("1 message", { exact: true })).toBeVisible();
-  await expect(group.getByText("1 attached file")).toBeVisible();
-  await expect(group.getByText(/Backups of the installation keep the data/)).toBeVisible();
+  const privacyErase = panel.getByRole("button", { name: "Privacy erase this ticket…" });
+  const dialog = page.getByRole("alertdialog", { name: "Erase this ticket" });
+  await privacyErase.click();
+  await expect(dialog.getByText("1 ticket", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect(dialog.getByText("1 message", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("1 attached file")).toBeVisible();
+  await expect(dialog.getByText(/Backups of the installation keep the data/)).toBeVisible();
   const scan = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .exclude("[data-base-ui-focus-guard]")
     .exclude(".design-frame")
     .analyze();
   expect(scan.violations.map((violation) => violation.id)).toEqual([]);
-  await group.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(privacyErase).toBeFocused();
   expect((await tickets()).some((ticket) => ticket.subject === subjects[0])).toBe(true);
-  await panel.getByRole("button", { name: "Erase this ticket…" }).click();
+  await privacyErase.click();
   await dialog.getByRole("button", { name: "Erase for good" }).click();
   await expect
     .poll(async () => (await tickets()).some((ticket) => ticket.subject === subjects[0]))

@@ -15,11 +15,17 @@ test("keeps the composer in view on a low screen and opens the tools on request"
   const portal = page.getByRole("button", { name: "Create portal link" });
   await expect(portal).toBeHidden();
   await expect(page.getByRole("button", { name: "Close ticket…", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Erase this ticket…", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move to Trash…", exact: true })).toBeVisible();
+  const privacyErase = page.getByRole("button", {
+    name: "Privacy erase this ticket…",
+    exact: true,
+  });
+  await expect(privacyErase).toBeHidden();
   const details = page.getByRole("button", { name: "Details", exact: true });
   await details.click();
   await expect(details).toHaveAttribute("aria-expanded", "true");
   await expect(portal).toBeVisible();
+  await expect(privacyErase).toBeVisible();
   // Moving to junk stays in Details.
   const junk = page.getByRole("button", { name: "Move to junk" });
   await expect(junk).toBeVisible();
