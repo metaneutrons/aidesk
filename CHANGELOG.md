@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/metaneutrons/aidesk/compare/v0.18.0...v0.19.0) (2026-12-03)
+
+
+### Features
+
+* negotiate and enforce the native client protocol ([#368](https://github.com/metaneutrons/aidesk/issues/368)) ([1f99b37](https://github.com/metaneutrons/aidesk/commit/1f99b37de5340a6ae2eb217026f820170a7ad559))
+
 ## [0.18.0](https://github.com/metaneutrons/aidesk/compare/v0.17.1...v0.18.0) (2026-12-03)
 
 
