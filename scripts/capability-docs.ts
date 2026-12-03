@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { capabilities } from "../src/domain/capabilities";
 import { routes } from "../src/server/api/routes";
 
@@ -28,6 +28,13 @@ for (const id of rows.keys())
 const routeById = new Map(routes.map((route) => [route.id, route]));
 const pathForDocs = (path: string) => path.replace(/\{\w+\}/g, ":id");
 const generatedRows = [...rows].map(([id, row]) => {
+  const binding = capabilities[id as keyof typeof capabilities].ui;
+  const uiLabel = row[1] ?? "";
+  if (
+    binding &&
+    (!existsSync(binding) || /^(planned|not offered|api only|device client only)/i.test(uiLabel))
+  )
+    throw new Error(`UI documentation for ${id} must describe its implemented scope in ${binding}`);
   const route = routeById.get(id);
   if (!route) return row;
   const [, ui, , oldMcp, difference] = row;

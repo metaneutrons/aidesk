@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions } from "./form";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
 // The keys of the installation: what still depends on the previous encryption key and the previous secret, and the
 // button that re-protects it. The operator sets the keys in the environment; this page only reports and runs the job.
 const groupSchema = z.object({
@@ -23,22 +24,17 @@ const statusSchema = z.object({
 export function KeyRotation() {
   const t = useTranslations();
   const titleId = useId();
-  const [status, setStatus] = useState<z.infer<typeof statusSchema> | null>(null);
+  const {
+    data: status,
+    load,
+    problem: loadProblem,
+  } = useSettingsResource("/api/v1/workspace/keys", statusSchema);
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState(false);
-  const load = useCallback(async (current: () => boolean = () => true) => {
-    const response = await fetch("/api/v1/workspace/keys").catch(() => null);
-    const parsed = response?.ok ? statusSchema.safeParse(await response.json()) : null;
-    if (parsed?.success && current()) setStatus(parsed.data);
-  }, []);
-  useEffect(() => {
-    const run = { current: true };
-    void load(() => run.current);
-    return () => {
-      run.current = false;
-    };
-  }, [load]);
-  if (status === null) return null;
+  if (status === null)
+    return (
+      <SettingsLoadState title={t("keysTitle")} problem={loadProblem} retry={() => void load()} />
+    );
   const rotating = status.encryptionPrevious || status.authPrevious || !status.settled;
   async function rotate() {
     setRunning(true);
@@ -47,7 +43,7 @@ export function KeyRotation() {
       () => null,
     );
     const parsed = response?.ok ? statusSchema.safeParse(await response.json()) : null;
-    if (parsed?.success) setStatus(parsed.data);
+    if (parsed?.success) await load();
     else setProblem(true);
     setRunning(false);
   }
@@ -55,6 +51,9 @@ export function KeyRotation() {
     <section className="connections key-rotation" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("keysTitle")}</h3>
       <p className="muted">{t("keysHint")}</p>
+      {loadProblem && (
+        <SettingsLoadState title={t("keysTitle")} problem={loadProblem} retry={() => void load()} />
+      )}
       {problem && (
         <p className="error" role="alert">
           {t("error")}

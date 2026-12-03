@@ -340,6 +340,7 @@ export async function reconcileIssues(
   deps: GithubDeps = {},
   limit = 25,
   olderThanMs = 15 * 60_000,
+  projectId?: string,
 ): Promise<number> {
   const due = await db()
     .select({ link: ticketIssues })
@@ -348,6 +349,7 @@ export async function reconcileIssues(
     .innerJoin(projects, eq(projects.id, tickets.projectId))
     .where(
       and(
+        projectId === undefined ? undefined : eq(tickets.projectId, projectId),
         isNull(tickets.junkAt),
         isNull(projects.archivedAt),
         sql`${tickets.status} <> 'resolved'`,

@@ -7,13 +7,24 @@ import {
   operatorSettingsOutput as outputSchema,
 } from "../domain/operator-project-settings";
 import { z } from "zod";
+import { mergeFields } from "../domain/settings-merge";
+import { useSettingsLeaveGuard } from "./settings-leave-guard";
 import { Actions, Group, Row, Switch } from "./form";
 import styles from "./operator-project-settings.module.css";
 
 type Settings = z.infer<typeof settingsSchema>;
 type Output = z.infer<typeof outputSchema>;
-type Draft = Omit<Settings, "draftThresholdHours"> & { draftThresholdHours: string };
-type PromptKey = keyof Settings["prompts"];
+type Draft = Omit<Settings, "draftThresholdHours" | "prompts"> &
+  Settings["prompts"] & { draftThresholdHours: string };
+const fieldLabels = {
+  shortLabel: "operatorSettingsBadge",
+  color: "operatorSettingsColor",
+  autoPrepareInbound: "operatorSettingsAutoPrepare",
+  draftThresholdHours: "operatorSettingsDraftAge",
+  firstEmail: "operatorSettingsPromptFirstEmail",
+  reply: "operatorSettingsPromptReply",
+  rewrite: "operatorSettingsPromptRewrite",
+} as const satisfies Record<keyof Draft, string>;
 type Message = "saved" | "stale" | "error";
 
 const draftOf = (settings: Settings): Draft => ({
@@ -21,15 +32,16 @@ const draftOf = (settings: Settings): Draft => ({
   color: settings.color,
   autoPrepareInbound: settings.autoPrepareInbound,
   draftThresholdHours: String(settings.draftThresholdHours),
-  prompts: { ...settings.prompts },
+  ...settings.prompts,
 });
 
 function normalized(draft: Draft): Settings | null {
+  const { firstEmail, reply, rewrite, ...fields } = draft;
   const parsed = settingsSchema.safeParse({
-    ...draft,
+    ...fields,
     draftThresholdHours: Number(draft.draftThresholdHours),
     prompts: Object.fromEntries(
-      Object.entries(draft.prompts).map(([key, value]) => {
+      Object.entries({ firstEmail, reply, rewrite }).map(([key, value]) => {
         const trimmed = value?.trim();
         return [key, trimmed?.length ? trimmed : null];
       }),
@@ -57,9 +69,10 @@ export function OperatorProjectSettings({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
+  const [conflicts, setConflicts] = useState<(keyof Draft)[]>([]);
 
   const load = useCallback(
-    async (keepDraft = false) => {
+    async (previous?: { base: Output; local: Draft }) => {
       const request = ++requestId.current;
       const response = await fetch(`/api/v1/projects/${projectId}/operator-settings`).catch(
         () => null,
@@ -72,7 +85,12 @@ export function OperatorProjectSettings({
         return false;
       }
       setSaved(parsed.data);
-      if (!keepDraft) setDraft(draftOf(parsed.data));
+      const current = draftOf(parsed.data);
+      const merged = previous
+        ? mergeFields(draftOf(previous.base), previous.local, current)
+        : { value: current, conflicts: [] };
+      setDraft(merged.value);
+      setConflicts(merged.conflicts);
       return true;
     },
     [projectId],
@@ -88,21 +106,27 @@ export function OperatorProjectSettings({
   const value = draft ? normalized(draft) : null;
   const dirty = Boolean(saved && draft && JSON.stringify(draft) !== JSON.stringify(draftOf(saved)));
 
+  useSettingsLeaveGuard(dirty);
+
   function update<K extends keyof Draft>(key: K, next: Draft[K]) {
     setDraft((current) => (current ? { ...current, [key]: next } : current));
     setMessage(null);
   }
 
-  function updatePrompt(key: PromptKey, next: string) {
-    setDraft((current) =>
-      current ? { ...current, prompts: { ...current.prompts, [key]: next } } : current,
-    );
-    setMessage(null);
+  function resolve(key: keyof Draft, useServer: boolean) {
+    if (!saved) return;
+    if (useServer) update(key, draftOf(saved)[key]);
+    setConflicts((keys) => keys.filter((entry) => entry !== key));
+  }
+
+  function display(value: Draft[keyof Draft]) {
+    if (typeof value === "boolean") return t(value ? "configValueOn" : "configValueOff");
+    return value ?? "—";
   }
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || !value || !saved || !canWrite || !dirty || busy) return;
+    if (!draft || !value || !saved || !canWrite || !dirty || busy || conflicts.length > 0) return;
     setBusy(true);
     setMessage(null);
     const response = await fetch(`/api/v1/projects/${projectId}/operator-settings`, {
@@ -113,7 +137,7 @@ export function OperatorProjectSettings({
     if (response?.status === 409) {
       const failure = (await response.json().catch(() => null)) as { error?: string } | null;
       if (failure?.error === "stale_version") {
-        const refreshed = await load(true);
+        const refreshed = await load({ base: saved, local: draft });
         setMessage(refreshed ? "stale" : "error");
       } else {
         setMessage("error");
@@ -148,7 +172,12 @@ export function OperatorProjectSettings({
           className="secondary"
           onClick={() => {
             setMessage(null);
-            void load(true);
+            if (saved && draft) {
+              setBusy(true);
+              void load({ base: saved, local: draft }).finally(() => {
+                setBusy(false);
+              });
+            }
           }}
         >
           {t("retryLoad")}
@@ -178,7 +207,7 @@ export function OperatorProjectSettings({
               </button>
             </>
           ) : (
-            t("loading")
+            t("operatorDevicesLoading")
           )}
         </p>
       ) : (
@@ -255,21 +284,50 @@ export function OperatorProjectSettings({
                     {...props}
                     className={styles.prompt}
                     maxLength={8_000}
-                    value={draft.prompts[key] ?? ""}
+                    value={draft[key] ?? ""}
                     disabled={!canWrite || busy}
                     onChange={(event) => {
-                      updatePrompt(key, event.target.value);
+                      update(key, event.target.value || null);
                     }}
                   />
                 )}
               </Row>
             ))}
           </Group>
+          {conflicts.length > 0 && (
+            <section aria-labelledby={`${titleId}-conflicts`}>
+              <h4 id={`${titleId}-conflicts`}>{t("configConflictTitle")}</h4>
+              <p>{t("configConflictHint")}</p>
+              {conflicts.map((key) => (
+                <fieldset key={key} className={styles.conflict}>
+                  <legend>{t(fieldLabels[key])}</legend>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      resolve(key, false);
+                    }}
+                  >
+                    {t("configKeepMine", { value: display(draft[key]) })}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      resolve(key, true);
+                    }}
+                  >
+                    {t("configUseCurrent", { value: display(draftOf(saved)[key]) })}
+                  </button>
+                </fieldset>
+              ))}
+            </section>
+          )}
           <Actions status={status}>
             <button
               type="submit"
               className="primary"
-              disabled={!canWrite || busy || !dirty || value === null}
+              disabled={!canWrite || busy || !dirty || value === null || conflicts.length > 0}
             >
               {t("configSave")}
             </button>

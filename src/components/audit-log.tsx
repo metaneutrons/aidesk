@@ -57,6 +57,9 @@ export function AuditLog({
   const [applied, setApplied] = useState<Filters>(empty);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [exportState, setExportState] = useState<"idle" | "working" | "done" | "cut" | "error">(
+    "idle",
+  );
   // A slower answer to an earlier filter never replaces the answer to the current one.
   const round = useRef(0);
   const load = useCallback(
@@ -89,6 +92,27 @@ export function AuditLog({
     timeStyle: "medium",
   });
   const heading = projectId ? t("auditTitle", { project: name }) : t("auditTitleWorkspace");
+  async function downloadAudit() {
+    setExportState("working");
+    const response = await fetch(`${base}/export${query(applied)}`).catch(() => null);
+    if (!response?.ok) {
+      setExportState("error");
+      return;
+    }
+    const file = await response.blob();
+    const filename =
+      /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ??
+      "audit.csv";
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+    setExportState(response.headers.get("X-Audit-Cut") === "true" ? "cut" : "done");
+  }
   const field = (key: keyof Filters, label: string, type = "text", hint?: string) => (
     <label>
       <span>{label}</span>
@@ -112,6 +136,7 @@ export function AuditLog({
     <section className="connections audit-log" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{heading}</h3>
       <p className="muted">{t("auditHint")}</p>
+      <p className="muted">{t("auditRetentionHint")}</p>
       <form
         className="audit-filters"
         onSubmit={(event) => {
@@ -140,16 +165,28 @@ export function AuditLog({
           >
             {t("auditReset")}
           </button>
-          <a
+          <button
+            type="button"
             className="secondary"
-            href={`${base}/export${query(applied)}`}
-            download
+            onClick={() => void downloadAudit()}
+            disabled={exportState === "working"}
             aria-label={t("auditExportLabel", { scope: projectId ? name : t("auditWorkspace") })}
           >
-            {t("auditExport")}
-          </a>
+            {t(exportState === "working" ? "requesterExportWorking" : "auditExport")}
+          </button>
         </span>
       </form>
+      {exportState === "done" && <p role="status">{t("auditExportDone")}</p>}
+      {exportState === "cut" && (
+        <p className="error" role="alert">
+          {t("auditExportCut")}
+        </p>
+      )}
+      {exportState === "error" && (
+        <p className="error" role="alert">
+          {t("auditExportError")}
+        </p>
+      )}
       {failed && (
         <p className="error" role="alert">
           {t("auditError")}

@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
@@ -25,27 +26,19 @@ export function CannedReplies({
 }) {
   const t = useTranslations();
   const titleId = useId();
-  const [replies, setReplies] = useState<Reply[] | null>(null);
   const [draft, setDraft] = useState<Draft>(empty);
   const [editing, setEditing] = useState<Reply | null>(null);
   const [problem, setProblem] = useState<"conflict" | "invalid" | "error" | null>(null);
   const base = `/api/v1/projects/${projectId}/canned-replies`;
-  const load = useCallback(
-    async (current: () => boolean = () => true) => {
-      const response = await fetch(base).catch(() => null);
-      const parsed = response?.ok ? listSchema.safeParse(await response.json()) : null;
-      if (parsed?.success && current()) setReplies(parsed.data);
-    },
-    [base],
-  );
-  useEffect(() => {
-    let current = true;
-    void load(() => current);
-    return () => {
-      current = false;
-    };
-  }, [load]);
-  if (replies === null) return null;
+  const { data: replies, problem: loadProblem, load } = useSettingsResource(base, listSchema);
+  if (replies === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("cannedTitle", { project: name })}
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   async function send(path: string, method: "POST" | "PUT", payload: object) {
     const response = await fetch(`${base}${path}`, {
       method,

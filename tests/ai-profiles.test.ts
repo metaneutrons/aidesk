@@ -1,11 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { inflateSync } from "node:zlib";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { ZodError } from "zod";
 import { db, sqlClient } from "../src/server/db";
-import { aiProfiles, audit, configChanges, connections, projects } from "../src/server/db/schema";
-import { listAiProfiles, setAiProfile } from "../src/server/ai-profiles";
+import {
+  aiBudgets,
+  aiProfiles,
+  aiRuns,
+  audit,
+  configChanges,
+  connections,
+  projects,
+} from "../src/server/db/schema";
+import { listAiProfiles, setAiProfile, testAiProfile } from "../src/server/ai-profiles";
 import {
   decideConfigChange,
   getConfig,
@@ -14,6 +23,10 @@ import {
 } from "../src/server/configuration";
 import { aiDefaults } from "../src/domain/ai";
 import type { Action, Principal } from "../src/domain/permissions";
+import type { AiDeps } from "../src/server/ai-run";
+import type { Call } from "../src/server/ai-provider";
+import { seal } from "../src/server/crypto";
+import { env } from "../src/server/env";
 const projectId = randomUUID();
 const otherProject = randomUUID();
 const person = (name: string, kind: "human" | "agent", actions: Action[]): Principal => ({
@@ -63,6 +76,8 @@ async function setPolicy(policy: "review" | "direct") {
 async function reset() {
   await db().delete(configChanges).where(eq(configChanges.projectId, projectId));
   await db().delete(audit).where(eq(audit.projectId, projectId));
+  await db().delete(aiRuns).where(eq(aiRuns.projectId, projectId));
+  await db().delete(aiBudgets).where(eq(aiBudgets.projectId, projectId));
   await db().delete(aiProfiles).where(eq(aiProfiles.projectId, projectId));
   await setPolicy("review");
 }
@@ -83,6 +98,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await db().delete(configChanges).where(eq(configChanges.projectId, projectId));
   await db().delete(audit).where(eq(audit.projectId, projectId));
+  await db().delete(aiRuns).where(eq(aiRuns.projectId, projectId));
+  await db().delete(aiBudgets).where(eq(aiBudgets.projectId, projectId));
   await db().delete(projects).where(eq(projects.id, projectId));
   await db().delete(projects).where(eq(projects.id, otherProject));
   await sqlClient().end();
@@ -95,7 +112,13 @@ const refusal = async (promise: Promise<unknown>) => {
 };
 describe("reading the profiles", () => {
   it("lists every task, with version 0 and the defaults where none was set", async () => {
-    expect(await listAiProfiles(reader, projectId)).toEqual([
+    const listed = await listAiProfiles(reader, projectId);
+    expect(
+      listed.map((entry) => {
+        expect(entry.lastTest).toBeNull();
+        return Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "lastTest"));
+      }),
+    ).toEqual([
       {
         task: "reply.draft",
         version: 0,
@@ -188,6 +211,133 @@ describe("reading the profiles", () => {
         projectId,
       ),
     ).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+describe("testing a saved profile", () => {
+  it("records the exact saved profile snapshot and never calls a provider while the profile is off", async () => {
+    await setAiProfile(writer, projectId, "image.read", body({ model: "vision-model" }));
+    const generator = vi.fn((..._args: Parameters<NonNullable<AiDeps["generate"]>>) =>
+      Promise.reject(new Error("a disabled profile must never call a provider")),
+    );
+    const result = await testAiProfile(writer, projectId, "image.read", { generate: generator });
+    expect(result).toMatchObject({
+      status: "failed",
+      code: "ai_disabled",
+      profileVersion: 1,
+      profileModel: "vision-model",
+      profileConnectionId: ids.first,
+    });
+    expect(generator).not.toHaveBeenCalled();
+    expect(await profile("image.read")).toMatchObject({
+      lastTest: {
+        status: "failed",
+        code: "ai_disabled",
+        profileVersion: 1,
+        profileModel: "vision-model",
+        profileConnectionId: ids.first,
+      },
+    });
+  });
+  it("requires a human with config.write", async () => {
+    await expect(testAiProfile(reader, projectId, "image.read")).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(testAiProfile(agent, projectId, "image.read")).rejects.toMatchObject({
+      code: "forbidden",
+    });
+  });
+  it("tests image reading with the built-in red PNG and marks its result stale after a model change", async () => {
+    const [provider] = await db()
+      .select({ secretCiphertext: connections.secretCiphertext })
+      .from(connections)
+      .where(eq(connections.id, ids.first));
+    const ciphertext = seal(JSON.stringify({ apiKey: "synthetic-test-key" }), env().ENCRYPTION_KEY);
+    await db()
+      .update(connections)
+      .set({ secretCiphertext: ciphertext })
+      .where(eq(connections.id, ids.first));
+    try {
+      await setAiProfile(
+        manager,
+        projectId,
+        "image.read",
+        body({ model: "vision-model", enabled: true }),
+      );
+      const calls: Call[] = [];
+      const generate: NonNullable<AiDeps["generate"]> = (call) => {
+        calls.push(call);
+        return Promise.resolve({
+          text: "red",
+          finishReason: "stop",
+          usage: { inputTokens: 20, outputTokens: 1, totalTokens: 21 },
+        });
+      };
+      const result = await testAiProfile(manager, projectId, "image.read", { generate });
+      expect(result).toMatchObject({
+        status: "succeeded",
+        code: null,
+        profileVersion: 1,
+        profileModel: "vision-model",
+        profileConnectionId: ids.first,
+        model: "vision-model",
+      });
+      expect(calls).toHaveLength(1);
+      const call = calls[0];
+      if (!call) throw new Error("The fake model was not called");
+      expect(call.maxOutputTokens).toBe(64);
+      expect(call.tools).toBeUndefined();
+      expect(call.system).toContain("synthetic vision check");
+      expect(call.prompt).toBe("Name the colour of the attached uniform square.");
+      expect(call.files).toHaveLength(1);
+      const image = call.files?.[0];
+      if (!image) throw new Error("The synthetic image was not attached");
+      expect(image.mediaType).toBe("image/png");
+      const png = Buffer.from(image.data);
+      expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([8, 8]);
+      const compressed: Buffer[] = [];
+      let offset = 8;
+      while (offset < png.length) {
+        const length = png.readUInt32BE(offset);
+        const kind = png.toString("ascii", offset + 4, offset + 8);
+        if (kind === "IDAT") compressed.push(png.subarray(offset + 8, offset + 8 + length));
+        offset += length + 12;
+      }
+      const pixels = inflateSync(Buffer.concat(compressed));
+      expect(pixels).toHaveLength(200);
+      for (let y = 0; y < 8; y += 1) {
+        expect(pixels[y * 25]).toBe(0);
+        for (let x = 0; x < 8; x += 1)
+          expect(Array.from(pixels.subarray(y * 25 + 1 + x * 3, y * 25 + 4 + x * 3))).toEqual([
+            255, 0, 0,
+          ]);
+      }
+      expect(await profile("image.read")).toMatchObject({
+        lastTest: { status: "succeeded", profileVersion: 1, profileModel: "vision-model" },
+      });
+
+      await setAiProfile(
+        manager,
+        projectId,
+        "image.read",
+        body({ expectedVersion: 1, model: "vision-model-next", enabled: true }),
+      );
+      expect(await profile("image.read")).toMatchObject({
+        version: 2,
+        model: "vision-model-next",
+        lastTest: {
+          status: "succeeded",
+          profileVersion: 1,
+          profileModel: "vision-model",
+          profileConnectionId: ids.first,
+        },
+      });
+    } finally {
+      await db()
+        .update(connections)
+        .set({ secretCiphertext: provider?.secretCiphertext ?? null })
+        .where(eq(connections.id, ids.first));
+    }
   });
 });
 describe("setting a profile that is off", () => {

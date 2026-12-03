@@ -1,7 +1,8 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { startRegistration } from "@simplewebauthn/browser";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
 import { useZone } from "./time-zone";
@@ -15,23 +16,19 @@ const listSchema = z.array(
     backedUp: z.boolean().optional(),
   }),
 );
-type Message = "passkeyAdded" | "passkeyAddError" | "passkeyRemoved" | null;
+type Message = "passkeyAdded" | "passkeyAddError" | "passkeyRemoved" | "passkeyRemoveError" | null;
 export function OwnerPasskeys({ locale }: { locale: string }) {
   const t = useTranslations();
   const zone = useZone();
   const nameId = useId();
-  const [passkeys, setPasskeys] = useState<z.infer<typeof listSchema> | null>(null);
+  const {
+    data: passkeys,
+    problem,
+    load,
+  } = useSettingsResource("/api/auth/passkey/list-user-passkeys", listSchema);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message>(null);
-  const load = useCallback(async () => {
-    const response = await fetch("/api/auth/passkey/list-user-passkeys").catch(() => null);
-    const parsed = response?.ok ? listSchema.safeParse(await response.json()) : null;
-    setPasskeys(parsed?.success ? parsed.data : []);
-  }, []);
-  useEffect(() => {
-    void load();
-  }, [load]);
   async function add(): Promise<void> {
     setBusy(true);
     setMessage(null);
@@ -61,20 +58,37 @@ export function OwnerPasskeys({ locale }: { locale: string }) {
   }
   async function remove(id: string): Promise<void> {
     setBusy(true);
-    await fetch("/api/auth/passkey/delete-passkey", {
+    const response = await fetch("/api/auth/passkey/delete-passkey", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id }),
     }).catch(() => null);
-    setMessage("passkeyRemoved");
+    setMessage(response?.ok ? "passkeyRemoved" : "passkeyRemoveError");
     await load();
     setBusy(false);
   }
-  if (passkeys === null) return null;
+  if (passkeys === null || problem === "denied")
+    return <SettingsLoadState title={t("passkeysTitle")} problem={problem} retry={load} />;
   return (
     <section className="passkeys" aria-labelledby={`${nameId}-title`}>
       <h3 id={`${nameId}-title`}>{t("passkeysTitle")}</h3>
       <p className="muted">{t("passkeysHint")}</p>
+      {problem && (
+        <div>
+          <p role="alert" className="error">
+            {t("settingsStaleRead")}
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              void load();
+            }}
+          >
+            {t("retryLoad")}
+          </button>
+        </div>
+      )}
       {passkeys.length === 0 ? (
         <p className="muted">{t("passkeyNone")}</p>
       ) : (
@@ -97,7 +111,7 @@ export function OwnerPasskeys({ locale }: { locale: string }) {
                 <button
                   type="button"
                   className="secondary"
-                  disabled={busy}
+                  disabled={busy || !!problem}
                   aria-label={`${t("passkeyRemove")}: ${label}`}
                   onClick={() => {
                     void remove(entry.id);
@@ -134,13 +148,11 @@ export function OwnerPasskeys({ locale }: { locale: string }) {
         <Actions
           status={
             message && (
-              <span className={message === "passkeyAddError" ? "error" : undefined}>
-                {t(message)}
-              </span>
+              <span className={message.endsWith("Error") ? "error" : undefined}>{t(message)}</span>
             )
           }
         >
-          <button className="primary" type="submit" disabled={busy}>
+          <button className="primary" type="submit" disabled={busy || !!problem}>
             {t("passkeyAdd")}
           </button>
         </Actions>

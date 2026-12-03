@@ -31,6 +31,7 @@ import {
   listAgentTokens,
   listOperators,
   listProjects,
+  listSettingsProjects,
   listTickets,
   operatorInfo,
   reply,
@@ -140,6 +141,35 @@ afterAll(async () => {
   await sqlClient().end();
 });
 describe("persistent project boundaries", () => {
+  it("pages only scheduled, unresolved, non-junk reminders inside the selected project", async () => {
+    const ids = Array.from({ length: 5 }, () => randomUUID()).sort();
+    await db()
+      .insert(tickets)
+      .values(
+        ids.map((id, index) => ({
+          id,
+          projectId,
+          subject: "Reminder scope",
+          requesterName: "Customer",
+          requesterEmail: "reminder@example.test",
+          status: index === 3 ? ("resolved" as const) : ("open" as const),
+          remindAt: index === 2 ? null : new Date(Date.now() + 86400000),
+          junkAt: index === 4 ? new Date() : null,
+        })),
+      );
+    try {
+      const first = await listTickets(principal, [projectId], 1, { reminders: true });
+      const afterReminderId = first[0]?.id;
+      expect(afterReminderId).toBe(ids[0]);
+      const next = await listTickets(principal, [projectId], 10, {
+        reminders: true,
+        afterReminderId,
+      });
+      expect(next.map((ticket) => ticket.id)).toEqual([ids[1]]);
+    } finally {
+      await db().delete(tickets).where(inArray(tickets.id, ids));
+    }
+  });
   it("filters lists before data leaves the server and denies guessed resources", async () => {
     expect((await listProjects(principal)).map((value) => value.id)).toEqual([projectId]);
     expect((await listTickets(principal, [projectId])).map((value) => value.id)).toEqual([
@@ -867,6 +897,13 @@ describe("operator administration", () => {
       owner: false,
       grants: [{ projectId, actions: ["project.read", "ticket.read", "project.manage"] }],
     };
+    const auditor: Principal = {
+      ...principal,
+      owner: false,
+      grants: [{ projectId, actions: ["audit.read"] }],
+    };
+    expect(await listProjects(auditor)).toEqual([]);
+    expect(await listSettingsProjects(auditor)).toEqual([{ id: projectId, name: "Visible test" }]);
     await expect(
       setOperatorGrant(narrow, operator.id, { projectId, actions: ["ticket.reply"] }),
     ).rejects.toMatchObject({ code: "forbidden" });
@@ -879,6 +916,32 @@ describe("operator administration", () => {
     await expect(
       setOperatorGrant(principal, operator.id, { projectId, actions: ["no.such.action"] }),
     ).rejects.toMatchObject({ code: "forbidden" });
+    const protectedGrant = await setOperatorGrant(principal, operator.id, {
+      projectId,
+      actions: ["project.read", "ticket.read", "audit.read"],
+    });
+    const partial = await setOperatorGrant(narrow, operator.id, {
+      projectId,
+      expectedActions: protectedGrant.actions,
+      add: [],
+      remove: ["ticket.read"],
+    });
+    expect(partial.actions.sort()).toEqual(["audit.read", "project.read"]);
+    await expect(
+      setOperatorGrant(narrow, operator.id, {
+        projectId,
+        expectedActions: protectedGrant.actions,
+        add: [],
+        remove: ["project.read"],
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    // The old full-list form remains accepted and cannot remove a direct
+    // action outside the caller's delegated scope.
+    const legacy = await setOperatorGrant(narrow, operator.id, {
+      projectId,
+      actions: ["project.manage"],
+    });
+    expect(legacy.actions.sort()).toEqual(["audit.read", "project.manage"]);
     // A project manager sees only the projects they manage.
     expect(
       (

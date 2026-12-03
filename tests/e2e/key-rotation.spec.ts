@@ -43,6 +43,7 @@ test("shows the keys of the installation to the owner and refuses a run without 
     "sso",
     "proposals",
     "owner_factors",
+    "oauth_accounts",
     "owner_claims",
   ]);
   // Without a previous key a run is refused when nothing is left to re-protect, and runs when something is.

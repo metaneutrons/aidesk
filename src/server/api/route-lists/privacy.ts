@@ -14,8 +14,12 @@ import {
   requesterConfirm,
   requesterQuery,
 } from "../../../domain/erasure";
-import { exportRequester } from "../../requester-export";
-import { requesterExportInput } from "../../../domain/requester-export";
+import { exportRequester, reviewRequesterDrafts } from "../../requester-export";
+import {
+  requesterDraftReviewInput,
+  requesterDraftReviewOut,
+  requesterExportInput,
+} from "../../../domain/requester-export";
 import { previewRetention } from "../../retention";
 import { retentionPreviewInput, retentionPreviewOut } from "../../../domain/retention";
 import type { Route } from "../route-types";
@@ -78,7 +82,7 @@ export const PrivacyRoutes: Route[] = [
     path: "/tickets/{ticketId}/erase",
     tag: "Privacy",
     summary:
-      "Erase a ticket from the database and the storage; names the counts that the preview gave, and a different count is a conflict",
+      "Erase a ticket from the database and the storage; names the counts that the preview gave, and a different count is a conflict. requireJunk:true also conflicts if a spam ticket was restored before deletion",
     access: "data.erase",
     body: erasureConfirm,
     response: erasureResult,
@@ -112,13 +116,29 @@ export const PrivacyRoutes: Route[] = [
     run: ({ principal, params, input }) => eraseRequester(principal, params.projectId ?? "", input),
   },
   {
+    id: "requester.export_review",
+    mcp: {
+      not: "Internal operator drafts are reviewed separately before an authorized requester export",
+    },
+    method: "POST",
+    path: "/projects/{projectId}/requester-export/review",
+    tag: "Privacy",
+    summary:
+      "Read operator-written drafts that match a requester, in a separate review step before the requester export may include them; the review is audited without its content or address",
+    access: "data.export",
+    body: requesterDraftReviewInput,
+    response: requesterDraftReviewOut,
+    run: ({ principal, params, input }) =>
+      reviewRequesterDrafts(principal, params.projectId ?? "", input),
+  },
+  {
     id: "requester.export",
     mcp: { not: "A file is not a tool result, and it holds the personal data of one person" },
     method: "POST",
     path: "/projects/{projectId}/requester-export",
     tag: "Privacy",
     summary:
-      "What the system holds about one requester of the project (tickets with their messages and notes, files, original mails, translations, portal records, mail that no ticket holds, entries of the audit about their tickets) as a .zip file for a request for information. The file is made for the request and kept nowhere; the export is an entry of the audit with the digest of the address",
+      "What the system holds about one requester of the project as a .zip file for a request for information. Every matching operator-written draft needs a separate review and explicit include or withhold choice; the decision is bound to the reviewed version and content. The archive is made for the request and kept nowhere; its manifest reports unavailable objects and draft counts without listing withheld drafts",
     access: "data.export",
     body: requesterExportInput,
     binary: true,
@@ -130,6 +150,9 @@ export const PrivacyRoutes: Route[] = [
           "Content-Length": String(file.content.length),
           "Content-Disposition": `attachment; filename="${file.filename}"`,
           "X-Export-Digest": file.digest,
+          "X-Export-Complete": String(file.complete),
+          "X-Export-Missing-Objects": String(file.counts.missingObjects),
+          "X-Export-Withheld-Drafts": String(file.counts.operatorDraftsWithheld),
           "X-Content-Type-Options": "nosniff",
           "Cache-Control": "private, no-store",
         },

@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sqlClient } from "../src/server/db";
 import {
+  account,
   audit,
   configChanges,
   connections,
@@ -20,6 +22,7 @@ import { lockOwners, unlockOwners } from "./support/owner-lock";
 import { env, resetEnv } from "../src/server/env";
 import { hasWork, keyStatus, rotateKeys } from "../src/server/key-rotation";
 import { issuePortalGrant, resolvePortalGrant } from "../src/server/portal";
+import { discardOAuthIdToken } from "../src/server/oauth-token-retention";
 import { authSecrets, sealSecret, sealState, unsealSecret } from "../src/server/secrets";
 import type { Principal } from "../src/domain/permissions";
 const run = randomUUID().slice(0, 8);
@@ -81,6 +84,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   useKeys({});
+  await db().delete(account).where(eq(account.userId, ownerId));
   await db().delete(configChanges).where(eq(configChanges.projectId, projectId));
   await db().delete(connections).where(eq(connections.projectId, projectId));
   await db().delete(webhooks).where(eq(webhooks.projectId, projectId));
@@ -273,8 +277,33 @@ describe("rotating the encryption key", () => {
   });
 });
 describe("rotating the secret of the sign-in", () => {
-  it("re-protects the authenticator, the backup codes and the claims of an owner with the current secret and its version", async () => {
+  it("re-protects retained OAuth tokens, owner factors and claims, and clears legacy plaintext ID tokens", async () => {
     const claim = `owner-claim-keys-${run}`;
+    const oauthAccountId = randomUUID();
+    const jwtHeader = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString(
+      "base64url",
+    );
+    const jwtClaims = Buffer.from(
+      JSON.stringify({
+        iss: "https://idp.example.test",
+        sub: `subject-${run}`,
+        exp: 1_900_000_000,
+      }),
+    ).toString("base64url");
+    const legacyIdToken = `${jwtHeader}.${jwtClaims}.signature-${run}`;
+    const oauthBefore = await group("oauth_accounts");
+    await db()
+      .insert(account)
+      .values({
+        id: oauthAccountId,
+        accountId: `provider-account-${run}`,
+        providerId: `provider-${run}`,
+        userId: ownerId,
+        accessToken: await symmetricEncrypt({ key: oldSecret, data: `access-${run}` }),
+        refreshToken: await symmetricEncrypt({ key: oldSecret, data: `refresh-${run}` }),
+        idToken: legacyIdToken,
+      });
+    expect(discardOAuthIdToken({ idToken: legacyIdToken }).idToken).toBeNull();
     await db()
       .insert(twoFactor)
       .values({
@@ -295,13 +324,29 @@ describe("rotating the secret of the sign-in", () => {
     // Other tests of the same database may have owners of their own, so the numbers are taken as differences.
     const factors = await group("owner_factors");
     const claims = await group("owner_claims");
+    const oauth = await group("oauth_accounts");
     expect(factors?.previous).toBeGreaterThanOrEqual(2);
     expect(claims?.previous).toBeGreaterThanOrEqual(1);
+    expect((oauth?.total ?? 0) - (oauthBefore?.total ?? 0)).toBe(2);
+    expect((oauth?.previous ?? 0) - (oauthBefore?.previous ?? 0)).toBe(2);
+    // Apply the migration statement to this post-migration fixture as a direct check of its effect on a legacy row.
+    const clearIdTokensSql = await readFile(
+      new URL("../drizzle/0051_clear_retained_oauth_id_tokens.sql", import.meta.url),
+      "utf8",
+    );
+    await sqlClient().unsafe(clearIdTokensSql.replace(/--> statement-breakpoint/g, ""));
+    const [legacyAfterMigration] = await db()
+      .select({ idToken: account.idToken })
+      .from(account)
+      .where(eq(account.id, oauthAccountId));
+    expect(legacyAfterMigration?.idToken).toBeNull();
     await rotateKeys(ownerPrincipal);
     const factorsAfter = await group("owner_factors");
     const claimsAfter = await group("owner_claims");
+    const oauthAfter = await group("oauth_accounts");
     expect(factorsAfter?.previous).toBe(0);
     expect(claimsAfter?.previous).toBe(0);
+    expect(oauthAfter?.previous).toBe(0);
     expect((factorsAfter?.current ?? 0) - (factors?.current ?? 0)).toBeGreaterThanOrEqual(2);
     expect((claimsAfter?.current ?? 0) - (claims?.current ?? 0)).toBeGreaterThanOrEqual(1);
     // Without the previous secret the values are read with the current one, and carry its version.
@@ -321,6 +366,16 @@ describe("rotating the secret of the sign-in", () => {
     expect(await symmetricDecrypt({ key: authSecrets().config, data: pending?.value ?? "" })).toBe(
       "pending",
     );
+    const [rotatedOAuth] = await db().select().from(account).where(eq(account.id, oauthAccountId));
+    expect(rotatedOAuth?.accessToken?.startsWith("$ba$2$")).toBe(true);
+    expect(rotatedOAuth?.refreshToken?.startsWith("$ba$2$")).toBe(true);
+    expect(rotatedOAuth?.idToken).toBeNull();
+    expect(
+      await symmetricDecrypt({ key: authSecrets().config, data: rotatedOAuth?.accessToken ?? "" }),
+    ).toBe(`access-${run}`);
+    expect(
+      await symmetricDecrypt({ key: authSecrets().config, data: rotatedOAuth?.refreshToken ?? "" }),
+    ).toBe(`refresh-${run}`);
     // A value of a version that was retired is left as it is.
     await db()
       .update(verification)

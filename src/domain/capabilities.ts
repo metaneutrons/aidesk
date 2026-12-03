@@ -2,7 +2,7 @@ export const capabilities = {
   "operator.push_devices_list": {
     operation: "listOperatorPushDevices",
     action: "human",
-    ui: null,
+    ui: "src/components/push-device-inventory.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -10,7 +10,7 @@ export const capabilities = {
   "operator.push_devices_register": {
     operation: "registerOperatorPushDevice",
     action: "human",
-    ui: null,
+    ui: "src/components/operator-browser-push.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -18,7 +18,7 @@ export const capabilities = {
   "operator.push_devices_revoke": {
     operation: "revokeOperatorPushDevice",
     action: "human",
-    ui: null,
+    ui: "src/components/push-device-inventory.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -26,7 +26,7 @@ export const capabilities = {
   "operator.push_devices_owner_list": {
     operation: "listOperatorPushDevicesForOwner",
     action: "owner",
-    ui: null,
+    ui: "src/components/push-device-inventory.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -34,7 +34,7 @@ export const capabilities = {
   "operator.push_devices_owner_revoke": {
     operation: "revokeOperatorPushDeviceForOwner",
     action: "owner",
-    ui: null,
+    ui: "src/components/push-device-inventory.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -42,7 +42,7 @@ export const capabilities = {
   "device_pairing.cancel": {
     operation: "cancelDevicePairing",
     action: "human",
-    ui: null,
+    ui: "src/components/operator-device-pairing.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -50,7 +50,7 @@ export const capabilities = {
   "tickets.queue": {
     operation: "listOperatorQueue",
     action: "ticket.read",
-    ui: null,
+    ui: "src/components/use-desk-queue.ts",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -58,7 +58,7 @@ export const capabilities = {
   "operator.client_capabilities": {
     operation: "operatorInstance",
     action: "any",
-    ui: null,
+    ui: "src/components/operator-device-pairing.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -66,7 +66,7 @@ export const capabilities = {
   "device_pairing.create": {
     operation: "createDevicePairing",
     action: "human",
-    ui: null,
+    ui: "src/components/operator-device-pairing.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -82,7 +82,7 @@ export const capabilities = {
   "device_pairing.list": {
     operation: "listPairedDevices",
     action: "human",
-    ui: null,
+    ui: "src/components/operator-device-pairing.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -90,7 +90,7 @@ export const capabilities = {
   "device_pairing.revoke": {
     operation: "revokePairedDevice",
     action: "human",
-    ui: null,
+    ui: "src/components/operator-device-pairing.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -106,7 +106,7 @@ export const capabilities = {
   "operator.drafts_sync": {
     operation: "syncOperatorDrafts",
     action: "human",
-    ui: null,
+    ui: "src/components/use-composition-drafts.ts",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -114,7 +114,7 @@ export const capabilities = {
   "operator.drafts_put": {
     operation: "putOperatorDraft",
     action: "human",
-    ui: null,
+    ui: "src/components/use-composition-drafts.ts",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -122,7 +122,7 @@ export const capabilities = {
   "operator.drafts_discard": {
     operation: "discardOperatorDraft",
     action: "human",
-    ui: null,
+    ui: "src/components/use-composition-drafts.ts",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -130,7 +130,7 @@ export const capabilities = {
   "operator.project_settings_get": {
     operation: "getOperatorSettings",
     action: "config.read",
-    ui: null,
+    ui: "src/components/operator-project-settings.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -138,7 +138,7 @@ export const capabilities = {
   "operator.project_settings_put": {
     operation: "putOperatorSettings",
     action: "config.write",
-    ui: null,
+    ui: "src/components/operator-project-settings.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -146,7 +146,7 @@ export const capabilities = {
   "operator.inbound_suggestion": {
     operation: "inboundSuggestion",
     action: "ticket.read",
-    ui: null,
+    ui: "src/components/ticket-composer.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -154,7 +154,7 @@ export const capabilities = {
   "tickets.composer_context": {
     operation: "composerContext",
     action: "ticket.reply",
-    ui: null,
+    ui: "src/components/new-outbound-mail.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -162,7 +162,7 @@ export const capabilities = {
   "tickets.outbound_assist": {
     operation: "assistFirstEmail",
     action: "ticket.reply",
-    ui: null,
+    ui: "src/components/new-outbound-mail.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -299,6 +299,14 @@ export const capabilities = {
     mcp: "src/server/mcp.ts",
     difference: "docs/capabilities.md",
   },
+  "ai_profiles.test": {
+    operation: "testAiProfile",
+    action: "config.write",
+    ui: "src/components/ai-profiles.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "tickets.status": {
     operation: "setTicketStatus",
     action: "ticket.resolve",
@@ -340,14 +348,14 @@ export const capabilities = {
   "webhooks.create": {
     operation: "createWebhook",
     action: "integration.manage",
-    ui: null,
+    ui: "src/components/webhooks.tsx",
     api: "src/server/api/routes.ts",
     mcp: "src/server/mcp.ts",
   },
   "webhooks.update": {
     operation: "updateWebhook",
     action: "integration.manage",
-    ui: null,
+    ui: "src/components/webhooks.tsx",
     api: "src/server/api/routes.ts",
     mcp: "src/server/mcp.ts",
   },
@@ -481,6 +489,14 @@ export const capabilities = {
     operation: "restoreJunkMail",
     action: "ticket.junk",
     ui: "src/components/desk.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "junk.erase": {
+    operation: "eraseJunkIngress",
+    action: "data.erase",
+    ui: "src/components/junk.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -945,6 +961,14 @@ export const capabilities = {
     operation: "eraseRequester",
     action: "data.erase",
     ui: "src/components/erase-requester.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "requester.export_review": {
+    operation: "reviewRequesterDrafts",
+    action: "data.export",
+    ui: "src/components/requester-export.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",

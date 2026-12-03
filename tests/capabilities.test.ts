@@ -80,6 +80,12 @@ describe("capability source registry", () => {
         .filter((cells) => cells.length === 5)
         .map((cells) => [cells[0] ?? "", cells]),
     );
+    for (const [id, declaration] of Object.entries(capabilities)) {
+      if (declaration.ui)
+        expect(rows.get(id)?.[1], id).not.toMatch(
+          /^(planned|not offered|api only|device client only)/i,
+        );
+    }
     for (const route of routes) {
       const row = rows.get(route.id);
       expect(row, route.id).toBeDefined();

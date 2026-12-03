@@ -252,6 +252,8 @@ test("answers every documented route in the published shape, with real data", as
   });
   await call("overview.get");
   await call("junk.list");
+  await call("junk.erase", { params: { ingressId: randomUUID() }, status: [404] });
+  await call("requester.export_review", { params: projectParams, data: { email: desk.email } });
   await call("agents.list", { params: { projectId: project } });
   await call("designs.list", { params: { projectId: project } });
   // A connection to a model provider needs no host to be defined, so the routes of
@@ -278,6 +280,7 @@ test("answers every documented route in the published shape, with real data", as
   });
   await call("texts.list", { params: { projectId: project } });
   await call("ai_profiles.list", { params: { projectId: project } });
+  await call("ai_profiles.test", { params: { projectId: project, task: "reply.draft" }, data: {} });
   await call("texts.versions", {
     params: { projectId: project, key: "acknowledgement", language: "en" },
   });

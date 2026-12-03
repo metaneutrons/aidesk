@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
+import { SettingsLoadState } from "./settings-resource";
 import { z } from "zod";
 import { Actions, Group, Row, Segmented } from "./form";
 // The updates of a Compose installation, for the owner: the version that runs, the latest release, the steps of an update
@@ -85,7 +86,10 @@ export function UpdatesPanel({ locale }: { locale: string }) {
       return;
     }
     const parsed = updatesSchema.safeParse(await response.json().catch(() => null));
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      setAway(true);
+      return;
+    }
     setAway(false);
     setUpdates(parsed.data);
     if (parsed.data.status?.state === "updating") setWatched(true);
@@ -125,7 +129,9 @@ export function UpdatesPanel({ locale }: { locale: string }) {
         ? {}
         : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
     }).catch(() => null);
-    const parsed = response?.ok ? updatesSchema.safeParse(await response.json()) : null;
+    const parsed = response?.ok
+      ? updatesSchema.safeParse(await response.json().catch(() => null))
+      : null;
     if (parsed?.success) {
       setUpdates(parsed.data);
       return true;
@@ -134,7 +140,14 @@ export function UpdatesPanel({ locale }: { locale: string }) {
     await load();
     return false;
   }
-  if (updates === null) return null;
+  if (updates === null)
+    return (
+      <SettingsLoadState
+        title={t("updatesTitle")}
+        problem={away ? "error" : null}
+        retry={() => void load()}
+      />
+    );
   const hint = (kind: Updates["availability"]) =>
     ({
       "not-configured": "updatesNotConfigured",

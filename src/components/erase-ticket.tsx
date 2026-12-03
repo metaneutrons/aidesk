@@ -12,11 +12,17 @@ export function EraseTicket({
   ticketId,
   subject,
   compact = false,
+  disabled = false,
+  requireJunk = false,
+  onStale,
   onErased,
 }: {
   ticketId: string;
   subject: string;
   compact?: boolean;
+  disabled?: boolean;
+  requireJunk?: boolean;
+  onStale?: () => void;
   onErased: () => void;
 }) {
   const t = useTranslations();
@@ -25,6 +31,7 @@ export function EraseTicket({
   const [problem, setProblem] = useState<"stale" | "error" | null>(null);
   const [retry, setRetry] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const path = `/api/v1/tickets/${ticketId}`;
   const label = t("eraseTicketButton");
@@ -47,28 +54,42 @@ export function EraseTicket({
   }, [open, path, retry]);
 
   async function erase() {
-    if (!preview || submitting) return;
+    if (!preview || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setProblem(null);
     try {
       const response = await fetch(`${path}/erase`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ expected: preview.counts }),
+        body: JSON.stringify({
+          expected: preview.counts,
+          ...(requireJunk ? { requireJunk: true } : {}),
+        }),
       });
       if (response.ok) {
         setOpen(false);
         onErased();
-      } else if (response.status === 409) {
-        setPreview(null);
-        setProblem("stale");
-        setRetry((attempt) => attempt + 1);
       } else {
-        setProblem("error");
+        const detail: unknown = await response
+          .clone()
+          .json()
+          .catch(() => null);
+        const code =
+          typeof detail === "object" && detail !== null && "error" in detail ? detail.error : null;
+        if (requireJunk && (response.status === 404 || code === "conflict")) {
+          setOpen(false);
+          onStale?.();
+        } else if (response.status === 409) {
+          setPreview(null);
+          setProblem("stale");
+          setRetry((attempt) => attempt + 1);
+        } else setProblem("error");
       }
     } catch {
       setProblem("error");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -89,6 +110,7 @@ export function EraseTicket({
         className={compact ? "icon-button" : "secondary"}
         aria-label={compact ? t("eraseTicketNamed", { subject }) : undefined}
         title={compact ? label : undefined}
+        disabled={disabled}
       >
         <Trash2 size={16} aria-hidden="true" />
         {!compact && <span className="ticket-action-label">{label}</span>}

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
 import { useZone } from "./time-zone";
+import { useSettingsLeaveGuard } from "./settings-leave-guard";
 const designSchema = z.object({
   version: z.number(),
   active: z.boolean(),
@@ -67,6 +68,9 @@ function configOf(draft: Draft): Record<string, unknown> {
     signature: filled(draft.signature),
   };
 }
+function omitProjectDraft(drafts: Record<string, Draft>, projectId: string): Record<string, Draft> {
+  return Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== projectId));
+}
 async function post(path: string, body: object): Promise<Response> {
   return fetch(`/api/v1${path}`, {
     method: "POST",
@@ -90,13 +94,28 @@ export function Designs({
   const projectId = projects.some((project) => project.id === chosen)
     ? chosen
     : (projects[0]?.id ?? "");
+  const projectRef = useRef(projectId);
+  projectRef.current = projectId;
   const [designs, setDesigns] = useState<Design[] | null>(null);
+  const [designsProject, setDesignsProject] = useState<string | null>(null);
   const [failure, setFailure] = useState(false);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const draft = drafts[projectId] ?? emptyDraft;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const dirty = Object.entries(drafts).some(
+    ([id, current]) =>
+      projects.some((project) => project.id === id) &&
+      JSON.stringify(current) !== JSON.stringify(emptyDraft),
+  );
+  useSettingsLeaveGuard(dirty);
   const [language, setLanguage] = useState<Language>("en");
   // The version shown in the preview: 0 is the built-in design, "draft" the form.
   const [shown, setShown] = useState<number | "draft">(0);
   const [preview, setPreview] = useState<{
+    projectId: string;
+    which: number | "draft";
+    language: Language;
     version: number;
     html: string;
     text: string;
@@ -104,63 +123,90 @@ export function Designs({
   } | null>(null);
   const [test, setTest] = useState<"idle" | "queued" | "sent" | "failed">("idle");
   const [testCode, setTestCode] = useState<string | null>(null);
+  const [testProject, setTestProject] = useState<string | null>(null);
   // Only the newest request may apply its answer.
   const previewRequest = useRef(0);
+  const loadRequest = useRef(0);
+  const testRequest = useRef(0);
   const load = useCallback(async () => {
     if (!projectId) return;
+    const request = ++loadRequest.current;
     const response = await fetch(`/api/v1/projects/${projectId}/designs`).catch(() => null);
     const parsed = response?.ok ? z.array(designSchema).safeParse(await response.json()) : null;
+    if (request !== loadRequest.current || projectRef.current !== projectId) return;
     if (parsed?.success) {
       setDesigns(parsed.data);
+      setDesignsProject(projectId);
       setFailure(false);
     } else setFailure(true);
   }, [projectId]);
   useEffect(() => {
+    previewRequest.current += 1;
+    testRequest.current += 1;
     setDesigns(null);
+    setDesignsProject(null);
     setPreview(null);
     setShown(0);
     setTest("idle");
+    setTestCode(null);
+    setTestProject(null);
     void load();
   }, [load]);
   const active = designs?.find((design) => design.active)?.version ?? 0;
   const render = useCallback(
     async (which: number | "draft", forLanguage: Language, current: Draft) => {
       const request = ++previewRequest.current;
+      const requestProject = projectId;
       const body =
         which === "draft"
           ? { config: configOf(current), language: forLanguage }
           : { version: which, language: forLanguage };
-      const response = await post(`/projects/${projectId}/designs/preview`, body).catch(() => null);
+      const response = await post(`/projects/${requestProject}/designs/preview`, body).catch(
+        () => null,
+      );
       const parsed = response?.ok ? previewSchema.safeParse(await response.json()) : null;
-      if (request !== previewRequest.current) return;
+      if (request !== previewRequest.current || projectRef.current !== requestProject) return;
       if (parsed?.success) {
-        setPreview({ ...parsed.data, request });
+        setPreview({
+          ...parsed.data,
+          projectId: requestProject,
+          which,
+          language: forLanguage,
+          request,
+        });
         setFailure(false);
       } else setFailure(true);
     },
     [projectId],
   );
   useEffect(() => {
-    if (!projectId || designs === null) return;
-    void render(shown, language, draft);
-    // The draft is previewed on request, not on every keystroke.
-  }, [shown === "draft" ? 0 : shown, language, designs, render]);
+    if (!projectId || designs === null || designsProject !== projectId) return;
+    void render(shown, language, draftRef.current);
+    // The draft is previewed on request or on a language change, not on each keystroke.
+  }, [shown, language, designs, designsProject, render]);
   async function sendTest(version: number) {
+    const request = ++testRequest.current;
+    const requestProject = projectId;
+    setTestProject(requestProject);
     setTest("queued");
     setTestCode(null);
-    const response = await post(`/projects/${projectId}/designs/test`, { version, language }).catch(
-      () => null,
-    );
+    const response = await post(`/projects/${requestProject}/designs/test`, {
+      version,
+      language,
+    }).catch(() => null);
     const id = response?.ok ? z.object({ id: z.string() }).safeParse(await response.json()) : null;
     if (!id?.success) {
+      if (request !== testRequest.current || projectRef.current !== requestProject) return;
       setTest("failed");
       setTestCode(response?.status === 429 ? "rate_limited" : "request");
       return;
     }
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (request !== testRequest.current || projectRef.current !== requestProject) return;
       const status = await fetch(`/api/v1/test-mails/${id.data.id}`).catch(() => null);
       const parsed = status?.ok ? statusSchema.safeParse(await status.json()) : null;
+      if (request !== testRequest.current || projectRef.current !== requestProject) return;
       if (parsed?.success && parsed.data.status === "succeeded") {
         setTest("sent");
         return;
@@ -182,8 +228,15 @@ export function Designs({
   const label = (version: number) =>
     version === 0 ? t("designBuiltIn") : t("designVersion", { version });
   const setField = <K extends keyof Draft>(key: K, value: Draft[K]) => {
-    setDraft((current) => ({ ...current, [key]: value }));
+    setDrafts((current) => ({
+      ...current,
+      [projectId]: { ...(current[projectId] ?? emptyDraft), [key]: value },
+    }));
   };
+  const currentPreview =
+    preview?.projectId === projectId && preview.which === shown && preview.language === language
+      ? preview
+      : null;
   const rows: { version: number; createdAt: string | null; config: Record<string, unknown> }[] = [
     ...(designs ?? []).map((design) => ({
       version: design.version,
@@ -208,6 +261,7 @@ export function Designs({
             value={projectId}
             onChange={(event) => {
               setChosen(event.target.value);
+              setFailure(false);
             }}
           >
             {projects.map((project) => (
@@ -218,7 +272,7 @@ export function Designs({
           </select>
         </>
       )}
-      {designs === null ? (
+      {designs === null || designsProject !== projectId ? (
         <p className="muted">{t("loading")}</p>
       ) : (
         <ul className="design-list">
@@ -244,7 +298,10 @@ export function Designs({
                 className="secondary"
                 aria-label={`${t("designCopy")}: ${label(row.version)}`}
                 onClick={() => {
-                  setDraft(draftOf(row.config));
+                  setDrafts((current) => ({
+                    ...current,
+                    [projectId]: draftOf(row.config),
+                  }));
                 }}
               >
                 {t("designCopy")}
@@ -255,9 +312,11 @@ export function Designs({
                   className="secondary"
                   aria-label={`${t("designSelect")}: ${label(row.version)}`}
                   onClick={() => {
-                    void post(`/projects/${projectId}/designs/select`, {
+                    const requestProject = projectId;
+                    void post(`/projects/${requestProject}/designs/select`, {
                       version: row.version,
                     }).then(async (response) => {
+                      if (projectRef.current !== requestProject) return;
                       if (!response.ok) setFailure(true);
                       await load();
                     });
@@ -281,7 +340,7 @@ export function Designs({
           ))}
         </ul>
       )}
-      {test !== "idle" && (
+      {test !== "idle" && testProject === projectId && (
         <p className={test === "failed" ? "error" : "muted"} role="status">
           {test === "queued" && t("designTestQueued")}
           {test === "sent" && t("designTestSent")}
@@ -291,7 +350,8 @@ export function Designs({
       <div className="design-preview">
         <h3>
           {t("designPreview")}
-          {preview && `: ${shown === "draft" ? t("designDraft") : label(preview.version)}`}
+          {currentPreview &&
+            `: ${shown === "draft" ? t("designDraft") : label(currentPreview.version)}`}
         </h3>
         <label htmlFor={`${fieldId}-language`}>{t("designLanguage")}</label>
         <select
@@ -307,19 +367,19 @@ export function Designs({
             </option>
           ))}
         </select>
-        {preview && (
+        {currentPreview && (
           <>
             {/* A new frame for each answer: a changed srcdoc on a frame that still loads can leave it blank. */}
             <iframe
-              key={preview.request}
+              key={currentPreview.request}
               className="design-frame"
               title={t("designPreview")}
               sandbox=""
-              srcDoc={preview.html}
+              srcDoc={currentPreview.html}
             />
             <details>
               <summary>{t("designPlainText")}</summary>
-              <pre>{preview.text}</pre>
+              <pre>{currentPreview.text}</pre>
             </details>
           </>
         )}
@@ -328,10 +388,28 @@ export function Designs({
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          void post(`/projects/${projectId}/designs`, configOf(draft)).then(async (response) => {
-            if (!response.ok) setFailure(true);
-            await load();
-          });
+          const requestProject = projectId;
+          const submitted = draft;
+          void post(`/projects/${requestProject}/designs`, configOf(submitted))
+            .then(async (response) => {
+              if (!response.ok) {
+                if (projectRef.current === requestProject) setFailure(true);
+                return;
+              }
+              setDrafts((current) => {
+                if (
+                  JSON.stringify(current[requestProject] ?? emptyDraft) !==
+                  JSON.stringify(submitted)
+                )
+                  return current;
+                return omitProjectDraft(current, requestProject);
+              });
+              if (projectRef.current !== requestProject) return;
+              await load();
+            })
+            .catch(() => {
+              if (projectRef.current === requestProject) setFailure(true);
+            });
         }}
       >
         <h3>{t("designNew")}</h3>
@@ -433,8 +511,8 @@ export function Designs({
             type="button"
             className="secondary"
             onClick={() => {
-              setShown("draft");
-              void render("draft", language, draft);
+              if (shown === "draft") void render("draft", language, draftRef.current);
+              else setShown("draft");
             }}
           >
             {t("designPreviewDraft")}

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
   erasureConfirm,
@@ -7,7 +7,7 @@ import {
   requesterQuery,
   type ErasureCounts,
 } from "../domain/erasure";
-import { permits, type Principal } from "../domain/permissions";
+import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { db } from "./db";
 import {
   agentRuns,
@@ -27,7 +27,7 @@ import {
 } from "./db/schema";
 import { DomainError } from "./errors";
 import { deleteObjects } from "./storage";
-import { exportJournalSoon, journalErasure } from "./erasure-journal";
+import { exportJournalSoon, journalErasure, type JournalEntry } from "./erasure-journal";
 // Erasing a ticket, or everything about one requester, from the database and the storage. It needs `data.erase` in
 // the project, which no preset holds and the owner has only if the owner was given it as a member. Two steps: a
 // preview names what would be removed and what cannot be reached any more; the confirmation sends the numbers back,
@@ -117,25 +117,24 @@ async function measure(tx: Reader, scope: Scope) {
           .where(inArray(issueDrafts.ticketId, ids)),
       ))
     : 0;
-  const portal = await count(
-    tx
-      .select({ count: sql<number>`count(*)::int` })
-      .from(participants)
-      .where(
-        or(
-          ids.length ? inArray(participants.ticketId, ids) : undefined,
-          email
-            ? and(
-                sql`lower(${participants.email}) = ${email}`,
-                inArray(
-                  participants.ticketId,
-                  tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.projectId, project)),
-                ),
-              )
-            : undefined,
-        ),
+  const portalRows = await tx
+    .select({ id: participants.id })
+    .from(participants)
+    .where(
+      or(
+        ids.length ? inArray(participants.ticketId, ids) : undefined,
+        email
+          ? and(
+              sql`lower(${participants.email}) = ${email}`,
+              inArray(
+                participants.ticketId,
+                tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.projectId, project)),
+              ),
+            )
+          : undefined,
       ),
-  );
+    );
+  const portal = portalRows.length;
   const runs = ids.length
     ? await count(
         tx
@@ -211,6 +210,7 @@ async function measure(tx: Reader, scope: Scope) {
       ...ingressRows.map((row) => row.rawObjectKey),
     ],
     ingressIds: ingressRows.map((row) => row.id),
+    participantIds: portalRows.map((row) => row.id),
     jobIds: jobRows.map((row) => row.id),
   };
 }
@@ -300,17 +300,21 @@ async function run(
   expected: ErasureCounts | null,
   detail: Record<string, unknown>,
   action = "data.erase",
+  options: { requireJunk?: boolean } = {},
 ) {
   const outcome = await db().transaction(async (tx) => {
     await lockErasureProject(tx, project);
     // The tickets are locked first, so that nothing is added while they are counted and removed.
     const scope = await scopeOf(tx);
-    if (scope.ticketIds.length)
-      await tx
-        .select({ id: tickets.id })
-        .from(tickets)
-        .where(inArray(tickets.id, scope.ticketIds))
-        .for("update");
+    const lockedTickets = scope.ticketIds.length
+      ? await tx
+          .select({ id: tickets.id, junkAt: tickets.junkAt })
+          .from(tickets)
+          .where(inArray(tickets.id, scope.ticketIds))
+          .for("update")
+      : [];
+    if (options.requireJunk && (lockedTickets.length !== 1 || !lockedTickets[0]?.junkAt))
+      throw new DomainError("conflict", 409);
     const measured = await measure(tx, scope);
     if (expected && JSON.stringify(measured.counts) !== JSON.stringify(expected))
       throw new DomainError("stale_version", 409);
@@ -354,7 +358,14 @@ async function run(
     if (action === "data.erase")
       await journalErasure(tx, project, detail.scope === "requester" ? "requester" : "tickets", {
         ticketIds: scope.ticketIds,
-        ...(scope.email ? { requester: digest(scope.email) } : {}),
+        ...(scope.email
+          ? {
+              requester: digest(scope.email),
+              ingressIds: measured.ingressIds,
+              draftIds: measured.draftIds,
+              participantIds: measured.participantIds,
+            }
+          : {}),
       });
     return measured;
   });
@@ -363,43 +374,186 @@ async function run(
   const objects = await removeObjects([...outcome.attachmentKeys, ...outcome.originalKeys]);
   return { counts: outcome.counts, objects, outOfReach: outcome.outOfReach };
 }
-// After a restore: erases again the tickets of an entry of the journal that the restored database still holds, and the
-// portal records of the requester of the entry, whose address is known only by its digest.
-export async function reapplyTicketErasure(
-  project: string,
-  ticketIds: readonly string[],
-  requester: string | null,
-) {
-  const present = ticketIds.length
+
+type ScopeReplay = Pick<
+  JournalEntry,
+  | "kind"
+  | "at"
+  | "scopeVersion"
+  | "ticketIds"
+  | "ingressIds"
+  | "draftIds"
+  | "participantIds"
+  | "requester"
+>;
+
+// Replays rows whose exact ids were recorded with a requester erasure. Version 1 entries predate those lists; for
+// those only, the digest plus creation time bounds recovery to records that existed when the erasure was recorded.
+async function reapplyJournalRecords(project: string, entry: ScopeReplay, scope: string) {
+  const legacyRequester =
+    entry.kind === "requester" && entry.scopeVersion === 1 ? entry.requester : undefined;
+  const legacyAt = legacyRequester ? new Date(entry.at) : null;
+  const ingressRows = await db().transaction(async (tx) => {
+    await lockErasureProject(tx, project);
+    const oldIngress =
+      legacyAt && legacyRequester
+        ? and(
+            sql`encode(sha256(convert_to(lower(${ingress.parsed}->>'from'), 'UTF8')), 'hex') = ${legacyRequester}`,
+            lte(ingress.receivedAt, legacyAt),
+          )
+        : undefined;
+    const oldDraft =
+      legacyAt && legacyRequester
+        ? and(
+            sql`encode(sha256(convert_to(lower(${operatorDrafts.recipientEmail}), 'UTF8')), 'hex') = ${legacyRequester}`,
+            lte(operatorDrafts.createdAt, legacyAt),
+          )
+        : undefined;
+    const oldParticipant =
+      legacyAt && legacyRequester
+        ? and(
+            sql`encode(sha256(convert_to(lower(${participants.email}), 'UTF8')), 'hex') = ${legacyRequester}`,
+            lte(participants.createdAt, legacyAt),
+          )
+        : undefined;
+    const ingressPredicate = or(
+      entry.ingressIds.length ? inArray(ingress.id, [...entry.ingressIds]) : undefined,
+      oldIngress,
+    );
+    const draftPredicate = or(
+      entry.draftIds.length ? inArray(operatorDrafts.id, [...entry.draftIds]) : undefined,
+      oldDraft,
+    );
+    const participantPredicate = or(
+      entry.participantIds.length ? inArray(participants.id, [...entry.participantIds]) : undefined,
+      oldParticipant,
+    );
+    const ingressRows = ingressPredicate
+      ? await tx
+          .select({ id: ingress.id, rawObjectKey: ingress.rawObjectKey })
+          .from(ingress)
+          .where(and(eq(ingress.projectId, project), ingressPredicate))
+          .for("update")
+      : [];
+    const draftRows = draftPredicate
+      ? await tx
+          .select({ id: operatorDrafts.id })
+          .from(operatorDrafts)
+          .where(and(eq(operatorDrafts.projectId, project), draftPredicate))
+          .for("update")
+      : [];
+    const participantRows = participantPredicate
+      ? await tx
+          .select({ id: participants.id })
+          .from(participants)
+          .innerJoin(tickets, eq(tickets.id, participants.ticketId))
+          .where(and(eq(tickets.projectId, project), participantPredicate))
+          .for("update")
+      : [];
+    const ingressIds = ingressRows.map((row) => row.id);
+    const deletedJobs = ingressIds.length
+      ? await tx
+          .delete(jobs)
+          .where(
+            and(
+              eq(jobs.projectId, project),
+              sql`${jobs.payload}->>'ingressId' = any(${list(ingressIds)})`,
+            ),
+          )
+          .returning({ id: jobs.id })
+      : [];
+    const named = [
+      ...ingressIds,
+      ...draftRows.map((row) => row.id),
+      ...participantRows.map((row) => row.id),
+    ];
+    if (named.length)
+      await tx
+        .update(audit)
+        .set({ detail: {} })
+        .where(and(eq(audit.projectId, project), inArray(audit.targetId, named)));
+    if (ingressIds.length)
+      await tx
+        .delete(ingress)
+        .where(and(eq(ingress.projectId, project), inArray(ingress.id, ingressIds)));
+    const draftIds = draftRows.map((row) => row.id);
+    if (draftIds.length)
+      await tx
+        .delete(operatorDrafts)
+        .where(and(eq(operatorDrafts.projectId, project), inArray(operatorDrafts.id, draftIds)));
+    const participantIds = participantRows.map((row) => row.id);
+    if (participantIds.length)
+      await tx.delete(participants).where(inArray(participants.id, participantIds));
+    if (ingressRows.length || draftRows.length || participantRows.length)
+      await tx.insert(audit).values({
+        projectId: project,
+        actorId: "system",
+        action: "erasure.reapply",
+        targetId: project,
+        detail: {
+          scope,
+          ingress: ingressRows.length,
+          drafts: draftRows.length,
+          portalRecords: participantRows.length,
+          jobs: deletedJobs.length,
+        },
+      });
+    return {
+      ingress: ingressRows,
+      drafts: draftRows.length,
+      portalRecords: participantRows.length,
+    };
+  });
+  const objects = await removeObjects(ingressRows.ingress.map((row) => row.rawObjectKey));
+  return {
+    ingress: ingressRows.ingress.length,
+    drafts: ingressRows.drafts,
+    portalRecords: ingressRows.portalRecords,
+    objects,
+  };
+}
+
+// After a restore, reapply a requester erasure to its recorded tickets and exact requester-only row ids. A digest is
+// used only to replay version 1 entries, and then only for rows created by the original erasure time.
+export async function reapplyTicketErasure(project: string, entry: ScopeReplay) {
+  const present = entry.ticketIds.length
     ? (
         await db()
           .select({ id: tickets.id })
           .from(tickets)
-          .where(and(eq(tickets.projectId, project), inArray(tickets.id, [...ticketIds])))
+          .where(and(eq(tickets.projectId, project), inArray(tickets.id, [...entry.ticketIds])))
       ).map((row) => row.id)
     : [];
-  if (requester)
-    await db()
-      .delete(participants)
-      .where(
-        and(
-          sql`encode(sha256(convert_to(lower(${participants.email}), 'UTF8')), 'hex') = ${requester}`,
-          inArray(
-            participants.ticketId,
-            db().select({ id: tickets.id }).from(tickets).where(eq(tickets.projectId, project)),
-          ),
-        ),
-      );
-  if (!present.length) return { tickets: 0 };
-  await run(
-    "system",
+  if (present.length)
+    await run(
+      "system",
+      project,
+      () => Promise.resolve({ project, ticketIds: present, email: null }),
+      null,
+      { scope: entry.kind === "requester" ? "requester" : "ticket" },
+      "erasure.reapply",
+    );
+  const scope = entry.kind === "requester" ? "requester" : "ticket";
+  const records = await reapplyJournalRecords(project, entry, scope);
+  return { tickets: present.length, ...records };
+}
+
+// A standalone quarantined ingress is replayed by its id only. The object cleanup still checks every live reference.
+export async function reapplyJunkIngress(project: string, ingressId: string) {
+  const result = await reapplyJournalRecords(
     project,
-    () => Promise.resolve({ project, ticketIds: present, email: null }),
-    null,
-    { scope: requester ? "requester" : "ticket" },
-    "erasure.reapply",
+    {
+      at: new Date().toISOString(),
+      kind: "junk-ingress",
+      scopeVersion: 2,
+      ticketIds: [],
+      ingressIds: [ingressId],
+      draftIds: [],
+      participantIds: [],
+    },
+    "junk-ingress",
   );
-  return { tickets: present.length };
+  return { ingress: result.ingress, objects: result.objects };
 }
 // For the retention of a project: erases tickets that are due, as the system, without a confirmation.
 export const eraseTicketsAsSystem = (
@@ -416,7 +570,7 @@ export const eraseTicketsAsSystem = (
     "retention.erase",
   );
 export async function eraseTicket(principal: Principal, ticketId: string, input: unknown) {
-  const { expected } = erasureConfirm.parse(input);
+  const { expected, requireJunk } = erasureConfirm.parse(input);
   const [row] = await db()
     .select({ projectId: tickets.projectId })
     .from(tickets)
@@ -433,6 +587,8 @@ export async function eraseTicket(principal: Principal, ticketId: string, input:
     () => Promise.resolve({ project, ticketIds: [ticketId], email: null }),
     expected,
     { scope: "ticket", ticket: numbered?.number ?? null },
+    "data.erase",
+    { requireJunk: requireJunk === true },
   );
 }
 export async function eraseRequester(principal: Principal, projectId: string, input: unknown) {
@@ -451,4 +607,68 @@ export async function eraseRequester(principal: Principal, projectId: string, in
     expected,
     { scope: "requester", requester: digest(email) },
   );
+}
+
+// Permanently removes one quarantined inbound mail. The ingress row lock serializes with restore and processing;
+// the project lock follows the same order as other erasures, and the raw object is removed only after commit and only
+// if no remaining row refers to its key.
+export async function eraseJunkIngress(principal: Principal, ingressId: string) {
+  if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
+  const mailId = id.parse(ingressId);
+  const allowed = allowedProjectIds(principal, "data.erase");
+  if (allowed.length === 0) throw new DomainError("not_found", 404);
+  const [candidate] = await db()
+    .select({ projectId: ingress.projectId })
+    .from(ingress)
+    .where(and(eq(ingress.id, mailId), inArray(ingress.projectId, allowed)));
+  if (!candidate) throw new DomainError("not_found", 404);
+  const rawObjectKey = await db().transaction(async (tx) => {
+    await lockErasureProject(tx, candidate.projectId);
+    const [entry] = await tx
+      .select({
+        id: ingress.id,
+        projectId: ingress.projectId,
+        state: ingress.state,
+        ticketId: ingress.ticketId,
+        rawObjectKey: ingress.rawObjectKey,
+      })
+      .from(ingress)
+      .where(and(eq(ingress.id, mailId), eq(ingress.projectId, candidate.projectId)))
+      .for("update");
+    if (!entry) throw new DomainError("not_found", 404);
+    if (entry.state !== "junk" || entry.ticketId !== null) throw new DomainError("conflict", 409);
+    const [job] = await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(eq(jobs.projectId, entry.projectId), sql`${jobs.payload}->>'ingressId' = ${entry.id}`),
+      )
+      .limit(1);
+    if (job)
+      await tx
+        .delete(jobs)
+        .where(
+          and(
+            eq(jobs.projectId, entry.projectId),
+            sql`${jobs.payload}->>'ingressId' = ${entry.id}`,
+          ),
+        );
+    const [deleted] = await tx
+      .delete(ingress)
+      .where(and(eq(ingress.id, entry.id), eq(ingress.state, "junk"), isNull(ingress.ticketId)))
+      .returning({ id: ingress.id });
+    if (!deleted) throw new DomainError("conflict", 409);
+    await tx.insert(audit).values({
+      projectId: entry.projectId,
+      actorId: principal.id,
+      action: "data.erase",
+      targetId: entry.id,
+      detail: { scope: "junk-ingress" },
+    });
+    await journalErasure(tx, entry.projectId, "junk-ingress", { ingressIds: [entry.id] });
+    return entry.rawObjectKey;
+  });
+  await exportJournalSoon();
+  const objects = await removeObjects([rawObjectKey]);
+  return { erased: true as const, objects };
 }

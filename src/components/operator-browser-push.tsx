@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
+import { PushDeviceInventory } from "./push-device-inventory";
 import { Group } from "./form";
 
 const capabilities = z
@@ -151,7 +152,6 @@ export function OperatorBrowserPush({ labels, accountId }: OperatorBrowserPushPr
   const installation = useRef<string | null>(null);
   const supported = useRef(false);
   const permission = useRef<NotificationPermission | null>(null);
-  const mounted = useRef(false);
   const [status, setStatus] = useState<DisplayStatus>("loading");
   const [canEnable, setCanEnable] = useState(false);
   const [hasSubscription, setHasSubscription] = useState(false);
@@ -159,19 +159,20 @@ export function OperatorBrowserPush({ labels, accountId }: OperatorBrowserPushPr
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    mounted.current = true;
+    let activeEffect = true;
+    const isCurrent = () => activeEffect;
     const updateStatus = (next: DisplayStatus) => {
-      if (mounted.current) setStatus(next);
+      if (isCurrent()) setStatus(next);
     };
     void (async () => {
       const currentInstallation = installationId(accountId);
       installation.current = currentInstallation;
       const storedDeviceId = readDeviceId(currentInstallation);
-      if (mounted.current) setDeviceId(storedDeviceId);
+      setDeviceId(storedDeviceId);
 
       supported.current = browserSupportsPush();
       if (!supported.current) {
-        updateStatus(storedDeviceId ? "enabled" : "unsupported");
+        updateStatus("unsupported");
         return;
       }
 
@@ -183,8 +184,9 @@ export function OperatorBrowserPush({ labels, accountId }: OperatorBrowserPushPr
         ? await capabilityResponse.json().catch(() => null)
         : null;
       const key = discoveredWebPushKey(capabilityBody);
+      if (!isCurrent()) return;
       publicKey.current = key;
-      if (mounted.current) setCanEnable(key !== null);
+      setCanEnable(key !== null);
 
       let foundSubscription = false;
       let knownDeviceId = storedDeviceId;
@@ -195,47 +197,48 @@ export function OperatorBrowserPush({ labels, accountId }: OperatorBrowserPushPr
         let subscription = registration ? await registration.pushManager.getSubscription() : null;
         foundSubscription = subscription !== null;
 
-        // A changed VAPID key invalidates the old endpoint. Replace it only after discovery
-        // confirms the new key; partial/older discovery never destroys an existing subscription.
+        // A revoked server registration stays revoked until the operator explicitly opts in.
+        // Match the server record before trusting a subscription or a cached row id.
+        let active = false;
+        if (knownDeviceId) {
+          const response = await fetch("/api/v1/me/push-devices", { cache: "no-store" });
+          if (!response.ok) throw new Error("Cannot verify push registration");
+          const records = z
+            .array(z.object({ id: z.uuid(), revokedAt: z.string().nullable() }))
+            .parse(await response.json());
+          active = records.some((row) => row.id === knownDeviceId && row.revokedAt === null);
+        }
+        if (!isCurrent()) return;
         const expectedKey = key ? decodeApplicationServerKey(key) : null;
         const currentKey = subscription?.options.applicationServerKey;
-        if (
-          subscription &&
-          expectedKey &&
+        const changedKey =
           currentKey &&
+          expectedKey &&
           (currentKey.byteLength !== expectedKey.byteLength ||
-            expectedKey.some((byte, index) => byte !== new Uint8Array(currentKey)[index]))
-        ) {
-          const oldDeviceId =
-            knownDeviceId ?? (await registerSubscription(subscription, currentInstallation));
-          await revokeDevice(oldDeviceId);
+            expectedKey.some((byte, index) => byte !== new Uint8Array(currentKey)[index]));
+        if (!active || changedKey || !subscription) {
+          if (active && knownDeviceId) await revokeDevice(knownDeviceId);
+          if (subscription) await subscription.unsubscribe();
           saveDeviceId(currentInstallation, null);
           knownDeviceId = null;
-          if (mounted.current) setDeviceId(null);
-          await subscription.unsubscribe();
+          if (isCurrent()) setDeviceId(null);
           subscription = null;
           foundSubscription = false;
         }
-
-        if (subscription && key && !storedDeviceId) {
-          const registeredId = await registerSubscription(subscription, currentInstallation);
-          saveDeviceId(currentInstallation, registeredId);
-          if (mounted.current) setDeviceId(registeredId);
-        }
-        if (!mounted.current) return;
+        if (!isCurrent()) return;
         setHasSubscription(subscription !== null);
         if (subscription || knownDeviceId) updateStatus("enabled");
         else if (permission.current === "denied") updateStatus("denied");
         else if (!key) updateStatus("unavailable");
         else updateStatus("disabled");
       } catch {
-        if (!mounted.current) return;
+        if (!isCurrent()) return;
         setHasSubscription(foundSubscription);
-        updateStatus(knownDeviceId ? "enabled" : key ? "error" : "unavailable");
+        updateStatus("error");
       }
     })();
     return () => {
-      mounted.current = false;
+      activeEffect = false;
     };
   }, [accountId, scope]);
 
@@ -315,43 +318,46 @@ export function OperatorBrowserPush({ labels, accountId }: OperatorBrowserPushPr
   const showDisable = hasRegistration;
 
   return (
-    <section className="connections operator-browser-push" aria-labelledby={`${titleId}-title`}>
-      <h3 id={`${titleId}-title`}>{labels.title}</h3>
-      <p className="muted">{labels.hint}</p>
-      <Group>
-        <div className="row">
-          <div className="row-label">
-            <span role="status">{statusText}</span>
+    <>
+      <section className="connections operator-browser-push" aria-labelledby={`${titleId}-title`}>
+        <h3 id={`${titleId}-title`}>{labels.title}</h3>
+        <p className="muted">{labels.hint}</p>
+        <Group>
+          <div className="row">
+            <div className="row-label">
+              <span role="status">{statusText}</span>
+            </div>
+            <div className="row-control">
+              {showEnable && (
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void enable()}
+                >
+                  {busy ? labels.loading : labels.enable}
+                </button>
+              )}
+              {showDisable && (
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void disable()}
+                >
+                  {busy ? labels.loading : labels.disable}
+                </button>
+              )}
+            </div>
           </div>
-          <div className="row-control">
-            {showEnable && (
-              <button
-                className="secondary"
-                type="button"
-                disabled={busy}
-                onClick={() => void enable()}
-              >
-                {busy ? labels.loading : labels.enable}
-              </button>
-            )}
-            {showDisable && (
-              <button
-                className="secondary"
-                type="button"
-                disabled={busy}
-                onClick={() => void disable()}
-              >
-                {busy ? labels.loading : labels.disable}
-              </button>
-            )}
-          </div>
-        </div>
-      </Group>
-      {status === "error" && (
-        <p className="error" role="alert">
-          {labels.error}
-        </p>
-      )}
-    </section>
+        </Group>
+        {status === "error" && (
+          <p className="error" role="alert">
+            {labels.error}
+          </p>
+        )}
+      </section>
+      <PushDeviceInventory key={deviceId ?? "unregistered"} currentDeviceId={deviceId} />
+    </>
   );
 }

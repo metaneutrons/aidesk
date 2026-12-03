@@ -346,11 +346,11 @@ describe("an archived project takes nothing in", () => {
       pendingSince: new Date(Date.now() - 10 * 3_600_000),
     });
     await archiveProject(await asPerson(userIds.manager), projectP);
-    await scanResponseClock(new Date(), 500);
+    await scanResponseClock(new Date(), 500, [projectP]);
     const [archivedRow] = await db().select().from(tickets).where(eq(tickets.id, waiting));
     expect(archivedRow?.warnedFor).toBeNull();
     await restoreProject(ownerPrincipal, projectP);
-    await scanResponseClock(new Date(), 500);
+    await scanResponseClock(new Date(), 500, [projectP]);
     const [openRow] = await db().select().from(tickets).where(eq(tickets.id, waiting));
     expect(openRow?.warnedFor).not.toBeNull();
   });

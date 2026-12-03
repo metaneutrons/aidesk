@@ -20,3 +20,16 @@
 .loadState {
     margin: 0;
 }
+
+.conflict {
+    display: grid;
+    gap: 8px;
+    min-inline-size: 0;
+    margin-block: 12px;
+}
+
+.conflict button {
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

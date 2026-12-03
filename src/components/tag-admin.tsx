@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
@@ -8,33 +9,24 @@ import { normalizeTag, tagAdminOut, tagPattern, tagStyle } from "../domain/tags"
 // The tags of a project with the number of tickets and a colour each: renamed, merged into another, coloured and
 // removed from all tickets. Removing asks first and names the number of tickets that it concerns.
 const listSchema = z.array(tagAdminOut);
-type Entry = z.infer<typeof tagAdminOut>;
 type Problem = "conflict" | "stale" | "missing" | "error";
 export function TagAdmin({ projectId, name }: { projectId: string; name: string }) {
   const t = useTranslations();
   const titleId = useId();
-  const [tags, setTags] = useState<Entry[] | null>(null);
   const [renaming, setRenaming] = useState<{ tag: string; to: string } | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [done, setDone] = useState<number | null>(null);
   const base = `/api/v1/projects/${projectId}/tag-admin`;
-  const load = useCallback(
-    async (current: () => boolean = () => true) => {
-      const response = await fetch(base).catch(() => null);
-      const parsed = response?.ok ? listSchema.safeParse(await response.json()) : null;
-      if (parsed?.success && current()) setTags(parsed.data);
-    },
-    [base],
-  );
-  useEffect(() => {
-    const run = { current: true };
-    void load(() => run.current);
-    return () => {
-      run.current = false;
-    };
-  }, [load]);
-  if (tags === null) return null;
+  const { data: tags, problem: loadProblem, load } = useSettingsResource(base, listSchema);
+  if (tags === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("tagAdminTitle", { project: name })}
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   async function send(path: string, payload: object) {
     const response = await fetch(`${base}${path}`, {
       method: "POST",

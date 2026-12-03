@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
 import { calendarOf, clockMillis, type BusinessCalendar } from "../domain/business-hours";
@@ -43,7 +43,12 @@ export async function listTickets(
   requested: string[] = [],
   limit: number = listStep,
   // Only the tickets of a priority or a category; the category is matched in any case.
-  only: { priority?: string | undefined; category?: string | undefined } = {},
+  only: {
+    priority?: string | undefined;
+    category?: string | undefined;
+    reminders?: boolean;
+    afterReminderId?: string | undefined;
+  } = {},
 ) {
   const filtered = await activeProjectIds(
     principal,
@@ -58,6 +63,12 @@ export async function listTickets(
       and(
         inArray(tickets.projectId, filtered),
         isNull(tickets.junkAt),
+        only.reminders
+          ? and(isNotNull(tickets.remindAt), ne(tickets.status, "resolved"))
+          : undefined,
+        only.reminders && only.afterReminderId
+          ? gt(tickets.id, id.parse(only.afterReminderId))
+          : undefined,
         only.priority === undefined
           ? undefined
           : eq(tickets.priority, z.enum(priorities).parse(only.priority)),
@@ -66,7 +77,11 @@ export async function listTickets(
           : sql`lower(${tickets.category}) = lower(${only.category})`,
       ),
     )
-    .orderBy(sql`${tickets.pendingSince} asc nulls last`, desc(tickets.updatedAt))
+    .orderBy(
+      ...(only.reminders
+        ? [asc(tickets.id)]
+        : [sql`${tickets.pendingSince} asc nulls last`, desc(tickets.updatedAt)]),
+    )
     .limit(clampLimit(limit));
 }
 // What needs attention, counted in the database over every ticket of the

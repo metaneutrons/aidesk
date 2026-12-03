@@ -74,7 +74,8 @@ test("does not silently clip typed text beyond the AI context limit", async ({
   desk,
   signIn,
 }) => {
-  const ticket = desk.projects.alpha.tickets[0];
+  // Drafts are autosaved across browser contexts. Keep the oversized input away from the ticket used by the provider-response checks.
+  const ticket = desk.projects.alpha.tickets[1];
   let requests = 0;
   await page.route(`**/api/v1/tickets/${ticket}/draft-assist`, async (route) => {
     requests += 1;

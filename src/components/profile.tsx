@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
-import { useRouter } from "next/navigation";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useSetZone } from "./time-zone";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
@@ -13,7 +14,7 @@ const profileSchema = z.object({
 });
 export function Profile() {
   const t = useTranslations();
-  const router = useRouter();
+  const updateZone = useSetZone();
   const titleId = useId();
   const [stored, setStored] = useState<z.infer<typeof profileSchema> | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -26,20 +27,18 @@ export function Profile() {
     setSignature(profile.signature ?? "");
     setTimeZone(profile.timeZone ?? "");
   };
-  // In development React runs the effect twice; the answer of the first run is dropped, so that it does not replace
-  // what a person has begun to type.
+  const resource = useSettingsResource("/api/v1/me/profile", profileSchema);
   useEffect(() => {
-    const run = { current: true };
-    void (async () => {
-      const response = await fetch("/api/v1/me/profile").catch(() => null);
-      const parsed = response?.ok ? profileSchema.safeParse(await response.json()) : null;
-      if (parsed?.success && run.current) show(parsed.data);
-    })();
-    return () => {
-      run.current = false;
-    };
-  }, []);
-  if (stored === null) return null;
+    if (resource.data) show(resource.data);
+  }, [resource.data]);
+  if (!stored || resource.problem)
+    return (
+      <SettingsLoadState
+        title={t("profileTitle")}
+        problem={resource.problem}
+        retry={resource.load}
+      />
+    );
   const changed =
     displayName.trim() !== (stored.displayName ?? "") ||
     signature.trim() !== (stored.signature ?? "") ||
@@ -68,7 +67,7 @@ export function Profile() {
               show(parsed.data);
               setMessage("saved");
               // Times in the desk are shown in the zone that was just set.
-              if (parsed.data.timeZone !== stored.timeZone) router.refresh();
+              updateZone?.(parsed.data.timeZone);
             } else setMessage("error");
           })();
         }}

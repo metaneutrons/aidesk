@@ -750,20 +750,25 @@ describe("the state of linked issues", () => {
     for (const id of [open, resolved, junk]) await link(id);
     if (found) found.state = "closed";
     const now = new Date();
-    expect(await reconcileIssues(now)).toBe(1);
+    const reconcile = (at: Date, limit?: number) =>
+      reconcileIssues(at, {}, limit, undefined, projectId);
+    expect(await reconcile(now)).toBe(1);
     const states = async (id: string) =>
       (await db().select().from(ticketIssues).where(eq(ticketIssues.ticketId, id)))[0];
     expect(await states(open)).toMatchObject({ state: "closed", title: "Grey pages" });
     expect(await states(resolved)).toMatchObject({ state: "open", title: "Old title" });
     expect(await states(junk)).toMatchObject({ state: "open" });
     // Not again before the interval has passed, and then again.
-    expect(await reconcileIssues(new Date(now.getTime() + 60_000))).toBe(0);
-    expect(await reconcileIssues(new Date(now.getTime() + 16 * 60_000))).toBe(1);
+    expect(await reconcile(new Date(now.getTime() + 60_000))).toBe(0);
+    expect(await reconcile(new Date(now.getTime() + 16 * 60_000))).toBe(1);
     // The limit of a pass.
-    await db().update(ticketIssues).set({ refreshedAt: null });
+    await db()
+      .update(ticketIssues)
+      .set({ refreshedAt: null })
+      .where(eq(ticketIssues.projectId, projectId));
     const many = await ticket();
     await link(many);
-    expect(await reconcileIssues(new Date(now.getTime() + 60 * 60_000), {}, 1)).toBe(1);
+    expect(await reconcile(new Date(now.getTime() + 60 * 60_000), 1)).toBe(1);
   });
 });
 describe("what the customer sees", () => {

@@ -72,9 +72,9 @@ test("edits the configuration, checks it first, and approves what an agent propo
     await expect(section.getByText("The configuration is not valid.")).toBeVisible();
     await section.getByLabel("Time zone of the business hours").fill("Europe/Berlin");
     await section.getByRole("button", { name: "Check" }).click();
-    await expect(section.getByRole("list", { name: "Changes" })).toContainText(
-      `name: ${String(original.name)} → ${renamed}`,
-    );
+    const differences = section.getByRole("list", { name: "Changes" });
+    await expect(differences).toContainText(`Name: ${String(original.name)} → ${renamed}`);
+    await expect(differences).toContainText("Warn after: 4 hours → 3 hours");
     expect((await read()).config.name).toBe(original.name);
     await section.getByRole("button", { name: "Save", exact: true }).click();
     await expect(section.getByText("Saved.")).toBeVisible();

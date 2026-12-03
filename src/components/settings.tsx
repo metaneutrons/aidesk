@@ -2,7 +2,7 @@
 import { OperatorDevicePairing } from "./operator-device-pairing";
 import { OperatorBrowserPush } from "./operator-browser-push";
 import { OperatorProjectSettings } from "./operator-project-settings";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   Activity,
@@ -36,7 +36,7 @@ import { NewProject } from "./new-project";
 import { OwnerPasskeys } from "./owner-passkeys";
 import { UpdatesPanel } from "./updates";
 import { WorkHealthPanel } from "./work-health";
-import { actions as allActions, type Action } from "../domain/permissions";
+import { actions as allActions, type Action, type Grant } from "../domain/permissions";
 import { ProjectAgentControls, WorkspaceControls } from "./agent-controls";
 import { Configuration } from "./configuration";
 import { Connections } from "./connections";
@@ -64,7 +64,13 @@ import { Webhooks } from "./webhooks";
 import { Designs } from "./designs";
 import { Texts } from "./texts";
 import { People, type Person } from "./settings-people";
-import { SettingsShell, type Topic, type TopicGroup } from "./settings-shell";
+import {
+  publishSettingsLocation,
+  requestSettingsLeave,
+  SettingsShell,
+  type Topic,
+  type TopicGroup,
+} from "./settings-shell";
 import { Tokens } from "./settings-tokens";
 const action = z.enum(allActions);
 const personSchema = z.object({
@@ -122,10 +128,8 @@ function address(topic: string | null, project: string | null, area: SettingsAre
   if (topic && project && projectTopicIds.has(topic)) query.set("project", project);
   return `/?${query.toString()}`;
 }
-// The address is changed without telling the router of the framework (which takes a state of its own as a sign
-// that the change is none of its business): its request for fresh data, as after a change of the profile, keeps
-// asking for the page it knows, and a change of the address cannot put back a tree that is older than that data.
-const keepState = (): unknown => window.history.state;
+// Let Next synchronize its route when settings changes the address. Reusing its
+// private history state makes refresh restore the route from before the change.
 // The topic and the project that the address names; the list of an area is no topic.
 export function fromLocation(): { topic: string | null; project: string | null } {
   const query = new URLSearchParams(window.location.search);
@@ -140,6 +144,8 @@ export function Settings({
   viewerId,
   owner,
   projects,
+  settingsProjects,
+  viewerGrants,
   locale,
   initialTopic,
   initialProject,
@@ -150,6 +156,8 @@ export function Settings({
   viewerId: string;
   owner: boolean;
   projects: Project[];
+  settingsProjects: { id: string; name: string }[];
+  viewerGrants: readonly Grant[];
   locale: string;
   // The topic and the project that the address named, when the settings were opened by an address.
   initialTopic: string | null;
@@ -158,7 +166,8 @@ export function Settings({
 }) {
   const t = useTranslations();
   const [people, setPeople] = useState<Person[] | null>(null);
-  const [failure, setFailure] = useState<"settingsNoAccess" | "error" | null>(null);
+  const [directoryFailure, setDirectoryFailure] = useState(false);
+  const [failure, setFailure] = useState<"error" | "conflict" | null>(null);
   // Raised when a connection changed, so other sections that list them reload.
   const [connectionsStamp, setConnectionsStamp] = useState(0);
   // The list of the account is `account` in the address and no topic.
@@ -166,41 +175,74 @@ export function Settings({
     initialTopic === "account" ? null : initialTopic,
   );
   const [chosenProject, setChosenProject] = useState<string | null>(initialProject);
+  const locationRef = useRef<string | null>(null);
+  const loadInFlight = useRef<Promise<void> | null>(null);
   const load = useCallback(async () => {
-    const response = await fetch("/api/v1/operators").catch(() => null);
-    if (response?.status === 403) {
-      setFailure("settingsNoAccess");
-      return;
+    if (loadInFlight.current) return loadInFlight.current;
+    setDirectoryFailure(false);
+    const request = (async () => {
+      const response = await fetch("/api/v1/operators").catch(() => null);
+      const body: unknown = response?.ok ? await response.json().catch(() => null) : null;
+      const parsed = z.array(personSchema).safeParse(body);
+      if (parsed.success) setPeople(parsed.data);
+      else setDirectoryFailure(true);
+    })();
+    loadInFlight.current = request;
+    try {
+      await request;
+    } finally {
+      if (loadInFlight.current === request) loadInFlight.current = null;
     }
-    const parsed = response?.ok ? z.array(personSchema).safeParse(await response.json()) : null;
-    if (parsed?.success) {
-      setPeople(parsed.data);
-      setFailure(null);
-    } else setFailure("error");
   }, []);
-  const managed = people?.find((person) => person.id === viewerId)?.effective ?? [];
-  const held = (projectId: string): Action[] =>
-    managed.find((grant) => grant.projectId === projectId)?.actions ?? [];
-  // The account topics need nothing of the people and rights of the workspace.
-  useEffect(() => {
-    if (area === "workspace") void load();
-  }, [area, load]);
+  const held = (projectId: string): Action[] => [
+    ...(viewerGrants.find((grant) => grant.projectId === projectId)?.actions ?? []),
+  ];
   async function act(request: Promise<Response>, after: () => Promise<void>) {
     const response = await request.catch(() => null);
-    if (!response?.ok) setFailure("error");
     await after();
+    setFailure(response?.status === 409 ? "conflict" : response?.ok ? null : "error");
   }
+  const directoryLoadNotice = () => (
+    <p className="error" role="alert">
+      {t("settingsLoadFailed")}{" "}
+      <button type="button" className="secondary" onClick={() => void load()}>
+        {t("retryLoad")}
+      </button>
+    </p>
+  );
   const projectName = (projectId: string) =>
-    projects.find((project) => project.id === projectId)?.name ?? projectId;
-  const manageable = projects.filter((project) => held(project.id).includes("project.manage"));
+    settingsProjects.find((project) => project.id === projectId)?.name ??
+    projects.find((project) => project.id === projectId)?.name ??
+    projectId;
+  const availableProjects: Project[] = settingsProjects.map((project) => ({
+    ...projects.find((entry) => entry.id === project.id),
+    ...project,
+  }));
+  const manageable = availableProjects.filter((project) =>
+    held(project.id).includes("project.manage"),
+  );
   const topicsOf = (projectId: string) =>
     projectTopics.filter(([, , needs]) => needs.some((entry) => held(projectId).includes(entry)));
-  const projectChoices = projects.filter((project) => topicsOf(project.id).length > 0);
+  const projectChoices = availableProjects.filter((project) => topicsOf(project.id).length > 0);
+  const explicitProjectTopic = topic !== null && projectTopicIds.has(topic);
+  const invalidProjectRequest =
+    area === "workspace" &&
+    explicitProjectTopic &&
+    chosenProject !== null &&
+    !projectChoices.some((project) => project.id === chosenProject);
   const selected =
-    projectChoices.find((project) => project.id === chosenProject)?.id ??
-    projectChoices[0]?.id ??
-    null;
-  const noAccess = failure === "settingsNoAccess";
+    chosenProject === null
+      ? (projectChoices[0]?.id ?? null)
+      : (projectChoices.find((project) => project.id === chosenProject)?.id ?? null);
+  const unavailableProjectTopic =
+    area === "workspace" &&
+    explicitProjectTopic &&
+    selected !== null &&
+    !topicsOf(selected).some(([id]) => id === topic);
+  const blockedProjectLink = invalidProjectRequest || unavailableProjectTopic;
+  const managed = availableProjects
+    .filter((project) => held(project.id).includes("project.manage"))
+    .map((project) => ({ projectId: project.id, actions: held(project.id) }));
   const topic$ = (id: string, icon: Topic["icon"]): Topic => ({ id, label: t(label(id)), icon });
   const groups: TopicGroup[] =
     area === "account"
@@ -216,12 +258,12 @@ export function Settings({
           },
         ]
       : [];
-  if (area === "workspace" && !noAccess)
+  if (area === "workspace")
     groups.push({
       id: "workspace",
       label: t("settingsGroupWorkspace"),
       topics: [
-        topic$("people", Users),
+        ...(owner || manageable.length > 0 ? [topic$("people", Users)] : []),
         ...(owner
           ? [
               topic$("workspace", SlidersHorizontal),
@@ -239,59 +281,89 @@ export function Settings({
         ...(manageable.length > 0 ? [topic$("design", Palette)] : []),
       ],
     });
-  if (area === "workspace" && selected)
+  if (area === "workspace" && (selected || blockedProjectLink))
     groups.push({
       id: "project",
       label: t("settingsGroupProject"),
-      lead:
-        projectChoices.length > 1 ? (
-          <select
-            className="settings-project"
-            aria-label={t("project")}
-            value={selected}
-            onChange={(event) => {
-              const next = event.target.value;
-              go(topicsOf(next).some(([id]) => id === active) ? active : null, next);
-            }}
-          >
-            {projectChoices.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <p className="settings-project-name">{projectName(selected)}</p>
-        ),
-      topics: topicsOf(selected).map(([id, icon]) => topic$(id, icon)),
+      lead: blockedProjectLink ? (
+        <p className="settings-project-name">{t("settingsProjectChoose")}</p>
+      ) : projectChoices.length > 1 ? (
+        <select
+          className="settings-project"
+          aria-label={t("project")}
+          value={selected ?? ""}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (!requestSettingsLeave({ ...(topic !== null ? { from: topic } : {}), to: next }))
+              return;
+            go(topicsOf(next).some(([id]) => id === topic) ? topic : null, next);
+          }}
+        >
+          {projectChoices.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
+      ) : selected ? (
+        <p className="settings-project-name">{projectName(selected)}</p>
+      ) : null,
+      topics: selected
+        ? topicsOf(selected).map(([id, icon]) => topic$(id, icon))
+        : invalidProjectRequest && topic
+          ? [topic$(topic, projectTopics.find(([id]) => id === topic)?.[1] ?? Settings2)]
+          : [],
     });
   const available = groups.flatMap((group) => group.topics);
-  const ready = people !== null || failure !== null;
-  // A topic that is not offered (the address of a person with fewer rights, a project that is gone) opens the first one.
-  const active = available.find((entry) => entry.id === topic)?.id ?? available[0]?.id ?? "";
-  // The topics of the account need no answer; the others are shown when the rights of the person are known.
-  const waiting = area === "workspace" && !ready;
+  // A project topic from an address stays selected when its project is invalid;
+  // the detail view then offers a picker and blocks project actions.
+  const firstAvailable = available.at(0)?.id ?? "";
+  const active =
+    available.find((entry) => entry.id === topic)?.id ??
+    (blockedProjectLink ? topic : firstAvailable);
   function go(next: string | null, nextProject: string | null = selected) {
+    if (next !== topic || nextProject !== selected) setFailure(null);
     setTopic(next);
-    if (nextProject) setChosenProject(nextProject);
-    window.history.pushState(keepState(), "", address(next, nextProject, area));
+    setChosenProject(nextProject);
+    const nextAddress = address(next, nextProject, area);
+    window.history.pushState(null, "", nextAddress);
+    locationRef.current = nextAddress;
+    publishSettingsLocation(nextAddress);
   }
+  useEffect(() => {
+    if (area === "workspace" && !blockedProjectLink && (active === "people" || active === "groups"))
+      void load();
+  }, [active, area, blockedProjectLink, load]);
   // The browser's back and forward buttons move between the topics that were opened; the desk puts the part of the
   // settings into the address when they are opened and takes it off when another view is.
   useEffect(() => {
+    locationRef.current = `${window.location.pathname}${window.location.search}`;
     const follow = () => {
       if (!new URLSearchParams(window.location.search).has("settings")) return;
       const place = fromLocation();
       // An address of the other area is followed by the desk, which shows that area.
       if (areaOf(place.topic) !== area) return;
+      if (place.topic !== topic || place.project !== chosenProject) {
+        if (
+          !requestSettingsLeave({
+            ...(topic !== null ? { from: topic } : {}),
+            ...(place.topic !== null ? { to: place.topic } : {}),
+          })
+        ) {
+          if (locationRef.current) window.history.pushState(null, "", locationRef.current);
+          return;
+        }
+        setFailure(null);
+      }
       setTopic(place.topic);
-      if (place.project) setChosenProject(place.project);
+      setChosenProject(place.project);
+      locationRef.current = `${window.location.pathname}${window.location.search}`;
     };
     window.addEventListener("popstate", follow);
     return () => {
       window.removeEventListener("popstate", follow);
     };
-  }, [area]);
+  }, [area, chosenProject, topic]);
   const render = (): ReactNode => {
     const p = selected;
     const name = p ? projectName(p) : "";
@@ -331,19 +403,23 @@ export function Settings({
         );
       case "people":
         return (
-          <People
-            people={people}
-            managed={managed}
-            owner={owner}
-            viewerId={viewerId}
-            projects={projects}
-            locale={locale}
-            projectName={projectName}
-            held={held}
-            send={send}
-            act={act}
-            load={load}
-          />
+          <>
+            {directoryFailure && directoryLoadNotice()}
+            <People
+              people={people}
+              loadFailed={directoryFailure}
+              managed={managed}
+              owner={owner}
+              viewerId={viewerId}
+              projects={availableProjects}
+              locale={locale}
+              projectName={projectName}
+              held={held}
+              send={send}
+              act={act}
+              load={load}
+            />
+          </>
         );
       case "workspace":
         return (
@@ -367,7 +443,7 @@ export function Settings({
       case "projects":
         return (
           <>
-            {owner && <NewProject locale={locale} onCreated={() => void load()} />}
+            {owner && <NewProject locale={locale} />}
             <ProjectLifecycle manageable={manageable} locale={locale} owner={owner} />
           </>
         );
@@ -379,6 +455,42 @@ export function Settings({
       case "general":
         return (
           <>
+            <nav className="settings-shortcuts" aria-label={t("settingsShortcuts")}>
+              {topicsOf(p).some(([id]) => id === "connections") && (
+                <a
+                  href={address("connections", p, area)}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (requestSettingsLeave({ from: active, to: "connections" }))
+                      go("connections", p);
+                  }}
+                >
+                  {t("settingsShortcutMail")}
+                </a>
+              )}
+              {topicsOf(p).some(([id]) => id === "ai") && (
+                <a
+                  href={address("ai", p, area)}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (requestSettingsLeave({ from: active, to: "ai" })) go("ai", p);
+                  }}
+                >
+                  {t("settingsShortcutAi")}
+                </a>
+              )}
+              {topicsOf(p).some(([id]) => id === "data") && (
+                <a
+                  href={address("data", p, area)}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    if (requestSettingsLeave({ from: active, to: "data" })) go("data", p);
+                  }}
+                >
+                  {t("settingsShortcutData")}
+                </a>
+              )}
+            </nav>
             <Configuration
               key={p}
               projectId={p}
@@ -430,6 +542,8 @@ export function Settings({
             name={name}
             canWrite={a.includes("config.write")}
             canApprove={a.includes("config.approve")}
+            canManageConnections={a.includes("integration.manage")}
+            workspaceEnabled={workspaceEnabled}
             connectionsStamp={connectionsStamp}
           />
         );
@@ -484,17 +598,26 @@ export function Settings({
           </>
         );
       case "groups":
-        return (
-          <GroupsPanel
-            key={p}
-            projectId={p}
-            name={name}
-            held={a}
-            people={(people ?? []).filter((person) => person.active)}
-            onChanged={() => {
-              void load();
-            }}
-          />
+        return people === null ? (
+          directoryFailure ? (
+            directoryLoadNotice()
+          ) : (
+            <p className="muted">{t("loading")}</p>
+          )
+        ) : (
+          <>
+            {directoryFailure && directoryLoadNotice()}
+            <GroupsPanel
+              key={p}
+              projectId={p}
+              name={name}
+              held={a}
+              people={people.filter((person) => person.active)}
+              onChanged={() => {
+                void load();
+              }}
+            />
+          </>
         );
       case "webhooks":
         return <Webhooks key={p} projectId={p} name={name} locale={locale} />;
@@ -519,7 +642,11 @@ export function Settings({
     }
     return null;
   };
-  const current = available.find((entry) => entry.id === active);
+  const current =
+    available.find((entry) => entry.id === active) ??
+    (blockedProjectLink && topic
+      ? topic$(topic, projectTopics.find(([id]) => id === topic)?.[1] ?? Settings2)
+      : undefined);
   return (
     <section className="settings" aria-label={t(area === "account" ? "account" : "settings")}>
       <SettingsShell
@@ -536,20 +663,82 @@ export function Settings({
         }}
         heading={
           <>
-            <h2>{current?.label}</h2>
+            <h2 tabIndex={-1}>{current?.label}</h2>
             {projectTopicIds.has(active) && selected && (
               <p className="muted">{projectName(selected)}</p>
             )}
-            {noAccess && <p className="muted">{t("settingsNoAccess")}</p>}
-            {failure === "error" && (
+            {failure && (
               <p className="error" role="alert">
-                {t("error")}
+                {t(failure === "conflict" ? "settingsGrantConflict" : "error")}
               </p>
             )}
           </>
         }
       >
-        {waiting ? <p className="muted">{t("loading")}</p> : render()}
+        {blockedProjectLink ? (
+          <section
+            className="settings-project-required"
+            aria-labelledby="settings-project-required-title"
+          >
+            <h3 id="settings-project-required-title">
+              {t(
+                unavailableProjectTopic
+                  ? "settingsTopicUnavailableTitle"
+                  : "settingsProjectRequired",
+              )}
+            </h3>
+            <p className="error" role="alert">
+              {t(unavailableProjectTopic ? "settingsTopicUnavailable" : "settingsInvalidProject")}
+            </p>
+            <label>
+              {t("project")}
+              <select
+                aria-label={t("project")}
+                value={invalidProjectRequest ? "" : (selected ?? "")}
+                onChange={(event) => {
+                  const next = event.target.value;
+                  if (!requestSettingsLeave({ from: active, to: next })) return;
+                  const topics = topicsOf(next);
+                  const nextTopic = topics.some(([id]) => id === topic)
+                    ? topic
+                    : (topics[0]?.[0] ?? null);
+                  go(nextTopic, next);
+                }}
+              >
+                {invalidProjectRequest && (
+                  <option value="" disabled>
+                    {t("settingsProjectChoose")}
+                  </option>
+                )}
+                {projectChoices.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {selected && topicsOf(selected).length > 0 && (
+              <nav className="settings-project-correction" aria-label={t("settingsTopics")}>
+                <p>{t("settingsChooseAvailableTopic")}</p>
+                {topicsOf(selected).map(([id, Icon]) => (
+                  <a
+                    key={id}
+                    href={address(id, selected, area)}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      if (requestSettingsLeave({ from: active, to: id })) go(id, selected);
+                    }}
+                  >
+                    <Icon size={16} aria-hidden />
+                    {t(label(id))}
+                  </a>
+                ))}
+              </nav>
+            )}
+          </section>
+        ) : (
+          render()
+        )}
       </SettingsShell>
     </section>
   );

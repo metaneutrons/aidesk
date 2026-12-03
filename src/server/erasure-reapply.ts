@@ -1,4 +1,4 @@
-import { reapplyTicketErasure } from "./erasure";
+import { reapplyJunkIngress, reapplyTicketErasure } from "./erasure";
 import { readErasureJournal, type JournalEntry } from "./erasure-journal";
 import { reapplyMessageErasure } from "./message-erasure";
 import { reapplyProjectDeletion } from "./project-delete";
@@ -10,6 +10,9 @@ export interface Reapplied {
   entries: number;
   tickets: number;
   messages: number;
+  ingress: number;
+  drafts: number;
+  portalRecords: number;
   projects: number;
   failed: { id: string; kind: JournalEntry["kind"] }[];
 }
@@ -23,6 +26,9 @@ export async function reapplyErasures(
     entries: entries.length,
     tickets: 0,
     messages: 0,
+    ingress: 0,
+    drafts: 0,
+    portalRecords: 0,
     projects: 0,
     failed: [],
   };
@@ -32,10 +38,17 @@ export async function reapplyErasures(
         result.projects += (await reapplyProjectDeletion(entry.projectId)).projects;
       else if (entry.kind === "message" && entry.messageId)
         result.messages += (await reapplyMessageErasure(entry.messageId)).messages;
-      else if (entry.kind === "tickets" || entry.kind === "requester")
-        result.tickets += (
-          await reapplyTicketErasure(entry.projectId, entry.ticketIds, entry.requester ?? null)
-        ).tickets;
+      else if (entry.kind === "junk-ingress") {
+        const ingressId = entry.ingressIds[0];
+        if (!ingressId) throw new Error("junk_ingress_id_missing");
+        result.ingress += (await reapplyJunkIngress(entry.projectId, ingressId)).ingress;
+      } else if (entry.kind === "tickets" || entry.kind === "requester") {
+        const replayed = await reapplyTicketErasure(entry.projectId, entry);
+        result.tickets += replayed.tickets;
+        result.ingress += replayed.ingress;
+        result.drafts += replayed.drafts;
+        result.portalRecords += replayed.portalRecords;
+      }
     } catch {
       result.failed.push({ id: entry.id, kind: entry.kind });
     }

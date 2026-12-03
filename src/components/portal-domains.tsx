@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
@@ -15,27 +16,19 @@ const domainSchema = z.object({
 const checkedSchema = domainSchema.extend({
   result: z.enum(["verified", "record_missing", "dns_error"]),
 });
-type Domain = z.infer<typeof domainSchema>;
 type Message =
   "added" | "removed" | "verified" | "record_missing" | "dns_error" | "taken" | "error";
+const rowsSchema = z.array(domainSchema);
 export function PortalDomains({ projectId, name }: { projectId: string | null; name: string }) {
   const t = useTranslations();
   const titleId = useId();
   const base = projectId
     ? `/api/v1/projects/${projectId}/portal-domains`
     : "/api/v1/portal-domains";
-  const [rows, setRows] = useState<Domain[] | null>(null);
   const [host, setHost] = useState("");
   const [message, setMessage] = useState<{ text: Message; host: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const response = await fetch(base).catch(() => null);
-    const parsed = response?.ok ? z.array(domainSchema).safeParse(await response.json()) : null;
-    if (parsed?.success) setRows(parsed.data);
-  }, [base]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { data: rows, problem: loadProblem, load } = useSettingsResource(base, rowsSchema);
   async function send(path: string, body: unknown, done: (response: Response) => Promise<Message>) {
     setBusy(true);
     setMessage(null);
@@ -49,7 +42,18 @@ export function PortalDomains({ projectId, name }: { projectId: string | null; n
     await load();
     setBusy(false);
   }
-  if (rows === null) return null;
+  if (rows === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={
+          projectId
+            ? t("portalDomainsTitle", { project: name })
+            : t("portalDomainsTitleInstallation")
+        }
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   return (
     <section className="connections portal-domains" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>

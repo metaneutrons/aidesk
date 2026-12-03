@@ -1,4 +1,3 @@
-import { brandingOfPage } from "../../../server/branding";
 import { textOn } from "../../../domain/branding";
 import { getLimits } from "../../../server/limits";
 import type { Metadata } from "next";
@@ -7,7 +6,7 @@ import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { negotiateLocale, type Locale } from "../../../domain/locale";
 import { DomainError } from "../../../server/errors";
-import { getPortalTicket } from "../../../server/portal";
+import { getBrandedPortalPage } from "../../../server/branding";
 import { portalHost } from "../../../server/portal-domains";
 import { activeTexts } from "../../../server/texts";
 import { portalMessageKeys } from "../../../domain/texts";
@@ -24,18 +23,18 @@ export const metadata: Metadata = {
 export default async function PortalPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   let locale: Locale = negotiateLocale((await headers()).get("accept-language"));
-  let view;
+  let page;
   try {
     const sent = await headers();
     // On a name of the customer page only the links that belong to it open.
     const host = await portalHost(sent.get("x-forwarded-host") ?? sent.get("host"));
-    view = await getPortalTicket(token, locale, host);
+    page = await getBrandedPortalPage(token, locale, host);
   } catch (error) {
     if (!(error instanceof DomainError)) throw error;
   }
-  // A project that fixed the language of its page gets that language; the others the one of the browser.
-  const branding = view ? await brandingOfPage(view.projectId) : null;
-  if (branding?.language) locale = branding.language;
+  const view = page?.view,
+    branding = page?.branding;
+  locale = page?.locale ?? locale;
   // The project's own wording replaces the built-in text of the page.
   const own = view ? await activeTexts(view.projectId, locale) : {};
   const limits = await getLimits();

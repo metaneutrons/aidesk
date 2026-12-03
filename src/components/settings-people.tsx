@@ -6,6 +6,7 @@ import { Actions, Group, Row } from "./form";
 import { Invite } from "./invite";
 import { operatorRoles, roleOf, within, type OperatorRole } from "../domain/roles";
 import { useState } from "react";
+import { PushDeviceInventory } from "./push-device-inventory";
 export interface Person {
   id: string;
   name: string;
@@ -28,6 +29,7 @@ const roleLabels: Record<OperatorRole | "custom", string> = {
 // person and, for the owner, the addition of an operator by hand.
 export function People({
   people,
+  loadFailed,
   managed,
   owner,
   viewerId,
@@ -40,6 +42,7 @@ export function People({
   load,
 }: {
   people: Person[] | null;
+  loadFailed: boolean;
   managed: { projectId: string; actions: Action[] }[];
   owner: boolean;
   viewerId: string;
@@ -54,10 +57,33 @@ export function People({
   const t = useTranslations();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [createError, setCreateError] = useState(false);
+  const [openInventories, setOpenInventories] = useState<Set<string>>(() => new Set());
+  const saveGrant = (person: Person, projectId: string, next: Action[]) => {
+    const current = person.grants.find((entry) => entry.projectId === projectId)?.actions ?? [];
+    const scope = held(projectId);
+    const desired = [
+      ...current.filter((entry) => !scope.includes(entry)),
+      ...next.filter((entry) => scope.includes(entry)),
+    ];
+    const add = desired.filter((entry) => !current.includes(entry));
+    const remove = current.filter((entry) => !desired.includes(entry));
+    void act(
+      send(`/operators/${person.id}/grants`, {
+        projectId,
+        expectedActions: current,
+        add,
+        remove,
+      }),
+      load,
+    );
+  };
   return (
     <>
       {people === null ? (
-        <p className="muted">{t("loading")}</p>
+        loadFailed ? null : (
+          <p className="muted">{t("loading")}</p>
+        )
       ) : (
         <div>
           <div className="table-scroll" role="region" aria-label={t("operatorsTitle")} tabIndex={0}>
@@ -103,13 +129,12 @@ export function People({
                             value={role}
                             onChange={(event) => {
                               const next = event.target.value as OperatorRole;
-                              void act(
-                                send(`/operators/${person.id}/grants`, {
-                                  projectId: grant.projectId,
-                                  actions: within(operatorRoles[next], held(grant.projectId)),
-                                }),
-                                load,
-                              );
+                              saveGrant(person, grant.projectId, [
+                                ...current.filter(
+                                  (entry) => !held(grant.projectId).includes(entry),
+                                ),
+                                ...within(operatorRoles[next], held(grant.projectId)),
+                              ]);
                             }}
                           >
                             {role === "custom" && <option value="custom">{t("roleCustom")}</option>}
@@ -138,15 +163,7 @@ export function People({
                               held={held(grant.projectId)}
                               value={current}
                               onChange={(next) => {
-                                void act(
-                                  send(`/operators/${person.id}/grants`, {
-                                    projectId: grant.projectId,
-                                    actions: next.filter((entry) =>
-                                      held(grant.projectId).includes(entry),
-                                    ),
-                                  }),
-                                  load,
-                                );
+                                saveGrant(person, grant.projectId, next);
                               }}
                             />
                             {person.groups.some((entry) => entry.projectId === grant.projectId) && (
@@ -165,6 +182,23 @@ export function People({
                     })}
                     {owner && (
                       <td>
+                        <details
+                          className="push-inventory-disclosure"
+                          onToggle={(event) => {
+                            const open = event.currentTarget.open;
+                            setOpenInventories((current) => {
+                              const next = new Set(current);
+                              if (open) next.add(person.id);
+                              else next.delete(person.id);
+                              return next;
+                            });
+                          }}
+                        >
+                          <summary>{t("pushInventory")}</summary>
+                          {openInventories.has(person.id) && (
+                            <PushDeviceInventory operatorId={person.id} />
+                          )}
+                        </details>
                         {!person.owner && person.id !== viewerId && (
                           <button
                             type="button"
@@ -202,14 +236,26 @@ export function People({
           className="stack"
           onSubmit={(event) => {
             event.preventDefault();
-            void act(send("/operators", { name, email }), async () => {
-              setName("");
-              setEmail("");
-              await load();
-            });
+            setCreateError(false);
+            void send("/operators", { name, email })
+              .catch(() => null)
+              .then(async (response) => {
+                if (!response?.ok) {
+                  setCreateError(true);
+                  return;
+                }
+                setName("");
+                setEmail("");
+                await load();
+              });
           }}
         >
           <h3>{t("operatorAdd")}</h3>
+          {createError && (
+            <p className="error" role="alert">
+              {t("operatorCreateError")}
+            </p>
+          )}
           <Group note={t("operatorAddHint")}>
             <Row label={t("name")}>
               {(props) => (

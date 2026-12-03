@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { mayGrantOutboundMail } from "../domain/outbound-mail";
@@ -15,7 +16,7 @@ const tokenSchema = z.object({
   managed: z.boolean(),
   expiresAt: z.string(),
 });
-type Token = z.infer<typeof tokenSchema>;
+const tokensSchema = z.array(tokenSchema);
 const tokenLabels: Record<TokenRole | "custom", string> = {
   read: "tokenRoleRead",
   readFiles: "tokenRoleReadFiles",
@@ -41,7 +42,7 @@ export function Tokens({
 }) {
   const t = useTranslations();
   const zone = useZone();
-  const [tokens, setTokens] = useState<Token[]>([]);
+
   const [tokenName, setTokenName] = useState("");
   const [tokenRole, setTokenRole] = useState<TokenRole>("read");
   const [tokenDays, setTokenDays] = useState(30);
@@ -49,22 +50,28 @@ export function Tokens({
   const [managedCreated, setManagedCreated] = useState(false);
   const [issued, setIssued] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const loadTokens = useCallback(async () => {
-    const response = await fetch(`/api/v1/projects/${projectId}/agents`).catch(() => null);
-    const parsed = response?.ok ? z.array(tokenSchema).safeParse(await response.json()) : null;
-    setTokens(parsed?.success ? parsed.data : []);
-  }, [projectId]);
-  useEffect(() => {
-    setIssued(null);
-    setManagedCreated(false);
-    void loadTokens();
-  }, [loadTokens]);
+  const {
+    data: tokens,
+    problem,
+    load: loadTokens,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/agents`, tokensSchema);
+  const issuedNotice = issued && (
+    <div className="issued-token" role="status">
+      <p>{t("tokenShownOnce")}</p>
+      <code>{issued}</code>
+    </div>
+  );
+  if (!tokens || problem)
+    return (
+      <>
+        <SettingsLoadState title={t("tokensTitle")} problem={problem} retry={loadTokens} />
+        {issuedNotice}
+      </>
+    );
   const canIssueOutbound = !tokenManaged && mayGrantOutboundMail(held);
   const selectedRole = tokenRole === "outbound" && !canIssueOutbound ? "read" : tokenRole;
   const fieldId = `tokens-${projectId}`;
-  const setFailure = (_: "error") => {
-    setFailed(true);
-  };
+
   return (
     <section className="connections tokens" aria-labelledby={`${fieldId}-title`}>
       <h3 id={`${fieldId}-title`}>{t("tokensTitle")}</h3>
@@ -113,6 +120,7 @@ export function Tokens({
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
+          setFailed(false);
           setIssued(null);
           setManagedCreated(false);
           void (async () => {
@@ -124,7 +132,7 @@ export function Tokens({
               if (created?.ok) {
                 setManagedCreated(true);
                 setTokenName("");
-              } else setFailure("error");
+              } else setFailed(true);
               await loadTokens();
               return;
             }
@@ -142,7 +150,7 @@ export function Tokens({
             if (parsed?.success) {
               setIssued(parsed.data.token);
               setTokenName("");
-            } else setFailure("error");
+            } else setFailed(true);
             await loadTokens();
           })();
         }}
@@ -154,6 +162,7 @@ export function Tokens({
             checked={tokenManaged}
             onChange={(checked) => {
               setTokenManaged(checked);
+              setFailed(false);
               setIssued(null);
               setManagedCreated(false);
             }}
@@ -219,12 +228,7 @@ export function Tokens({
             {t("managedCreated")}
           </p>
         )}
-        {issued && (
-          <div className="issued-token" role="status">
-            <p>{t("tokenShownOnce")}</p>
-            <code>{issued}</code>
-          </div>
-        )}
+        {issuedNotice}
       </form>
     </section>
   );

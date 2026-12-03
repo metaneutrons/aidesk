@@ -1,38 +1,26 @@
 "use client";
-import { useCallback, useEffect, useId, useState } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { z } from "zod";
 import { sessionList, signInOut } from "../domain/sign-in";
 import { useZone } from "./time-zone";
 // How the signed-in operator can sign in, and the sessions that are open: one can be ended, or all the others. The
 // session that shows this page is marked and is left by signing out.
-type Sessions = z.infer<typeof sessionList>["sessions"];
+
 export function SignIn({ locale }: { locale: string }) {
   const t = useTranslations();
   const zone = useZone();
   const titleId = useId();
-  const [methods, setMethods] = useState<z.infer<typeof signInOut> | null>(null);
-  const [sessions, setSessions] = useState<Sessions | null>(null);
+  const methodsRead = useSettingsResource("/api/v1/me/sign-in", signInOut);
+  const sessionsRead = useSettingsResource("/api/v1/me/sessions", sessionList);
+  const methods = methodsRead.data,
+    sessions = sessionsRead.data?.sessions;
   const [message, setMessage] = useState<"ended" | "error" | null>(null);
   const when = new Intl.DateTimeFormat(locale, {
     ...zone,
     dateStyle: "medium",
     timeStyle: "short",
   });
-  const load = useCallback(async () => {
-    const [signIn, list] = await Promise.all([
-      fetch("/api/v1/me/sign-in").catch(() => null),
-      fetch("/api/v1/me/sessions").catch(() => null),
-    ]);
-    const parsedMethods = signIn?.ok ? signInOut.safeParse(await signIn.json()) : null;
-    const parsedList = list?.ok ? sessionList.safeParse(await list.json()) : null;
-    if (parsedMethods?.success) setMethods(parsedMethods.data);
-    if (parsedList?.success) setSessions(parsedList.data.sessions);
-  }, []);
-  // In development React runs the effect twice; the answers are the same, so the later one may replace the earlier.
-  useEffect(() => {
-    void load();
-  }, [load]);
   async function end(path: string): Promise<void> {
     setMessage(null);
     const response = await fetch(`/api/v1/me/sessions/${path}`, {
@@ -41,9 +29,19 @@ export function SignIn({ locale }: { locale: string }) {
       body: "{}",
     }).catch(() => null);
     setMessage(response?.ok ? "ended" : "error");
-    await load();
+    await sessionsRead.load();
   }
-  if (methods === null || sessions === null) return null;
+  if (!methods || !sessions || methodsRead.problem || sessionsRead.problem)
+    return (
+      <SettingsLoadState
+        title={t("signInTitle")}
+        problem={methodsRead.problem ?? sessionsRead.problem}
+        retry={() => {
+          void methodsRead.load();
+          void sessionsRead.load();
+        }}
+      />
+    );
   const others = sessions.filter((entry) => !entry.current);
   const how = [
     methods.providers.length > 0

@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useId, useState, type SyntheticEvent } from "react";
+import { SettingsLoadState, useSettingsResource } from "./settings-resource";
+import { useId, useState, type SyntheticEvent } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row, Switch } from "./form";
@@ -54,6 +55,7 @@ const hookSchema = z.object({
     .nullable(),
 });
 type Hook = z.infer<typeof hookSchema>;
+const rowsSchema = z.array(hookSchema);
 export function Webhooks({
   projectId,
   name,
@@ -67,7 +69,6 @@ export function Webhooks({
   const zone = useZone();
   const titleId = useId();
   const eventsId = useId();
-  const [rows, setRows] = useState<Hook[] | null>(null);
   const [message, setMessage] = useState<
     "error" | "webhookProposed" | "webhookPinged" | "channelCreated" | null
   >(null);
@@ -81,14 +82,11 @@ export function Webhooks({
   const [working, setWorking] = useState(false);
   // The switch of the subject follows the server: a change that only proposes leaves it as it was.
   const [switching, setSwitching] = useState(false);
-  const load = useCallback(async () => {
-    const response = await fetch(`/api/v1/projects/${projectId}/webhooks`).catch(() => null);
-    const parsed = response?.ok ? z.array(hookSchema).safeParse(await response.json()) : null;
-    if (parsed?.success) setRows(parsed.data);
-  }, [projectId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const {
+    data: rows,
+    problem: loadProblem,
+    load,
+  } = useSettingsResource(`/api/v1/projects/${projectId}/webhooks`, rowsSchema);
   async function run(row: Hook, action: "ping" | "disable") {
     setMessage(null);
     const response = await fetch(`/api/v1/projects/${projectId}/webhooks/${row.id}/${action}`, {
@@ -144,7 +142,14 @@ export function Webhooks({
     await load();
     setSwitching(false);
   }
-  if (rows === null) return null;
+  if (rows === null || loadProblem)
+    return (
+      <SettingsLoadState
+        title={t("webhooksTitle", { project: name })}
+        problem={loadProblem}
+        retry={load}
+      />
+    );
   return (
     <section className="connections" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("webhooksTitle", { project: name })}</h3>

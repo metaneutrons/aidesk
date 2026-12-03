@@ -44,16 +44,7 @@ export const operatorPushRegistration = z.discriminatedUnion("platform", [
     .strict(),
 ]);
 
-export const operatorPushDeviceOut = z.object({
-  id: z.uuid(),
-  platform: z.enum(["webpush", "apns"]),
-  label: z.string(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-  lastDeliveredAt: z.iso.datetime().nullable(),
-  revokedAt: z.iso.datetime().nullable(),
-});
-
+export { operatorPushDeviceOut } from "../domain/push-device";
 export const operatorPushWakeupJob = z.object({
   notificationId: z.uuid(),
   deviceId: z.uuid(),

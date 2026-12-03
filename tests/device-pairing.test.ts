@@ -8,7 +8,11 @@ import {
   audit,
   devicePairingAttempts,
   devicePairingChallenges,
+  ingress,
+  jobs,
+  memberships,
   pairedDevices,
+  projects,
   user,
 } from "../src/server/db/schema";
 import {
@@ -21,11 +25,19 @@ import {
 import { identify } from "../src/server/principal";
 import { resetEnv } from "../src/server/env";
 import { dispatch } from "../src/server/api/router";
+import { deleteObjects, initializeStorage, objectExists, putObject } from "../src/server/storage";
 
 const run = randomUUID().slice(0, 8);
 const operatorId = "pairing-" + run;
 const otherOperatorId = "pairing-other-" + run;
+const junkProjectId = randomUUID();
+const outOfScopeProjectId = randomUUID();
 const addresses = new Set<string>();
+const junkObjectKeys = [
+  `test/pairing-${run}/restore.eml`,
+  `test/pairing-${run}/erase.eml`,
+  `test/pairing-${run}/out-of-scope.eml`,
+];
 const ipHash = (address: string) =>
   createHmac("sha256", process.env.BETTER_AUTH_SECRET ?? "")
     .update(address)
@@ -51,6 +63,7 @@ const redeem = (code: string, name: string, address: string) =>
 
 beforeAll(async () => {
   await migrate(db(), { migrationsFolder: "drizzle" });
+  await initializeStorage();
   await db()
     .insert(user)
     .values([
@@ -67,15 +80,38 @@ beforeAll(async () => {
         emailVerified: true,
       },
     ]);
+  await db()
+    .insert(projects)
+    .values([
+      { id: junkProjectId, name: "Pairing junk", slug: `pairing-junk-${run}` },
+      { id: outOfScopeProjectId, name: "Out of scope", slug: `pairing-outside-${run}` },
+    ]);
+  await db()
+    .insert(memberships)
+    .values({
+      userId: operatorId,
+      projectId: junkProjectId,
+      actions: ["project.read", "ticket.read", "ticket.junk", "data.erase"],
+    });
 }, 60_000);
 
 afterAll(async () => {
   await db()
+    .delete(jobs)
+    .where(inArray(jobs.projectId, [junkProjectId, outOfScopeProjectId]));
+  await db()
+    .delete(ingress)
+    .where(inArray(ingress.projectId, [junkProjectId, outOfScopeProjectId]));
+  await db()
     .delete(audit)
     .where(inArray(audit.actorId, [operatorId, otherOperatorId]));
   await db()
+    .delete(projects)
+    .where(inArray(projects.id, [junkProjectId, outOfScopeProjectId]));
+  await db()
     .delete(user)
     .where(inArray(user.id, [operatorId, otherOperatorId]));
+  await deleteObjects(junkObjectKeys);
   if (addresses.size > 0)
     await db()
       .delete(devicePairingAttempts)
@@ -344,8 +380,106 @@ describe("human device pairing", () => {
       );
       expect(ambient.status).toBe(403);
     } finally {
-      process.env.OPERATOR_WORKSPACE_ENABLED = original;
+      if (original === undefined) delete process.env.OPERATOR_WORKSPACE_ENABLED;
+      else process.env.OPERATOR_WORKSPACE_ENABLED = original;
       resetEnv();
     }
+  });
+
+  it("uses a paired bearer through dispatch for junk listing, restore, erase, and scope denial", async () => {
+    const challenge = await createDevicePairing(principal());
+    const baseUrl = process.env.APP_URL ?? "http://localhost:3000";
+    const address = "pairing-test-" + run + "-junk-smoke";
+    addresses.add(ipHash(address));
+    const issuedResponse = await dispatch(
+      new Request(`${baseUrl}/api/v1/pairings/redeem`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": address },
+        body: JSON.stringify({ code: challenge.code, deviceName: "Junk smoke device" }),
+      }),
+    );
+    expect(issuedResponse.status).toBe(201);
+    const issued = (await issuedResponse.json()) as { token: string };
+    const ids = [randomUUID(), randomUUID(), randomUUID()];
+    const checksums = [randomUUID(), randomUUID(), randomUUID()];
+    for (let index = 0; index < junkObjectKeys.length; index++) {
+      await putObject(
+        junkObjectKeys[index] ?? "",
+        Buffer.from(`pairing junk fixture ${run} ${String(index)}`),
+        "message/rfc822",
+      );
+    }
+    await db()
+      .insert(ingress)
+      .values([
+        {
+          id: ids[0]!,
+          projectId: junkProjectId,
+          externalKey: `pairing:${run}:restore`,
+          rawObjectKey: junkObjectKeys[0]!,
+          checksum: checksums[0]!,
+          state: "junk",
+          parsed: { from: "restore@example.test", subject: "Restore me" },
+          classification: { reason: "spam" },
+        },
+        {
+          id: ids[1]!,
+          projectId: junkProjectId,
+          externalKey: `pairing:${run}:erase`,
+          rawObjectKey: junkObjectKeys[1]!,
+          checksum: checksums[1]!,
+          state: "junk",
+          parsed: { from: "erase@example.test", subject: "Erase me" },
+          classification: { reason: "spam" },
+        },
+        {
+          id: ids[2]!,
+          projectId: outOfScopeProjectId,
+          externalKey: `pairing:${run}:outside`,
+          rawObjectKey: junkObjectKeys[2]!,
+          checksum: checksums[2]!,
+          state: "junk",
+          parsed: { from: "outside@example.test", subject: "Out of scope" },
+          classification: { reason: "spam" },
+        },
+      ]);
+
+    const bearer = { authorization: `Bearer ${issued.token}` };
+    const listing = await dispatch(
+      new Request(`${baseUrl}/api/v1/junk?project=${junkProjectId}`, { headers: bearer }),
+    );
+    expect(listing.status).toBe(200);
+    const rows = (await listing.json()) as { id: string; kind: string; canErase: boolean }[];
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: ids[0], kind: "mail", canErase: true }),
+        expect.objectContaining({ id: ids[1], kind: "mail", canErase: true }),
+      ]),
+    );
+
+    const restored = await dispatch(
+      new Request(`${baseUrl}/api/v1/junk/${ids[0]!}/restore`, { method: "POST", headers: bearer }),
+    );
+    expect(restored.status).toBe(200);
+    expect(await restored.json()).toEqual({ restored: true });
+    const [restoredEntry] = await db()
+      .select({ state: ingress.state })
+      .from(ingress)
+      .where(eq(ingress.id, ids[0]!));
+    expect(restoredEntry?.state).toBe("queued");
+
+    const erased = await dispatch(
+      new Request(`${baseUrl}/api/v1/junk/${ids[1]!}/erase`, { method: "POST", headers: bearer }),
+    );
+    expect(erased.status).toBe(200);
+    expect(await erased.json()).toMatchObject({ erased: true, objects: { removed: 1 } });
+    expect(await db().select().from(ingress).where(eq(ingress.id, ids[1]!))).toEqual([]);
+    expect(await objectExists(junkObjectKeys[1]!)).toBe(false);
+
+    const denied = await dispatch(
+      new Request(`${baseUrl}/api/v1/junk/${ids[2]!}/erase`, { method: "POST", headers: bearer }),
+    );
+    expect(denied.status).toBe(404);
+    expect(await db().select().from(ingress).where(eq(ingress.id, ids[2]!))).toHaveLength(1);
   });
 });

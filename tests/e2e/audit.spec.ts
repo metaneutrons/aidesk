@@ -30,6 +30,7 @@ test("filters the audit of a project, shows the detail of an entry and exports w
     .locator("section.audit-log")
     .filter({ has: page.getByRole("heading", { name: `Audit log` }) });
   await expect(section).toBeVisible();
+  await expect(section.getByText(/Project retention settings do not apply/)).toBeVisible();
   // Newest first: the removal of the tags, then the entry that set them.
   const rows = section.getByRole("row").filter({ hasText: "ticket.tags" });
   const row = rows.nth(1);
@@ -58,14 +59,17 @@ test("filters the audit of a project, shows the detail of an entry and exports w
     .analyze();
   expect(scan.violations.map((violation) => violation.id)).toEqual([]);
   // The export carries the filters that are applied, and the file is the table of the entries.
-  const link = section.getByRole("link", { name: /Export as CSV, audit of .* with these filters/ });
-  const href = (await link.getAttribute("href")) ?? "";
-  expect(href).toContain(`/api/v1/projects/${alpha.id}/audit/export`);
-  expect(href).toContain("action=ticket.");
-  const file = await page.request.get(href);
+  const download = page.waitForEvent("download");
+  await section
+    .getByRole("button", { name: /Export as CSV, audit of .* with these filters/ })
+    .click();
+  await download;
+  await expect(section.getByRole("status")).toContainText("CSV was downloaded");
+  const file = await page.request.get(`/api/v1/projects/${alpha.id}/audit/export?action=ticket.`);
   expect(file.status()).toBe(200);
   expect(file.headers()["content-type"]).toContain("text/csv");
   expect(file.headers()["content-disposition"]).toContain("attachment");
+  expect(file.headers()["x-audit-cut"]).toBe("false");
   const text = await file.text();
   expect(text.split("\r\n")[0]).toBe("time,actor_id,actor_name,actor_kind,action,target_id,detail");
   expect(text).toContain("ticket.tags");
@@ -84,7 +88,9 @@ test("lets the owner read the audit of the workspace and nobody else", async ({
     .filter({ has: page.getByRole("heading", { name: "Audit of the workspace" }) });
   await expect(section).toBeVisible();
   await expect(
-    section.getByRole("link", { name: /Export as CSV, audit of the workspace with these filters/ }),
+    section.getByRole("button", {
+      name: /Export as CSV, audit of the workspace with these filters/,
+    }),
   ).toBeVisible();
   const listed = z
     .object({ entries: z.array(z.object({ action: z.string() })), next: z.string().nullable() })

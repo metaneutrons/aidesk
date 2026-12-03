@@ -298,10 +298,20 @@ describe("the preferences of a person", () => {
       preferenceInput.safeParse({ preferences: [{ kind: "spam", desk: true, mail: true }] })
         .success,
     ).toBe(false);
-    expect(
-      preferenceInput.safeParse({ preferences: [{ kind: "draft", desk: true }] }).success,
-    ).toBe(false);
+    expect(preferenceInput.safeParse({ preferences: [{ kind: "draft" }] }).success).toBe(false);
     await expect(setPreferences(principal(worker), duplicate)).rejects.toThrow();
+  });
+  it("preserves independent channel changes that arrive concurrently for the same event", async () => {
+    await reset();
+    await Promise.all([
+      setPreferences(principal(worker), { preferences: [{ kind: "draft", desk: false }] }),
+      setPreferences(principal(worker), { preferences: [{ kind: "draft", mail: false }] }),
+    ]);
+    expect((await getPreferences(principal(worker))).preferences).toContainEqual({
+      kind: "draft",
+      desk: false,
+      mail: false,
+    });
   });
   it("are for people and not for agents or people who are switched off", async () => {
     for (const bad of [

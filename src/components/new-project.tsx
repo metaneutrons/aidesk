@@ -14,7 +14,7 @@ export function NewProject({
   // The language the project starts with: the one the owner reads the desk in.
   locale: string;
   // Called when the project exists, so that what lists the projects asks again.
-  onCreated: () => void;
+  onCreated?: () => void;
 }) {
   const t = useTranslations();
   const router = useRouter();
@@ -43,7 +43,7 @@ export function NewProject({
       if (!response.ok) throw new Error("create_failed");
       close();
       router.refresh();
-      onCreated();
+      onCreated?.();
     } catch {
       setFailed(true);
     } finally {

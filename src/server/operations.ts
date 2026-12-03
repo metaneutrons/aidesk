@@ -66,12 +66,14 @@ import {
   allowedProjectIds,
   isAction,
   permits,
+  settingsProjectActions,
   type Action,
   type Principal,
 } from "../domain/permissions";
 const id = z.uuid();
 // `archived`: the archived projects are left out ("hide"), listed with the others ("include") or the only ones ("only").
 export type ArchivedFilter = "hide" | "include" | "only";
+const settingsProjectActionSet = new Set<Action>(settingsProjectActions);
 export async function listProjects(principal: Principal, archived: ArchivedFilter = "hide") {
   const allowed = allowedProjectIds(principal);
   if (allowed.length === 0) return [];
@@ -120,6 +122,25 @@ export async function listProjects(principal: Principal, archived: ArchivedFilte
         : {}),
     })),
   );
+}
+// Projects with a settings topic, including projects whose grants do not also
+// include project.read. The desk uses this small projection for its settings
+// picker; the ticket list continues to use listProjects above.
+export async function listSettingsProjects(principal: Principal) {
+  if (!principal.active) return [];
+  const allowed = [
+    ...new Set(
+      principal.grants
+        .filter((grant) => grant.actions.some((action) => settingsProjectActionSet.has(action)))
+        .map((grant) => grant.projectId),
+    ),
+  ];
+  if (allowed.length === 0) return [];
+  return db()
+    .select({ id: projects.id, name: projects.name })
+    .from(projects)
+    .where(and(inArray(projects.id, allowed), isNull(projects.archivedAt)))
+    .orderBy(projects.name);
 }
 // Project behaviour that people with project.manage may change. Only the
 // listed fields are accepted; other settings are kept as they are.
@@ -861,6 +882,7 @@ export async function listJunk(principal: Principal, requested: string[] = []) {
       parsed: ingress.parsed,
       classification: ingress.classification,
       origin: ingress.origin,
+      ticketId: ingress.ticketId,
       at: ingress.receivedAt,
     })
     .from(ingress)
@@ -873,6 +895,7 @@ export async function listJunk(principal: Principal, requested: string[] = []) {
       kind: "ticket" as const,
       ...entry,
       canRestore: permits(principal, entry.projectId, "ticket.junk"),
+      canErase: principal.kind === "human" && permits(principal, entry.projectId, "data.erase"),
       mailbox: null,
       at: (entry.at ?? new Date(0)).toISOString(),
       reason: entry.reason ?? "operator",
@@ -886,6 +909,10 @@ export async function listJunk(principal: Principal, requested: string[] = []) {
       at: entry.at.toISOString(),
       reason: text(entry.classification?.reason) || "classified",
       canRestore: permits(principal, entry.projectId, "ticket.junk"),
+      canErase:
+        principal.kind === "human" &&
+        entry.ticketId === null &&
+        permits(principal, entry.projectId, "data.erase"),
       // Whether the original in an IMAP mailbox has followed into junk.
       mailbox:
         entry.origin?.kind === "imap"
@@ -1610,50 +1637,103 @@ export async function createOperator(principal: Principal, input: unknown) {
   });
   return { id: operatorId, name: values.name, email };
 }
-export const grantInput = z.object({
-  projectId: z.uuid(),
-  actions: z
-    .array(z.string())
-    .max(actions.length)
-    .transform((values) => [...new Set(values)]),
-});
+const grantActionList = z
+  .array(z.string())
+  .max(actions.length)
+  .transform((values) => [...new Set(values)]);
+export const grantInput = z
+  .object({
+    projectId: z.uuid(),
+    // Kept for existing clients. New edits send an expected snapshot and a
+    // bounded delta, so concurrent changes cannot be overwritten.
+    actions: grantActionList.optional(),
+    expectedActions: grantActionList.optional(),
+    add: grantActionList.optional(),
+    remove: grantActionList.optional(),
+  })
+  .refine(
+    (value) =>
+      (value.actions !== undefined && value.add === undefined && value.remove === undefined) ||
+      (value.actions === undefined &&
+        value.expectedActions !== undefined &&
+        (value.add !== undefined || value.remove !== undefined)),
+  );
 export async function setOperatorGrant(principal: Principal, operatorId: string, input: unknown) {
   requireHuman(principal);
   const values = grantInput.parse(input);
-  if (!permits(principal, values.projectId, "project.manage"))
-    throw new DomainError("not_found", 404);
-  const held =
-    principal.grants.find((grant) => grant.projectId === values.projectId)?.actions ?? [];
-  const granted: Action[] = [];
-  for (const action of values.actions) {
-    if (!isAction(action) || !held.includes(action)) throw new DomainError("forbidden", 403);
-    granted.push(action);
-  }
+  const projectId = values.projectId;
+  if (!permits(principal, projectId, "project.manage")) throw new DomainError("not_found", 404);
+  const held = principal.grants.find((grant) => grant.projectId === projectId)?.actions ?? [];
   const target = id.parse(operatorId);
-  const [person] = await db().select({ id: user.id }).from(user).where(eq(user.id, target));
-  if (!person) throw new DomainError("not_found", 404);
-  await db().transaction(async (tx) => {
+  return db().transaction(async (tx) => {
+    // Lock the operator row so that a missing membership row is also covered
+    // by the version check when two people grant rights at once.
+    const [person] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.id, target))
+      .for("update");
+    if (!person) throw new DomainError("not_found", 404);
+    const [membership] = await tx
+      .select({ actions: memberships.actions })
+      .from(memberships)
+      .where(and(eq(memberships.userId, target), eq(memberships.projectId, projectId)));
+    const current = membership?.actions ?? [];
+    const sameSet = (left: readonly string[], right: readonly string[]) =>
+      [...new Set(left)].sort().join("\u0000") === [...new Set(right)].sort().join("\u0000");
+    if (values.expectedActions && !sameSet(values.expectedActions, current))
+      throw new DomainError("conflict", 409);
+    const validateHeld = (requested: string[]) => {
+      for (const action of requested)
+        if (!isAction(action) || !held.includes(action)) throw new DomainError("forbidden", 403);
+      return requested as Action[];
+    };
+    let granted: Action[];
+    let added: Action[];
+    let removed: Action[];
+    if (values.actions !== undefined) {
+      const requested = validateHeld(values.actions);
+      // Old clients submit a replacement list. Keep the direct rights that
+      // this caller cannot manage, even when those clients omit them.
+      const protectedActions = current.filter((action) => !held.includes(action));
+      granted = [...new Set([...protectedActions, ...requested])];
+      added = granted.filter((action) => !current.includes(action));
+      removed = current.filter((action) => !granted.includes(action));
+    } else {
+      const additions = validateHeld(values.add ?? []);
+      const removals = validateHeld(values.remove ?? []);
+      if (additions.some((action) => removals.includes(action)))
+        throw new DomainError("invalid_input", 400);
+      if (removals.some((action) => !current.includes(action)))
+        throw new DomainError("conflict", 409);
+      added = additions.filter((action) => !current.includes(action));
+      removed = removals;
+      granted = [
+        ...current.filter((action) => !removals.includes(action)),
+        ...additions.filter((action) => !current.includes(action)),
+      ];
+    }
     if (granted.length === 0)
       await tx
         .delete(memberships)
-        .where(and(eq(memberships.userId, target), eq(memberships.projectId, values.projectId)));
+        .where(and(eq(memberships.userId, target), eq(memberships.projectId, projectId)));
     else
       await tx
         .insert(memberships)
-        .values({ userId: target, projectId: values.projectId, actions: granted })
+        .values({ userId: target, projectId, actions: granted })
         .onConflictDoUpdate({
           target: [memberships.userId, memberships.projectId],
           set: { actions: granted },
         });
     await tx.insert(audit).values({
-      projectId: values.projectId,
+      projectId,
       actorId: principal.id,
       action: "grant.set",
       targetId: target,
-      detail: { actions: granted },
+      detail: { actions: granted, added, removed },
     });
+    return { userId: target, projectId, actions: granted };
   });
-  return { userId: target, projectId: values.projectId, actions: granted };
 }
 export const activeInput = z.object({ active: z.boolean() });
 export async function setOperatorActive(principal: Principal, operatorId: string, input: unknown) {

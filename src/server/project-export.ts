@@ -5,6 +5,7 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
 import { isCompleteArchiveExport, type DeletionEligibility } from "../domain/project-exports";
+import { auditArchiveEntry } from "./audit-log";
 import { managesProject } from "./archive";
 import { db } from "./db";
 import {
@@ -225,7 +226,7 @@ export async function createProjectExport(
   add("ticket-issues.ndjson", lines(issueRows));
   add("issue-drafts.ndjson", lines(draftRows));
   add("ingress.ndjson", lines(ingressRows));
-  add("audit.ndjson", lines(auditRows));
+  add("audit.ndjson", lines(auditRows.map(auditArchiveEntry)));
   const missing: string[] = [];
   for (const key of keys) {
     let body: Buffer;

@@ -3,7 +3,12 @@ import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { identify } from "../server/principal";
 import { ticketAttention } from "../server/desk-attention";
-import { getOverview, listProjects, operatorInfo } from "../server/operations";
+import {
+  getOverview,
+  listProjects,
+  listSettingsProjects,
+  operatorInfo,
+} from "../server/operations";
 import { listOutboundProjects } from "../server/outbound-mail";
 import { listNotifications } from "../server/notifications";
 import { listViews } from "../server/views";
@@ -34,14 +39,16 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
     }
     throw error;
   }
-  const [projectList, overview, operator, notified, saved, outboundProjects] = await Promise.all([
-    listProjects(principal),
-    getOverview(principal),
-    operatorInfo(principal),
-    listNotifications(principal, { limit: "1" }),
-    listViews(principal),
-    listOutboundProjects(principal),
-  ]);
+  const [projectList, settingsProjects, overview, operator, notified, saved, outboundProjects] =
+    await Promise.all([
+      listProjects(principal),
+      listSettingsProjects(principal),
+      getOverview(principal),
+      operatorInfo(principal),
+      listNotifications(principal, { limit: "1" }),
+      listViews(principal),
+      listOutboundProjects(principal),
+    ]);
   const locale = effectiveLocale(operator.locale, requestHeaders.get("accept-language"));
   const workspaceEnabled = operatorWorkspaceEnabled();
   const serverTime = Date.now();
@@ -76,6 +83,8 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
         <Desk
           workspaceEnabled={workspaceEnabled}
           projects={projectList}
+          settingsProjects={settingsProjects}
+          viewerGrants={principal.grants}
           outboundProjects={outboundProjects}
           draftProjects={projectList.filter((project) =>
             outboundMailActions.every((action) => permits(principal, project.id, action)),
@@ -88,9 +97,7 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
           serverTime={serverTime}
           initialUnread={notified.unread}
           initialViews={saved.views}
-          settingsAvailable={
-            principal.owner || allowedProjectIds(principal, "project.manage").length > 0
-          }
+          settingsAvailable={principal.owner || settingsProjects.length > 0}
           closableProjectIds={allowedProjectIds(principal, "ticket.resolve")}
           erasableProjectIds={allowedProjectIds(principal, "data.erase")}
           initialSettings={

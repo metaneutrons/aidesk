@@ -1,4 +1,5 @@
 "use client";
+import { SettingsLoadState, type LoadProblem } from "./settings-resource";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -19,12 +20,17 @@ export function Limits() {
   const t = useTranslations();
   const router = useRouter();
   const titleId = useId();
+  const [loadProblem, setLoadProblem] = useState<LoadProblem>(null);
   const [stored, setStored] = useState<Values | null>(null);
   const [draft, setDraft] = useState<Partial<Record<LimitKey, string>>>({});
   const [message, setMessage] = useState<"saved" | "error" | null>(null);
   const load = useCallback(async (current: () => boolean = () => true) => {
     const response = await fetch("/api/v1/workspace/limits").catch(() => null);
-    const parsed = response?.ok ? limitsOutput.safeParse(await response.json()) : null;
+    const parsed = response?.ok
+      ? limitsOutput.safeParse(await response.json().catch(() => null))
+      : null;
+    if (current())
+      setLoadProblem(parsed?.success ? null : response?.status === 403 ? "denied" : "error");
     if (parsed?.success && current()) {
       setStored(parsed.data);
       setDraft({});
@@ -39,7 +45,10 @@ export function Limits() {
       current = false;
     };
   }, [load]);
-  if (stored === null) return null;
+  if (!stored || loadProblem)
+    return (
+      <SettingsLoadState title={t("limitsTitle")} problem={loadProblem} retry={() => void load()} />
+    );
   const shown = (key: LimitKey) => draft[key] ?? String(stored[key]);
   const parsed = (key: LimitKey): number | null => {
     const value = Number(shown(key));
