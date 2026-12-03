@@ -2102,6 +2102,42 @@ li.tag-chip button {
     gap: 8px;
 }
 
+.project-connections {
+    container: project-connections / inline-size;
+}
+.project-connections .connection-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 35%);
+}
+.project-connections .connection-identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.project-connections .connection-identity .tag-chip {
+    max-width: 100%;
+    white-space: normal;
+}
+.project-connections .connection-status {
+    text-align: end;
+    overflow-wrap: anywhere;
+}
+.project-connections .connection-actions {
+    grid-column: 1 / -1;
+}
+@container project-connections (min-width: 38rem) {
+    .project-connections .connection-list > li {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 8rem) auto;
+    }
+    .project-connections .connection-actions {
+        grid-column: auto;
+        justify-content: flex-end;
+    }
+}
+
 .configuration-check {
     display: flex;
     gap: 8px;
@@ -2957,6 +2993,23 @@ button.danger {
 .row-control textarea {
     width: 100%;
 }
+.notification-rules {
+    container: notification-rules / inline-size;
+}
+.notification-rules .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px 16px;
+}
+.notification-rules .row-control select {
+    width: 100%;
+    min-width: 0;
+}
+@container notification-rules (min-width: 34rem) {
+    .notification-rules .row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
+    }
+}
+
 .unit {
     display: inline-flex;
     align-items: center;
