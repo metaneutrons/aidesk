@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.1](https://github.com/metaneutrons/aidesk/compare/v0.17.0...v0.17.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* align responsive project settings controls ([#360](https://github.com/metaneutrons/aidesk/issues/360)) ([2cb895d](https://github.com/metaneutrons/aidesk/commit/2cb895d6bf5518ee10b136593f54f595416bcbb4))
+* present Apple push alerts with optional ticket subjects ([#361](https://github.com/metaneutrons/aidesk/issues/361)) ([eebea40](https://github.com/metaneutrons/aidesk/commit/eebea40a2056a0c4a67acc02f0b32efbd1c3fcd4))
+* separate the web ticket composer from the conversation ([#363](https://github.com/metaneutrons/aidesk/issues/363)) ([84e96da](https://github.com/metaneutrons/aidesk/commit/84e96da584400e352aa7310f19c9b755b6e13e9c))
+
 ## [0.17.0](https://github.com/metaneutrons/aidesk/compare/v0.16.0...v0.17.0) (2026-12-03)
 
 
