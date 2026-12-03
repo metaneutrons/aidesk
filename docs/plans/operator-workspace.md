@@ -38,6 +38,14 @@ Track each workstream through its epic and milestone issues.
 - Browser push has its own per-browser activation and VAPID configuration (`VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). It goes through the browser's push service. In-app notifications work independently of both transports.
 - Apply the additive migrations before turning on workspace features. Set `OPERATOR_WORKSPACE_ENABLED=false` on the web service and worker to suspend new workspace operations, automatic drafting and push delivery during a rollback. Existing browser/device credentials retain their established operations and revocation remains available. Keep the added tables in place so saved drafts and device revocations survive rollback.
 
+## Apple push message catalog
+
+[AIdesk’s versioned catalog](../../config/apple-push-catalog.json) defines the application title and the German and English notification bodies. The keys are stable identifiers for the delivery contract. Every public relay alert uses fixed text from the Apple app’s language catalog, without any arguments. Ticket subjects, addresses and message bodies are outside this catalog.
+
+New tickets, assignments, mentions, overdue tickets and drafts already have operator notification events. Customer replies on existing tickets and due follow-up reminders have catalog entries for their intended push alerts. An inbound message that creates a ticket uses the new-ticket alert. A message that updates an existing ticket uses the reply alert once that trigger is wired.
+
+The catalog and its CI check precede integration with the server, relay and Apple app.
+
 ## Web desk
 
 - Start in the inbox and open the next authorized queue item. The project filter applies to the inbox and the next-item action. Deep links and an operator's explicit saved start view still open their chosen destination.
