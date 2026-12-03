@@ -60,7 +60,7 @@ export function Connections({
       />
     );
   return (
-    <section className="connections" aria-labelledby={`${titleId}-title`}>
+    <section className="connections project-connections" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>{t("connectionsTitle", { project: name })}</h3>
       <p className="muted">{t("connectionsHint")}</p>
       {rows.length === 0 ? (
@@ -69,8 +69,8 @@ export function Connections({
         <ul className="connection-list">
           {rows.map((row) => (
             <li key={row.id}>
-              <span>
-                <strong>{row.name}</strong>{" "}
+              <span className="connection-identity">
+                <strong>{row.name}</strong>
                 <span className="muted">
                   {t(`connectionKind_${row.kind}`)} · {t(`connection_${row.direction}`)}
                 </span>
@@ -78,7 +78,9 @@ export function Connections({
                   <span className="tag-chip">{t("connectionOutgoing")}</span>
                 )}
               </span>
-              <span className={row.status === "degraded" ? "attention" : "muted"}>
+              <span
+                className={`connection-status ${row.status === "degraded" ? "attention" : "muted"}`}
+              >
                 {t(`connectionStatus_${row.status}`)}
                 {row.lastErrorCode ? ` (${row.lastErrorCode})` : ""}
               </span>
