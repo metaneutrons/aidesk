@@ -1,3 +1,4 @@
+import { applePushContract } from "../src/domain/apple-push-contract";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { eq, sql } from "drizzle-orm";
@@ -155,6 +156,7 @@ it("reads the current project preference before sending ticket details to Apple"
     expect(alerts[0]).toContain("Delivery update");
     expect(alerts[1]).toContain("Delivery update");
     expect(alerts[1]).not.toContain("sender@example.test");
+    expect(alerts[2]).toContain("aidesk.push.new_ticket");
     expect(alerts[2]).not.toContain("Delivery update");
     expect(alerts[2]).not.toContain("sender@example.test");
   } finally {
@@ -272,7 +274,9 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
         platform: "ios",
         token: relayToken,
         sandbox: false,
-        event: "workspace.changed",
+        event: "aidesk.push.new_ticket",
+        catalogVersion: applePushContract.version,
+        catalogSha256: applePushContract.sha256,
         id: notificationId,
         server: "desk.example.test",
       },

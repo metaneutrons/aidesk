@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "AIdesk",
+  "messages": {
+    "aidesk.push.new_ticket": {
+      "de": "Ein neues Ticket ist eingegangen.",
+      "en": "You received a new ticket."
+    },
+    "aidesk.push.customer_reply": {
+      "de": "Zu einem Ticket ist eine neue Antwort eingegangen.",
+      "en": "You received a reply to a ticket."
+    },
+    "aidesk.push.assignment": {
+      "de": "Dir wurde ein Ticket zugewiesen.",
+      "en": "A ticket was assigned to you."
+    },
+    "aidesk.push.mention": {
+      "de": "Du wurdest in einer internen Notiz erwähnt.",
+      "en": "You were mentioned in an internal note."
+    },
+    "aidesk.push.overdue": {
+      "de": "Ein Ticket ist überfällig.",
+      "en": "A ticket is overdue."
+    },
+    "aidesk.push.reminder_due": {
+      "de": "Eine Wiedervorlage ist fällig.",
+      "en": "A follow-up reminder is due."
+    },
+    "aidesk.push.draft": {
+      "de": "Ein Entwurf wartet auf deine Prüfung.",
+      "en": "A draft is ready for your review."
+    }
+  }
+}
