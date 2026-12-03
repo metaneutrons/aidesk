@@ -76,6 +76,7 @@ const nativeOperations = new Set([
   "notifications.preferences_get",
   "operator.drafts_list",
   "operator.drafts_sync",
+  "operator.send_receipt",
   "operator.drafts_put",
   "operator.drafts_discard",
   "operator.inbound_suggestion",

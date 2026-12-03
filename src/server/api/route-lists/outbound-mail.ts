@@ -1,3 +1,4 @@
+import { getSendReceipt, sendReceiptResponse } from "../../send-receipts";
 import {
   assistFirstEmail,
   firstEmailAssistInput,
@@ -15,6 +16,20 @@ import { composerContext, findRecipients, queueOutboundMail } from "../../outbou
 import type { Route } from "../route-types";
 
 export const OutboundMailRoutes: Route[] = [
+  {
+    id: "operator.send_receipt",
+    operatorWorkspace: true,
+    method: "GET",
+    path: "/projects/{projectId}/send-receipts/{sendId}",
+    tag: "Operator workspace",
+    summary: "Check if this operator's send request was accepted without sending again",
+    access: "ticket.read",
+    mcp: { not: "Human composition workspace" },
+    query: z.object({ ticket: z.uuid().optional() }),
+    response: sendReceiptResponse,
+    run: ({ principal, params, query }) =>
+      getSendReceipt(principal, params.projectId ?? "", params.sendId ?? "", query.get("ticket")),
+  },
   {
     id: "tickets.outbound_assist",
     operatorWorkspace: true,
