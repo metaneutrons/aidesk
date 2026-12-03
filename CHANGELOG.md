@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/metaneutrons/aidesk/compare/v0.17.1...v0.18.0) (2026-12-03)
+
+
+### Features
+
+* integrate the versioned Apple push contract ([#364](https://github.com/metaneutrons/aidesk/issues/364)) ([ea8df8a](https://github.com/metaneutrons/aidesk/commit/ea8df8af444c463615d9116761b72ef32dbedbc1))
+
+
+### Bug Fixes
+
+* show a landing page on customer portal domains ([#365](https://github.com/metaneutrons/aidesk/issues/365)) ([438eae8](https://github.com/metaneutrons/aidesk/commit/438eae8eb775e9424e4bf79c96b22a0899ac905c))
+
 ## [0.17.1](https://github.com/metaneutrons/aidesk/compare/v0.17.0...v0.17.1) (2026-12-03)
 
 
