@@ -202,10 +202,16 @@ describe("the shape of a name", () => {
     expect(hostOf("")).toBeNull();
   });
   it("lets a name serve the customer page and nothing else", () => {
-    for (const ok of ["/portal/abc", "/api/portal/reply", "/_next/static/x.js", "/favicon.ico"])
+    for (const ok of [
+      "/",
+      "/portal",
+      "/portal/abc",
+      "/api/portal/reply",
+      "/_next/static/x.js",
+      "/favicon.ico",
+    ])
       expect(portalHostMayServe(ok), ok).toBe(true);
     for (const no of [
-      "/",
       "/login",
       "/setup",
       "/recover",
@@ -486,11 +492,13 @@ describe("a request on a name", () => {
     const host = name("serves");
     const added = await claim(managerA, projectA, host);
     await verifyPortalDomain(managerA, projectA, added.id);
+    expect((await proxy(request(host, "/"))).headers.get("x-middleware-rewrite")).toBe(
+      `https://${host}/portal`,
+    );
     expect(passed(await proxy(request(host, "/portal/abc")))).toBe(true);
     expect(passed(await proxy(request(host, "/api/portal/reply")))).toBe(true);
     expect(passed(await proxy(request(host, "/_next/static/chunks/a.js")))).toBe(true);
     for (const path of [
-      "/",
       "/login",
       "/setup",
       "/api/v1/projects",
@@ -509,11 +517,13 @@ describe("a request on a name", () => {
     ).toBe(404);
   });
   it("leaves the address of the application and every name that is no customer page as it was", async () => {
+    expect(passed(await proxy(request(applicationHost(), "/")))).toBe(true);
     expect(passed(await proxy(request(applicationHost(), "/login")))).toBe(true);
     expect(passed(await proxy(request(applicationHost(), "/api/v1/projects")))).toBe(true);
     expect(passed(await proxy(request("unclaimed.example.test", "/login")))).toBe(true);
     const host = name("pendingproxy");
     await claim(managerA, projectA, host, false);
+    expect(passed(await proxy(request(host, "/")))).toBe(true);
     expect(passed(await proxy(request(host, "/login")))).toBe(true);
   });
   it("answers a name that was removed like any other name", async () => {
@@ -674,9 +684,12 @@ describe("the name of the installation", () => {
   });
   it("serves the customer page and nothing else, and its origin may send a reply", async () => {
     const wide = await installationName("inst-serves");
+    expect((await proxy(request(wide.host, "/"))).headers.get("x-middleware-rewrite")).toBe(
+      `https://${wide.host}/portal`,
+    );
     expect(passed(await proxy(request(wide.host, "/portal/abc")))).toBe(true);
     expect(passed(await proxy(request(wide.host, "/api/portal/reply")))).toBe(true);
-    for (const path of ["/", "/login", "/api/v1/projects", "/api/auth/get-session", "/setup"])
+    for (const path of ["/login", "/api/v1/projects", "/api/auth/get-session", "/setup"])
       expect((await proxy(request(wide.host, path))).status, path).toBe(404);
     expect(await portalOriginAllowed(`https://${wide.host}`)).toBe(true);
     expect(await portalOriginAllowed(`http://${wide.host}`)).toBe(false);

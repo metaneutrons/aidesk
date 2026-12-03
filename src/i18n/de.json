@@ -375,6 +375,8 @@
   "originalImagesBlocked": "{count, plural, one {# externes Bild wird nicht geladen} other {# externe Bilder werden nicht geladen}}",
   "originalFrom": "Von",
   "originalPreviewError": "Das Original konnte nicht angezeigt werden.",
+  "portalHomeTitle": "Support-Portal",
+  "portalHomeInstructions": "Öffnen Sie den persönlichen Link aus Ihrer Support-E-Mail, um Ihre Anfrage anzusehen oder darauf zu antworten. Falls Ihnen der Link fehlt, wenden Sie sich bitte an Ihr Support-Team.",
   "portalInvalidTitle": "Dieser Link funktioniert nicht",
   "portalInvalid": "Der Link ist ungültig oder abgelaufen. Bitte das Support-Team um einen neuen.",
   "portalRequest": "Anfrage #{number}",

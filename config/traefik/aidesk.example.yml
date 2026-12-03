@@ -35,7 +35,7 @@ http:
       tls:
         certResolver: letsencrypt
     aidesk-portal:
-      rule: "(Host(`help.example.org`) || Host(`desk.example.net`)) && (Path(`/portal`) || PathPrefix(`/portal/`) || PathPrefix(`/api/portal/`) || PathPrefix(`/_next/`) || Path(`/favicon.ico`) || Path(`/icon.svg`) || Path(`/robots.txt`))"
+      rule: "(Host(`help.example.org`) || Host(`desk.example.net`)) && (Path(`/`) || Path(`/portal`) || PathPrefix(`/portal/`) || PathPrefix(`/api/portal/`) || PathPrefix(`/_next/`) || Path(`/favicon.ico`) || Path(`/icon.svg`) || Path(`/robots.txt`))"
       entryPoints: [https]
       service: aidesk
       middlewares: [aidesk-headers, aidesk-compress]

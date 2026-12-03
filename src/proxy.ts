@@ -15,7 +15,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } catch {
     return new NextResponse(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
-  if (found === null || portalHostMayServe(request.nextUrl.pathname)) return NextResponse.next();
+  if (found === null) return NextResponse.next();
+  const { pathname } = request.nextUrl;
+  if (pathname === "/") {
+    const destination = request.nextUrl.clone();
+    destination.pathname = "/portal";
+    return NextResponse.rewrite(destination);
+  }
+  if (portalHostMayServe(pathname)) return NextResponse.next();
   return new NextResponse(null, { status: 404, headers: { "Cache-Control": "no-store" } });
 }
 export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };
