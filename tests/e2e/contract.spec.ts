@@ -314,16 +314,22 @@ test("answers every documented route in the published shape, with real data", as
     params: { ticketId: ticket },
     data: { userId: null, agentId: null },
   });
+  const noteSendId = randomUUID();
   await call("tickets.reply", {
     params: { ticketId: ticket },
     data: {
       markdown: `Contract note ${randomUUID()}`,
       internal: true,
       expectedRevision: (detail.ticket as { revision: number }).revision,
-      idempotencyKey: randomUUID(),
+      idempotencyKey: noteSendId,
       language: "en",
     },
   });
+  const receipt = await call("operator.send_receipt", {
+    params: { projectId: project, sendId: noteSendId },
+    query: { ticket },
+  });
+  expect(receipt).toEqual({ receipt: { ticketId: ticket, draft: false } });
   const current = await call("tickets.get", { params: { ticketId: ticket } });
   const revision = (current.ticket as { revision: number }).revision;
   await call("tickets.status", {
