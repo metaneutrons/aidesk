@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sqlClient } from "../src/server/db";
 import {
@@ -12,6 +12,7 @@ import {
   operatorDrafts,
   projects,
   tickets,
+  user,
   workspaceSettings,
 } from "../src/server/db/schema";
 import { getTicket } from "../src/server/operations";
@@ -29,6 +30,7 @@ import {
 import { deleteObjects, getObject, initializeStorage, putObject } from "../src/server/storage";
 import type { Principal } from "../src/domain/permissions";
 import { beginMailHandoff } from "../src/worker/claim";
+import { lockOperatorDrafts, syncOperatorDrafts } from "../src/server/operator-drafts";
 
 const run = randomUUID().slice(0, 8);
 const projectId = randomUUID();
@@ -101,6 +103,12 @@ beforeAll(async () => {
   await db()
     .insert(projects)
     .values({ id: projectId, name: "Trash", slug: `trash-${run}` });
+  await db().insert(user).values({
+    id: reader.id,
+    name: "Trash reader",
+    email: `${reader.id}@example.test`,
+    emailVerified: true,
+  });
 });
 
 afterAll(async () => {
@@ -111,6 +119,7 @@ afterAll(async () => {
   await db().delete(tickets).where(eq(tickets.projectId, projectId));
   await db().delete(workspaceSettings).where(eq(workspaceSettings.key, policyKey));
   await db().delete(projects).where(eq(projects.id, projectId));
+  await db().delete(user).where(eq(user.id, reader.id));
   await deleteObjects([...objectKeys]);
   await sqlClient().end();
 });
@@ -282,6 +291,102 @@ describe("ticket trash lifecycle", () => {
     await expect(beginMailHandoff(staleJob.job, staleJob.leaseToken)).rejects.toThrow(
       "ticket_changed_before_handoff",
     );
+  });
+
+  it("serializes restore behind a concurrent draft cursor update", async () => {
+    const trashedTicket = await freshTicket();
+    const otherTicket = await freshTicket({ subject: "Concurrent draft" });
+    const humanEditAt = new Date(Date.now() - 10_000);
+    const makeDraft = async (ticketId: string, contentMarkdown: string) => {
+      const [draft] = await db()
+        .insert(operatorDrafts)
+        .values({
+          id: randomUUID(),
+          operatorId: reader.id,
+          projectId,
+          ticketId,
+          kind: "reply",
+          contentMarkdown,
+          lastHumanEditAt: humanEditAt,
+        })
+        .returning();
+      if (!draft) throw new Error("operator_draft_not_created");
+      return draft;
+    };
+    const draftToRestore = await makeDraft(trashedTicket.id, "A reply draft");
+    const concurrentDraft = await makeDraft(otherTicket.id, "A concurrent edit");
+    const before = await syncOperatorDrafts(reader, undefined);
+    expect(before.activeIds).toContain(draftToRestore.id);
+    expect(before.activeIds).toContain(concurrentDraft.id);
+    await moveTicketToTrash(operator, trashedTicket.id);
+
+    let updateStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      updateStarted = resolve;
+    });
+    let finishUpdate!: () => void;
+    const finish = new Promise<void>((resolve) => {
+      finishUpdate = resolve;
+    });
+    const concurrentUpdate = db().transaction(async (tx) => {
+      await lockOperatorDrafts(tx, reader.id);
+      await tx
+        .update(operatorDrafts)
+        .set({ change: sql`nextval('operator_draft_change')` })
+        .where(eq(operatorDrafts.id, concurrentDraft.id));
+      updateStarted();
+      await finish;
+    });
+    await started;
+
+    let restoreFinished = false;
+    const restoring = restoreTrashedTicket(operator, trashedTicket.id).then((result) => {
+      restoreFinished = true;
+      return result;
+    });
+    let waiting = false;
+    const deadline = Date.now() + 3_000;
+    try {
+      while (!waiting && Date.now() < deadline) {
+        const [row] = await db().execute<{ waiting: boolean }>(sql`
+          select exists (
+            select 1 from pg_locks
+            where locktype = 'advisory' and not granted and objsubid = 1
+              and classid::bigint = ((hashtextextended(${"operator-drafts:" + reader.id}, 0) >> 32) & 4294967295)
+              and objid::bigint = (hashtextextended(${"operator-drafts:" + reader.id}, 0) & 4294967295)
+          ) as waiting
+        `);
+        waiting = row?.waiting === true;
+        if (!waiting) await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(waiting).toBe(true);
+      expect(restoreFinished).toBe(false);
+    } finally {
+      finishUpdate();
+      await Promise.all([concurrentUpdate, restoring]);
+    }
+
+    const restored = await syncOperatorDrafts(reader, before.cursor);
+    expect(restored.activeIds).toContain(draftToRestore.id);
+    expect(restored.changes.map((change) => change.id)).toContain(draftToRestore.id);
+    expect(restored.changes.map((change) => change.id)).toContain(concurrentDraft.id);
+    const [restoredDraft] = await db()
+      .select()
+      .from(operatorDrafts)
+      .where(eq(operatorDrafts.id, draftToRestore.id));
+    const [editedDraft] = await db()
+      .select()
+      .from(operatorDrafts)
+      .where(eq(operatorDrafts.id, concurrentDraft.id));
+    expect(restoredDraft).toMatchObject({
+      version: draftToRestore.version,
+      lastHumanEditAt: humanEditAt,
+    });
+    expect(editedDraft).toMatchObject({
+      version: concurrentDraft.version,
+      lastHumanEditAt: humanEditAt,
+    });
+    expect(restoredDraft?.change).toBeGreaterThan(editedDraft?.change ?? 0);
   });
 
   it("uses an owner-only installation policy and the worker journals expired trash", async () => {
