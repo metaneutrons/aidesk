@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/metaneutrons/aidesk/compare/v0.15.0...v0.16.0) (2026-12-03)
+
+
+### Features
+
+* offer hosted and custom push relays and match customer forms of address ([#356](https://github.com/metaneutrons/aidesk/issues/356)) ([868bbf4](https://github.com/metaneutrons/aidesk/commit/868bbf4505e0364dfe48404d3b14e08c201e560c))
+
 ## [0.15.0](https://github.com/metaneutrons/aidesk/compare/v0.14.0...v0.15.0) (2026-12-03)
 
 
