@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/metaneutrons/aidesk/compare/v0.14.0...v0.15.0) (2026-12-03)
+
+
+### Features
+
+* harden workspace administration and support paired inbox moderation ([#354](https://github.com/metaneutrons/aidesk/issues/354)) ([694bc26](https://github.com/metaneutrons/aidesk/commit/694bc264d52d0903299c1dc5bc1f11dd4208cb02))
+
 ## [0.14.0](https://github.com/metaneutrons/aidesk/compare/v0.13.0...v0.14.0) (2026-12-02)
 
 
