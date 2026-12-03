@@ -557,9 +557,7 @@ export function AiProfiles({
                     {!known && shown.connectionId !== "" && (
                       <option value={shown.connectionId}>{t("aiConnectionCurrent")}</option>
                     )}
-                    {providers.length === 0 && shown.connectionId === "" && (
-                      <option value="">{t("aiConnectionNone")}</option>
-                    )}
+                    {shown.connectionId === "" && <option value="">{t("aiConnectionNone")}</option>}
                     {providers.map((row) => (
                       <option key={row.id} value={row.id} disabled={row.status === "disabled"}>
                         {`${row.name} (${t(`connectionKind_${row.kind}`)})`}
@@ -672,7 +670,9 @@ export function AiProfiles({
                 <p className="muted">{taskContext}</p>
                 <p>
                   {t("aiProviderAndModel", {
-                    provider: savedProvider?.name ?? profile.connectionId ?? t("aiConnectionNone"),
+                    provider:
+                      savedProvider?.name ??
+                      (profile.connectionId ? t("aiConnectionCurrent") : t("aiConnectionNone")),
                     model: profile.model ?? "–",
                   })}
                 </p>
@@ -820,21 +820,28 @@ export function AiProfiles({
               {feedback && (
                 <p
                   className={
-                    feedback.status === "succeeded" && feedbackCurrent ? "success" : "muted"
+                    !feedbackCurrent
+                      ? "muted"
+                      : feedback.status === "succeeded"
+                        ? "success"
+                        : "error"
                   }
                   role="status"
                 >
-                  {t(
-                    feedbackCurrent
-                      ? feedback.status === "succeeded"
-                        ? "aiTestSucceeded"
-                        : "aiTestFailed"
-                      : "aiTestOutdated",
-                    {
-                      model: feedback.model ?? t("aiUnknownModel"),
-                      date: formatDate(feedback.createdAt),
-                    },
-                  )}
+                  {feedbackCurrent
+                    ? t(feedback.status === "succeeded" ? "aiTestSucceeded" : "aiTestFailed", {
+                        model: feedback.model ?? t("aiUnknownModel"),
+                        date: formatDate(feedback.createdAt),
+                      })
+                    : t("aiTestOutdated", {
+                        status: t(
+                          feedback.status === "succeeded"
+                            ? "aiTestStatusSucceeded"
+                            : "aiTestStatusFailed",
+                        ),
+                        model: feedback.model ?? t("aiUnknownModel"),
+                        date: formatDate(feedback.createdAt),
+                      })}
                   {feedback.code ? ` (${feedback.code})` : ""}
                 </p>
               )}

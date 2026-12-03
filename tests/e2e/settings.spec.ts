@@ -165,12 +165,20 @@ test("saving one project text keeps another prepared text draft", async ({
   ).toHaveValue(portalText);
   await expect(portalLine.getByRole("button", { name: "Save English text" })).toBeEnabled();
   let confirmations = 0;
+  const promptTypes: string[] = [];
+  const addressBeforeLeave = page.url();
   page.on("dialog", async (dialog) => {
     confirmations += 1;
+    promptTypes.push(dialog.type());
     await dialog.dismiss();
   });
-  await page.getByRole("link", { name: "General", exact: true }).click();
-  await expect(page).toHaveURL(/settings=texts/);
+  await page
+    .getByRole("complementary", { name: "Topics" })
+    .getByRole("link", { name: "General", exact: true })
+    .click();
+  expect(promptTypes).toEqual(["confirm"]);
+  await expect(page).toHaveURL(addressBeforeLeave);
+  await expect(page.getByRole("heading", { level: 2, name: "Texts", exact: true })).toBeVisible();
   expect(confirmations).toBe(1);
   await expect(
     portalLine.getByLabel(

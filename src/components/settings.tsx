@@ -128,10 +128,8 @@ function address(topic: string | null, project: string | null, area: SettingsAre
   if (topic && project && projectTopicIds.has(topic)) query.set("project", project);
   return `/?${query.toString()}`;
 }
-// The address is changed without telling the router of the framework (which takes a state of its own as a sign
-// that the change is none of its business): its request for fresh data, as after a change of the profile, keeps
-// asking for the page it knows, and a change of the address cannot put back a tree that is older than that data.
-const keepState = (): unknown => window.history.state;
+// Let Next synchronize its route when settings changes the address. Reusing its
+// private history state makes refresh restore the route from before the change.
 // The topic and the project that the address names; the list of an area is no topic.
 export function fromLocation(): { topic: string | null; project: string | null } {
   const query = new URLSearchParams(window.location.search);
@@ -328,7 +326,7 @@ export function Settings({
     setTopic(next);
     setChosenProject(nextProject);
     const nextAddress = address(next, nextProject, area);
-    window.history.pushState(keepState(), "", nextAddress);
+    window.history.pushState(null, "", nextAddress);
     locationRef.current = nextAddress;
     publishSettingsLocation(nextAddress);
   }
@@ -352,7 +350,7 @@ export function Settings({
             ...(place.topic !== null ? { to: place.topic } : {}),
           })
         ) {
-          if (locationRef.current) window.history.pushState(keepState(), "", locationRef.current);
+          if (locationRef.current) window.history.pushState(null, "", locationRef.current);
           return;
         }
         setFailure(null);

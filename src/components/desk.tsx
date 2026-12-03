@@ -357,7 +357,7 @@ export function Desk({
     }
     if (wanted !== null && here !== wanted) {
       const destination = wanted === "account" ? "/?settings=account" : "/?settings=";
-      window.history.replaceState(window.history.state as unknown, "", destination);
+      window.history.replaceState(null, "", destination);
       settingsAddress.current = destination;
     }
     if (wanted === null && here !== null) {
@@ -389,7 +389,7 @@ export function Desk({
         current !== next &&
         !requestSettingsLeave({ from: current, to: next })
       ) {
-        window.history.pushState(window.history.state as unknown, "", settingsAddress.current);
+        window.history.pushState(null, "", settingsAddress.current);
         return;
       }
       setSelected(ticketId);

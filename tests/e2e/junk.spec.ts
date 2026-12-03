@@ -149,6 +149,7 @@ test.describe("junk actions on a phone", () => {
     });
     await page.route(`**/api/v1/junk/${legacyMailId}/restore`, async (route) => {
       mailRestoreCalls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 300));
       rows = rows.filter((entry) => entry.id !== legacyMailId);
       await route.fulfill({ json: { restored: true } });
     });
@@ -253,9 +254,15 @@ test.describe("junk actions on a phone", () => {
     const restoreFromList = junk
       .getByRole("group", { name: "Junk item actions" })
       .getByRole("button", { name: "Not junk" });
+    await expect(
+      junk.getByRole("button", { name: "Erase quarantined mail: Legacy spam" }),
+    ).toHaveCount(0);
     const restoreBox = await restoreFromList.boundingBox();
     expect(restoreBox?.height ?? 0).toBeGreaterThanOrEqual(44);
-    await restoreFromList.click();
+    await restoreFromList.evaluate((button: HTMLButtonElement) => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
     await expect(junk.getByRole("button", { name: /Legacy spam/ })).toHaveCount(0);
     expect(mailRestoreCalls).toBe(1);
 
