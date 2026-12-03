@@ -2407,18 +2407,23 @@ mail worker. Files shared with other records remain available. The audit log rec
 ## Erasures after a restore
 
 A backup holds what people erased after it was taken, and a restore would bring it back. Every erasure that a person
-asks for (a ticket, a requester, one message, a deleted project) therefore writes an entry into `erasure_journal` in
-the transaction of the erasure. The entry names ids only: the tickets, the message or the project, and for a
-requester the SHA-256 of the lower-case address; never a subject, a name or text. Right after the erasure, and on every
-pass of the worker for what is still pending, the entry is copied to the storage as
+asks for (a ticket, a requester, one message, one quarantined mail, a deleted project) therefore writes an entry into
+`erasure_journal` in the transaction of the erasure. The entry names ids only: tickets, messages, ingress rows, drafts,
+portal records or the project; never a subject, a name or text. Requester entries also hold the SHA-256 of the
+lower-case address, but version 2 replays the exact related row ids captured during the erasure. Right after the
+erasure, and on every pass of the worker for what is still pending, the entry is copied to the storage as
 `erasure-journal/<time>-<id>.json` and marked exported. The storage is not replaced by a restore of the database, and
 the sweep of the storage keeps the prefix although no row names it.
 
 After a restore, `node_modules/.bin/tsx scripts/reapply-erasures.ts [--since <ISO time>]` reads the entries oldest
-first and erases again what the restored database still holds: tickets with their messages and files, the portal
-records of a requester (matched by the digest), a single message (its ticket stays), a deleted project. Each step does
-nothing when there is nothing left, so the script can run as often as needed; it prints one line of JSON and exits 1
-if an entry failed. The audit gets an entry `erasure.reapply` by `system` for each.
+first and erases again what the restored database still holds: tickets with their messages and files, the exact
+requester-related rows captured in the entry, one quarantined mail by its ingress id, a single message (its ticket
+stays), or a deleted project. Files are removed only after the replay confirms that no live row still references them.
+Version 1 requester entries predate exact row ids; replay uses their digest only for rows created or received no later
+than the erasure time. Newer requester content is left intact. Each step does nothing when there is nothing left, so the
+script can run as often as needed; it prints one line of JSON with counts for tickets, messages, ingress, drafts,
+portal records and projects, and exits 1 if an entry failed. The audit gets an entry `erasure.reapply` by `system` for
+each replayed set.
 
 Limits: an entry that was not exported yet when the storage is lost as well is lost with it; the export takes a
 second after the erasure in the normal case. The retention of a project writes no entry, because the next scan finds

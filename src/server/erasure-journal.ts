@@ -16,32 +16,58 @@ import { getObject, listObjects, putObject } from "./storage";
 // objects in a backup holds the entries up to the backup, which are the ones it does not need. The retention of a
 // project writes no entry, because it finds what is due again by itself.
 export const journalPrefix = "erasure-journal/";
-export const journalKinds = ["tickets", "requester", "message", "project"] as const;
-export const journalEntry = z.object({
-  id: z.uuid(),
-  projectId: z.uuid(),
-  kind: z.enum(journalKinds),
-  at: z.iso.datetime(),
-  ticketIds: z.array(z.uuid()).default([]),
-  messageId: z.uuid().optional(),
-  requester: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/)
-    .optional(),
-});
+export const journalKinds = ["tickets", "requester", "message", "project", "junk-ingress"] as const;
+export const journalEntry = z
+  .object({
+    id: z.uuid(),
+    projectId: z.uuid(),
+    kind: z.enum(journalKinds),
+    at: z.iso.datetime(),
+    // Version 1 entries kept requester digests only. Version 2 also records the exact related row ids, so replay can
+    // restore only what the original erasure covered.
+    scopeVersion: z.number().int().min(1).default(1),
+    ticketIds: z.array(z.uuid()).default([]),
+    ingressIds: z.array(z.uuid()).default([]),
+    draftIds: z.array(z.uuid()).default([]),
+    participantIds: z.array(z.uuid()).default([]),
+    messageId: z.uuid().optional(),
+    requester: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+  })
+  .superRefine((entry, context) => {
+    if (entry.kind === "junk-ingress" && entry.ingressIds.length !== 1)
+      context.addIssue({
+        code: "custom",
+        path: ["ingressIds"],
+        message: "expected one ingress id",
+      });
+  });
 export type JournalEntry = z.infer<typeof journalEntry>;
 
 export async function journalErasure(
   tx: Pick<Tx, "insert">,
   projectId: string,
   kind: (typeof journalKinds)[number],
-  entry: { ticketIds?: readonly string[]; messageId?: string; requester?: string },
+  entry: {
+    ticketIds?: readonly string[];
+    ingressIds?: readonly string[];
+    draftIds?: readonly string[];
+    participantIds?: readonly string[];
+    messageId?: string;
+    requester?: string;
+  },
 ): Promise<void> {
   await tx.insert(erasureJournal).values({
     projectId,
     kind,
     entry: {
+      scopeVersion: 2,
       ticketIds: [...(entry.ticketIds ?? [])],
+      ingressIds: [...(entry.ingressIds ?? [])],
+      draftIds: [...(entry.draftIds ?? [])],
+      participantIds: [...(entry.participantIds ?? [])],
       ...(entry.messageId ? { messageId: entry.messageId } : {}),
       ...(entry.requester ? { requester: entry.requester } : {}),
     },
