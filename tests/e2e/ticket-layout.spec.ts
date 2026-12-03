@@ -33,6 +33,49 @@ test("keeps the composer in view on a low screen and opens the tools on request"
   const junkBox = await junk.boundingBox();
   expect(junkBox?.y ?? 0).toBeGreaterThan((portalBox?.y ?? 0) + 20);
 });
+test("separates the message list from the composer and keeps the send actions together", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  const id = desk.projects.alpha.tickets[0];
+  await signIn();
+  await page.route(`**/api/v1/tickets/${id}`, async (route) => {
+    const response = await route.fetch();
+    const ticket = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({
+      response,
+      json: {
+        ...ticket,
+        sender: { name: "Support", address: "from@example.test" },
+        recipients: [{ name: "Fabian", address: `${"a".repeat(60)}@example.test` }],
+      },
+    });
+  });
+  const messages = page.getByRole("region", { name: "Messages" });
+  const composer = page.locator(".conversation .composer");
+  const actions = composer.locator(".compose-send-actions");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(`/tickets/${id}`);
+    await expect(composer.locator(".compose-identity")).toContainText("@example.test");
+    await expect(actions.getByRole("button", { name: "Send reply" })).toBeVisible();
+    await expect(actions.getByRole("button", { name: "Send & Next" })).toBeVisible();
+    const messageBox = await messages.boundingBox();
+    const editorBox = await composer.boundingBox();
+    expect(
+      (editorBox?.y ?? 0) - ((messageBox?.y ?? 0) + (messageBox?.height ?? 0)),
+    ).toBeGreaterThanOrEqual(10);
+    expect(
+      await composer.evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+    ).toBe(true);
+    for (const button of await actions.getByRole("button").all()) {
+      const box = await button.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
 test("shows the tools at once on a very high screen", async ({ page, desk, signIn }) => {
   await page.setViewportSize({ width: 1440, height: 1200 });
   await signIn();

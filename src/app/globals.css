@@ -758,7 +758,7 @@ label {
     flex-shrink: 0;
     border: 1px solid var(--line);
     border-radius: 12px;
-    margin: 0 24px 24px;
+    margin: 12px 24px 24px;
     overflow: hidden;
     background: var(--panel);
 }
@@ -780,11 +780,19 @@ label {
     font-weight: 600;
 }
 .compose-identity {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 10px;
+    display: grid;
+    flex: 1 1 16rem;
+    gap: 2px;
     min-width: 0;
     overflow-wrap: anywhere;
+}
+.compose-language {
+    display: inline-block;
+    margin-inline-start: 6px;
+    padding-inline: 5px;
+    border-radius: 4px;
+    background: var(--control);
+    font-size: 0.85em;
 }
 .composer textarea {
     display: block;
@@ -840,10 +848,21 @@ label {
 }
 .compose-footer {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 10px 16px;
     padding: 10px 14px;
+    border-top: 1px solid var(--line);
+}
+.compose-send-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-start: auto;
 }
 .compose-footer small {
     font-size: 10px;
@@ -1221,7 +1240,7 @@ label {
         font-size: 9px;
     }
     .composer {
-        margin: 0 12px 12px;
+        margin: 12px 12px 12px;
     }
     .compose-footer small {
         font-size: 9px;
@@ -3652,7 +3671,7 @@ select:not([multiple]) {
 }
 .composer textarea {
     font-size: 15px;
-    min-height: 110px;
+    min-height: clamp(5rem, 14dvh, 7rem);
 }
 .assist-row input {
     font-size: 13px;
@@ -3683,9 +3702,6 @@ select:not([multiple]) {
 .compose-footer .primary {
     padding: 8px 16px;
     font-size: 13px;
-}
-.compose-identity {
-    flex-direction: column;
 }
 .triage-filter {
     padding: 0 16px 12px;
@@ -4280,7 +4296,7 @@ section.notifications {
     .conversation .composer {
         width: calc(100% - 56px);
         max-width: 760px;
-        margin: 0 auto 24px;
+        margin: 12px auto 24px;
     }
     .conversation .conversation-header {
         padding-inline: max(28px, calc((100% - 760px) / 2));
@@ -4549,13 +4565,8 @@ section.notifications {
 }
 
 @container composer (max-width: 32rem) {
-    .compose-footer {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
     .compose-footer .compose-identity {
         flex-basis: 100%;
-        align-items: flex-start;
     }
     .assist-row > input[type="text"] {
         flex-basis: 100%;
