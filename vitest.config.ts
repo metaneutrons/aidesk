@@ -1,9 +1,34 @@
 import { defineConfig } from "vitest/config";
+const globalControlTestFiles = [
+  "tests/agent-controls.test.ts",
+  "tests/assignment-view.test.ts",
+  "tests/audit-log.test.ts",
+];
 export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup-env.ts"],
     globalSetup: ["tests/global-setup.ts"],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "parallel",
+          exclude: globalControlTestFiles,
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "workspace-controls",
+          include: globalControlTestFiles,
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
+          maxWorkers: 1,
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/domain/**/*.ts", "src/server/**/*.ts", "src/server/**/*.tsx"],
