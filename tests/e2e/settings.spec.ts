@@ -164,6 +164,19 @@ test("saving one project text keeps another prepared text draft", async ({
     ),
   ).toHaveValue(portalText);
   await expect(portalLine.getByRole("button", { name: "Save English text" })).toBeEnabled();
+  let confirmations = 0;
+  page.on("dialog", async (dialog) => {
+    confirmations += 1;
+    await dialog.dismiss();
+  });
+  await page.getByRole("link", { name: "General", exact: true }).click();
+  await expect(page).toHaveURL(/settings=texts/);
+  expect(confirmations).toBe(1);
+  await expect(
+    portalLine.getByLabel(
+      "The line in a mail that leads to the ticket page; the link follows it (English)",
+    ),
+  ).toHaveValue(portalText);
 });
 
 test.describe("people on a phone", () => {
