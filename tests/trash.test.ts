@@ -103,12 +103,14 @@ beforeAll(async () => {
   await db()
     .insert(projects)
     .values({ id: projectId, name: "Trash", slug: `trash-${run}` });
-  await db().insert(user).values({
-    id: reader.id,
-    name: "Trash reader",
-    email: `${reader.id}@example.test`,
-    emailVerified: true,
-  });
+  await db()
+    .insert(user)
+    .values({
+      id: reader.id,
+      name: "Trash reader",
+      email: `${reader.id}@example.test`,
+      emailVerified: true,
+    });
 });
 
 afterAll(async () => {
