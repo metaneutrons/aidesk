@@ -9,6 +9,7 @@ import {
 import { request as httpsRequest } from "node:https";
 import { connect as http2Connect, type ClientHttp2Session } from "node:http2";
 import { isIP } from "node:net";
+import { applePushContract, type ApplePushEventKey } from "../domain/apple-push-contract";
 import type { HostResolution } from "./host-guard";
 import { resolveHost } from "./host-guard";
 
@@ -335,6 +336,7 @@ async function postApns(
 }
 
 export async function sendApnsWakeup(
+  event: ApplePushEventKey,
   deviceToken: string,
   config: ApnsPushConfig,
   dependencies: PushTransportDependencies = {},
@@ -350,11 +352,11 @@ export async function sendApnsWakeup(
   const alert =
     ticket && preview
       ? {
-          title: "aidesk",
+          title: applePushContract.title,
           ...(subtitle ? { subtitle } : {}),
           body: `#${String(ticket.number)} · ${preview}`,
         }
-      : { title: "aidesk", "loc-key": "Your workspace has updates." };
+      : { title: applePushContract.title, "loc-key": event };
   const origin = apnsHost(config.environment);
   const session = (dependencies.connectHttp2 ?? http2Connect)(origin);
   try {
@@ -382,9 +384,6 @@ export async function sendApnsWakeup(
     session.close();
   }
 }
-
-// The relay renders this event with its generic app template.
-export const relayWakeupEvent = "workspace.changed";
 
 const relayAnswer = (body: unknown) =>
   typeof body === "object" && body !== null && "status" in body && typeof body.status === "string"
@@ -444,10 +443,11 @@ export async function postPinnedHttps(
   });
 }
 
-// Request a generic alert using the relay’s template. The
+// Forward an app-owned notification key through the relay. The
 // relay answers 200 with "sent" or "invalid_token" (the device is gone), 429 when a limit of the key is reached,
 // 502 when Apple failed, and 4xx for a request or key it refuses.
 export async function sendApnsWakeupViaRelay(
+  event: ApplePushEventKey,
   deviceToken: string,
   id: string,
   config: ApnsRelayConfig,
@@ -485,7 +485,9 @@ export async function sendApnsWakeupViaRelay(
     platform: "ios",
     token: deviceToken.toLowerCase(),
     sandbox: config.environment === "sandbox",
-    event: relayWakeupEvent,
+    event,
+    catalogVersion: applePushContract.version,
+    catalogSha256: applePushContract.sha256,
     id,
     server: config.server,
   });

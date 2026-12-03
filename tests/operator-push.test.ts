@@ -1,3 +1,4 @@
+import { applePushContract } from "../src/domain/apple-push-contract";
 import { createDecipheriv, createECDH, createHmac, generateKeyPairSync, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
@@ -294,6 +295,7 @@ describe("the APNs transport", () => {
     const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const provider = mockApnsResponse(200);
     await sendApnsWakeup(
+      "aidesk.push.new_ticket",
       "a".repeat(64),
       {
         teamId: "TEAM123456",
@@ -306,13 +308,14 @@ describe("the APNs transport", () => {
       { number: 42, subject: `  Test\n${"😊".repeat(250)}  ` },
     );
     expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
-      aps: { alert: { title: "aidesk", body: `#42 · Test ${"😊".repeat(175)}` } },
+      aps: { alert: { title: "AIdesk", body: `#42 · Test ${"😊".repeat(175)}` } },
     });
   });
   it("uses the sender address as a subtitle only when supplied", async () => {
     const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const provider = mockApnsResponse(200);
     await sendApnsWakeup(
+      "aidesk.push.new_ticket",
       "a".repeat(64),
       {
         teamId: "TEAM123456",
@@ -326,7 +329,7 @@ describe("the APNs transport", () => {
     );
     expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
       aps: {
-        alert: { title: "aidesk", subtitle: "sender@example.test", body: "#42 · Support request" },
+        alert: { title: "AIdesk", subtitle: "sender@example.test", body: "#42 · Support request" },
       },
     });
   });
@@ -366,7 +369,7 @@ describe("the APNs transport", () => {
     session.close = () => undefined;
 
     await expect(
-      sendApnsWakeup("a".repeat(64), config, {
+      sendApnsWakeup("aidesk.push.new_ticket", "a".repeat(64), config, {
         now: () => 1_800_000_000_000,
         connectHttp2: (origin) => {
           captured.origin = String(origin);
@@ -384,7 +387,7 @@ describe("the APNs transport", () => {
       "apns-collapse-id": "refresh",
     });
     expect(JSON.parse(captured.body ?? "")).toEqual({
-      aps: { alert: { title: "aidesk", "loc-key": "Your workspace has updates." } },
+      aps: { alert: { title: "AIdesk", "loc-key": "aidesk.push.new_ticket" } },
     });
 
     const rawAuthorization = captured.headers?.authorization;
@@ -418,7 +421,9 @@ describe("the APNs transport", () => {
       topic: "test.example.aidesk",
     };
     const expired = mockApnsResponse(410, JSON.stringify({ reason: "Unregistered" }));
-    await expect(sendApnsWakeup("a".repeat(64), config, expired.dependencies)).resolves.toEqual({
+    await expect(
+      sendApnsWakeup("aidesk.push.new_ticket", "a".repeat(64), config, expired.dependencies),
+    ).resolves.toEqual({
       status: 410,
       permanent: true,
     });
@@ -426,7 +431,7 @@ describe("the APNs transport", () => {
 
     const temporary = mockApnsResponse(503);
     await expect(
-      sendApnsWakeup("a".repeat(64), config, temporary.dependencies),
+      sendApnsWakeup("aidesk.push.new_ticket", "a".repeat(64), config, temporary.dependencies),
     ).rejects.toMatchObject({ message: "apns_provider_error", status: 503 });
   });
 });
@@ -461,6 +466,7 @@ describe("the APNs transport through a push relay", () => {
     const sent = answer(200, { status: "sent" });
     await expect(
       sendApnsWakeupViaRelay(
+        "aidesk.push.new_ticket",
         "A".repeat(64),
         "notice-1",
         { ...relay, environment: "sandbox" },
@@ -477,7 +483,9 @@ describe("the APNs transport through a push relay", () => {
       platform: "ios",
       token: "a".repeat(64),
       sandbox: true,
-      event: "workspace.changed",
+      event: "aidesk.push.new_ticket",
+      catalogVersion: applePushContract.version,
+      catalogSha256: applePushContract.sha256,
       id: "notice-1",
       server: "desk.example.test",
     });
@@ -485,7 +493,13 @@ describe("the APNs transport through a push relay", () => {
 
   it("revokes a device that the relay reports as gone and retries everything else", async () => {
     const send = (status: number, body: unknown) =>
-      sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, answer(status, body).dependencies);
+      sendApnsWakeupViaRelay(
+        "aidesk.push.new_ticket",
+        "a".repeat(64),
+        "notice-1",
+        relay,
+        answer(status, body).dependencies,
+      );
     await expect(send(200, { status: "invalid_token" })).resolves.toEqual({
       status: 410,
       permanent: true,
@@ -507,7 +521,7 @@ describe("the APNs transport through a push relay", () => {
       message: "push_relay_error",
     });
     await expect(
-      sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, {
+      sendApnsWakeupViaRelay("aidesk.push.new_ticket", "a".repeat(64), "notice-1", relay, {
         fetch: (() => Promise.reject(new Error("offline"))) as unknown as typeof globalThis.fetch,
         resolveHost: () =>
           Promise.resolve({
@@ -521,12 +535,19 @@ describe("the APNs transport through a push relay", () => {
   it("refuses a token that is not one and a relay that is not HTTPS", async () => {
     const unused = answer(200, { status: "sent" });
     await expect(
-      sendApnsWakeupViaRelay("nope", "notice-1", relay, unused.dependencies),
+      sendApnsWakeupViaRelay(
+        "aidesk.push.new_ticket",
+        "nope",
+        "notice-1",
+        relay,
+        unused.dependencies,
+      ),
     ).rejects.toMatchObject({
       message: "invalid_apns_token",
     });
     await expect(
       sendApnsWakeupViaRelay(
+        "aidesk.push.new_ticket",
         "a".repeat(64),
         "notice-1",
         { ...relay, relayUrl: "http://push.example.test" },
@@ -539,7 +560,7 @@ describe("the APNs transport through a push relay", () => {
   it("refuses a relay whose resolved address is private", async () => {
     const sent = answer(200, { status: "sent" });
     await expect(
-      sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, {
+      sendApnsWakeupViaRelay("aidesk.push.new_ticket", "a".repeat(64), "notice-1", relay, {
         ...sent.dependencies,
         resolveHost: () => Promise.resolve({ verdict: "refused", addresses: [] }),
       }),
@@ -560,26 +581,33 @@ describe("the APNs transport through a push relay", () => {
       expect(configured.publicOnly).toBeUndefined();
 
       const calls: string[] = [];
-      const result = await sendApnsWakeupViaRelay("a".repeat(64), "notice-1", configured, {
-        resolveHost: (_host, options) => {
-          expect(options?.publicOnly).toBe(false);
-          return Promise.resolve({
-            verdict: "allowed" as const,
-            addresses: [{ address: "10.20.30.40", family: 4 }],
-          });
+      const result = await sendApnsWakeupViaRelay(
+        "aidesk.push.new_ticket",
+        "a".repeat(64),
+        "notice-1",
+        configured,
+        {
+          resolveHost: (_host, options) => {
+            expect(options?.publicOnly).toBe(false);
+            return Promise.resolve({
+              verdict: "allowed" as const,
+              addresses: [{ address: "10.20.30.40", family: 4 }],
+            });
+          },
+          fetch: vi.fn((url: URL | string, init?: RequestInit) => {
+            calls.push(String(url));
+            expect(init?.redirect).toBe("manual");
+            return Promise.resolve(Response.json({ status: "sent" }));
+          }) as unknown as typeof globalThis.fetch,
         },
-        fetch: vi.fn((url: URL | string, init?: RequestInit) => {
-          calls.push(String(url));
-          expect(init?.redirect).toBe("manual");
-          return Promise.resolve(Response.json({ status: "sent" }));
-        }) as unknown as typeof globalThis.fetch,
-      });
+      );
       expect(result).toEqual({ status: 200, permanent: false });
       expect(calls).toEqual(["https://relay.intranet.example:8443/v1/push"]);
 
       const denied = answer(200, { status: "sent" });
       await expect(
         sendApnsWakeupViaRelay(
+          "aidesk.push.new_ticket",
           "a".repeat(64),
           "notice-1",
           { ...configured, publicOnly: true },
