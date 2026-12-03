@@ -1,3 +1,4 @@
+import { replyDedupKey } from "../domain/send-receipts";
 import { operatorProjectSettings } from "./operator-project-settings";
 import {
   mayGrantOutboundMail,
@@ -1124,7 +1125,7 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
   // Only a note can name somebody; a reply goes to the customer.
   if (values.mentions.length > 0 && !values.internal) throw new DomainError("invalid_input", 400);
   return db().transaction(async (tx) => {
-    const dedupKey = `reply:${principal.id}:${values.idempotencyKey}`;
+    const dedupKey = replyDedupKey(principal, values.idempotencyKey);
     const fingerprint = createHash("sha256")
       .update(JSON.stringify({ ticketId: ticket.id, ...values }))
       .digest("hex");
