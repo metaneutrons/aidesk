@@ -104,7 +104,7 @@ export const TicketsRoutes: Route[] = [
     access: "ticket.read",
     query: inboxViewQuery,
     response: inboxViewPage,
-    run: ({ principal, query }) => {
+    run: async ({ principal, query }) => {
       const input = inboxViewQuery.parse({
         view: query.get("view"),
         sort: query.get("sort") ?? undefined,
@@ -114,17 +114,18 @@ export const TicketsRoutes: Route[] = [
         cursor: query.get("cursor") ?? undefined,
       });
       const cursor = input.cursor ? inboxViewCursor.parse(JSON.parse(input.cursor)) : undefined;
-      return readInbox(principal, {
+      const page = await readInbox(principal, {
         view: input.view,
         sort: input.sort,
         projects: input.project ?? [],
         priority: input.priority,
         category: input.category,
         cursor,
-      }).then((page) => ({
+      });
+      return {
         rows: page.rows.map(({ snippet: _snippet, ...ticket }) => ticket),
         cursor: page.cursor,
-      }));
+      };
     },
   },
   {

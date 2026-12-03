@@ -32,6 +32,7 @@ export function useDeskNavigation() {
   }, [compact, mobileOpen]);
 
   function close() {
+    if (!mobileOpen) return;
     dialog.current?.close();
     setMobileOpen(false);
     if (compact) trigger.current?.focus({ preventScroll: true });

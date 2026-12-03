@@ -92,7 +92,7 @@ describe("a caller without any right", () => {
         .run({
           principal: nobody,
           params,
-          query: new URLSearchParams({ q: "nothing" }),
+          query: new URLSearchParams({ q: "nothing", view: "overdue" }),
           input: {},
           request: new Request("http://localhost:3000/"),
         })
