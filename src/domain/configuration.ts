@@ -16,6 +16,13 @@ import { mergeFields } from "./settings-merge";
 // The configuration of a project that people and agents may edit as one
 // document. Connections, secrets and texts are not part of it; they follow with
 // their own rules. The slug identifies the project and cannot be changed.
+export const applePushContentMode = z.enum(["generic", "ticket", "ticket_with_email"]);
+export type ApplePushContentMode = z.infer<typeof applePushContentMode>;
+export function applePushContentOf(settings: Record<string, unknown>): ApplePushContentMode {
+  const parsed = applePushContentMode.safeParse(settings.applePushContent);
+  return parsed.success ? parsed.data : "generic";
+}
+
 const limit = z.number().int().min(1).max(720).nullable();
 export const configDocument = z
   .object({
@@ -70,6 +77,7 @@ export const configDocument = z
     // Which events tell operators, and whom (see `notifications.ts`): a new ticket, an assignment, a note that names
     // someone, an overdue ticket and a draft of an agent that waits for a person.
     ...ruleShape,
+    applePushContent: applePushContentMode.optional(),
     // The categories that a ticket can have, one name per line (see `triage.ts`).
     categories: z.string().max(maxCategories * (maxCategoryLength + 1)),
     businessDays: z.string().max(13).nullable(),

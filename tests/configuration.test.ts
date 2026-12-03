@@ -101,6 +101,7 @@ describe("reading the configuration", () => {
         notifyMention: "assignee",
         notifyOverdue: "assignee",
         notifyDraft: "assignee",
+        applePushContent: "generic",
         businessDays: null,
         businessStart: "09:00",
         businessEnd: "17:00",
@@ -567,6 +568,24 @@ describe("the rules for the notifications of operators", () => {
       .set({ settings: { notifyNewTicket: "bogus", notifyDraft: 7 } })
       .where(eq(projects.id, projectId));
     expect(await current()).toMatchObject({ notifyNewTicket: "off", notifyDraft: "assignee" });
+  });
+});
+it("requires a human approver to share ticket subjects in Apple pushes and preserves the choice when older clients omit it", async () => {
+  await reset();
+  expect((await current()).applePushContent).toBe("generic");
+  const optIn = await edit({ applePushContent: "ticket_with_email" });
+  await expect(putConfig(writer, projectId, optIn)).rejects.toMatchObject({ status: 403 });
+  await expect(putConfig(approvingAgent, projectId, optIn)).rejects.toMatchObject({ status: 403 });
+  await expect(putConfig(manager, projectId, optIn)).resolves.toMatchObject({ outcome: "applied" });
+
+  const previousClient = await edit({ name: "Updated project" });
+  delete previousClient.config.applePushContent;
+  await expect(putConfig(writer, projectId, previousClient)).resolves.toMatchObject({
+    outcome: "applied",
+  });
+  expect(await current()).toMatchObject({
+    name: "Updated project",
+    applePushContent: "ticket_with_email",
   });
 });
 describe("the retention periods", () => {

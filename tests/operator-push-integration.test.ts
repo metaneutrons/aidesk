@@ -1,4 +1,5 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Principal } from "../src/domain/permissions";
@@ -12,6 +13,7 @@ import {
   operatorPushDevices,
   pairedDevices,
   projects,
+  tickets,
   user,
 } from "../src/server/db/schema";
 import { resetEnv } from "../src/server/env";
@@ -86,6 +88,84 @@ afterAll(async () => {
   await db().delete(user).where(eq(user.id, actorId));
   await db().delete(user).where(eq(user.id, configOwnerId));
   await sqlClient().end();
+});
+
+it("reads the current project preference before sending ticket details to Apple", async () => {
+  const installation = await registerOperatorPushDevice(device, {
+    platform: "apns",
+    label: "iPhone",
+    deviceToken: randomBytes(32).toString("hex"),
+  });
+  const ticketId = randomUUID();
+  await db().insert(tickets).values({
+    id: ticketId,
+    projectId,
+    subject: "Delivery update",
+    requesterEmail: "sender@example.test",
+    requesterName: "Sender",
+    language: "en",
+  });
+  const [notice] = await db()
+    .insert(notifications)
+    .values({ userId: actorId, projectId, ticketId, kind: "new_ticket" })
+    .returning({ id: notifications.id });
+  if (!notice) throw new Error("Missing test notification");
+
+  const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const apns = {
+    teamId: "TEAM123456",
+    keyId: "KEY1234567",
+    privateKeyPem: key.privateKey.export({ type: "pkcs8", format: "pem" }),
+    topic: "eu.example.aidesk",
+  };
+  const alerts: string[] = [];
+  const connectHttp2 = () =>
+    Object.assign(new EventEmitter(), {
+      close: vi.fn(),
+      request() {
+        const stream = Object.assign(new EventEmitter(), {
+          end(body: string) {
+            alerts.push(body);
+            queueMicrotask(() => {
+              stream.emit("response", { ":status": 200 });
+              stream.emit("end");
+            });
+          },
+        });
+        return stream;
+      },
+    }) as never;
+
+  try {
+    for (const mode of ["ticket_with_email", "ticket", "generic"]) {
+      await db()
+        .update(projects)
+        .set({ settings: { notifyNewTicket: "members", applePushContent: mode } })
+        .where(eq(projects.id, projectId));
+      await expect(
+        deliverOperatorPushWakeup(
+          { notificationId: notice.id, deviceId: installation.id },
+          { apns, revision: "environment" },
+          { connectHttp2 },
+        ),
+      ).resolves.toEqual({ state: "sent", status: 200 });
+    }
+    expect(alerts).toHaveLength(3);
+    expect(alerts[0]).toContain("sender@example.test");
+    expect(alerts[0]).toContain("Delivery update");
+    expect(alerts[1]).toContain("Delivery update");
+    expect(alerts[1]).not.toContain("sender@example.test");
+    expect(alerts[2]).not.toContain("Delivery update");
+    expect(alerts[2]).not.toContain("sender@example.test");
+  } finally {
+    await db().delete(notifications).where(eq(notifications.id, notice.id));
+    await db().delete(tickets).where(eq(tickets.id, ticketId));
+    await db().delete(operatorPushDevices).where(eq(operatorPushDevices.id, installation.id));
+    await db()
+      .update(projects)
+      .set({ settings: { notifyNewTicket: "members" } })
+      .where(eq(projects.id, projectId));
+  }
 });
 
 it("encrypts registrations, queues one wakeup per event and device, and checks live permissions on delivery", async () => {
@@ -195,7 +275,6 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
         event: "workspace.changed",
         id: notificationId,
         server: "desk.example.test",
-        background: true,
       },
     });
     expect(await relayWake()).toEqual({ state: "revoked", status: 410 });

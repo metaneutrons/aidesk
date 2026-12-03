@@ -4,6 +4,7 @@ import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import {
   configDecision,
+  applePushContentOf,
   configDocument,
   configWrite,
   diffConfig,
@@ -98,6 +99,7 @@ export function configOf(row: Pick<Row, "name" | "color" | "defaultLanguage" | "
     ...priorityOverrides(settings, { warnHours, overdueHours }),
     ...retentionValues(settings),
     ...rulesOf(settings),
+    applePushContent: applePushContentOf(settings),
     categories: categoriesOf(settings).join("\n"),
   });
 }
@@ -171,6 +173,7 @@ function sqlMerge(config: ConfigDocument) {
     notifyMention: config.notifyMention,
     notifyOverdue: config.notifyOverdue,
     notifyDraft: config.notifyDraft,
+    applePushContent: config.applePushContent,
     ...businessValuesOf(config),
     warnHoursLow: config.warnHoursLow,
     overdueHoursLow: config.overdueHoursLow,
@@ -258,7 +261,10 @@ export async function putConfig(
         ]);
     }
     const current = configOf(row);
-    const diff = diffConfig(current, request.config);
+    const diff = diffConfig(current, {
+      ...request.config,
+      applePushContent: request.config.applePushContent ?? current.applePushContent,
+    });
     if (diff.length === 0)
       return {
         outcome: "unchanged",
@@ -268,7 +274,9 @@ export async function putConfig(
         validated: options.validate === true,
       };
     if (
-      diff.some((entry) => entry.pointer === "/approvalPolicy") &&
+      diff.some(
+        (entry) => entry.pointer === "/approvalPolicy" || entry.pointer === "/applePushContent",
+      ) &&
       (principal.kind !== "human" || !permits(principal, project, "config.approve"))
     )
       throw new DomainError("forbidden", 403);

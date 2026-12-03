@@ -290,6 +290,46 @@ function mockApnsResponse(status: number, responseBody = "") {
 }
 
 describe("the APNs transport", () => {
+  it("sends a bounded subject and ticket number for an opted-in project", async () => {
+    const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const provider = mockApnsResponse(200);
+    await sendApnsWakeup(
+      "a".repeat(64),
+      {
+        teamId: "TEAM123456",
+        keyId: "KEY1234567",
+        privateKeyPem: key.privateKey.export({ type: "pkcs8", format: "pem" }),
+        topic: "test.example.aidesk",
+        environment: "production",
+      },
+      provider.dependencies,
+      { number: 42, subject: `  Test\n${"😊".repeat(250)}  ` },
+    );
+    expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
+      aps: { alert: { title: "aidesk", body: `#42 · Test ${"😊".repeat(175)}` } },
+    });
+  });
+  it("uses the sender address as a subtitle only when supplied", async () => {
+    const key = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const provider = mockApnsResponse(200);
+    await sendApnsWakeup(
+      "a".repeat(64),
+      {
+        teamId: "TEAM123456",
+        keyId: "KEY1234567",
+        privateKeyPem: key.privateKey.export({ type: "pkcs8", format: "pem" }),
+        topic: "test.example.aidesk",
+        environment: "production",
+      },
+      provider.dependencies,
+      { number: 42, subject: "Support request", requesterEmail: "sender@example.test" },
+    );
+    expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
+      aps: {
+        alert: { title: "aidesk", subtitle: "sender@example.test", body: "#42 · Support request" },
+      },
+    });
+  });
   it("uses the fixed Apple HTTP/2 endpoint, signs its provider token and collapses refreshes", async () => {
     const apns = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const config = {
@@ -339,11 +379,13 @@ describe("the APNs transport", () => {
       ":method": "POST",
       ":path": `/3/device/${"a".repeat(64)}`,
       "apns-topic": config.topic,
-      "apns-push-type": "background",
-      "apns-priority": "5",
+      "apns-push-type": "alert",
+      "apns-priority": "10",
       "apns-collapse-id": "refresh",
     });
-    expect(JSON.parse(captured.body ?? "")).toEqual({ aps: { "content-available": 1 } });
+    expect(JSON.parse(captured.body ?? "")).toEqual({
+      aps: { alert: { title: "aidesk", "loc-key": "Your workspace has updates." } },
+    });
 
     const rawAuthorization = captured.headers?.authorization;
     const authorization = typeof rawAuthorization === "string" ? rawAuthorization : "";
@@ -415,7 +457,7 @@ describe("the APNs transport through a push relay", () => {
     };
   };
 
-  it("posts a silent wake-up with the relay key and follows no redirect", async () => {
+  it("requests the generic relay alert with the relay key and follows no redirect", async () => {
     const sent = answer(200, { status: "sent" });
     await expect(
       sendApnsWakeupViaRelay(
@@ -438,7 +480,6 @@ describe("the APNs transport through a push relay", () => {
       event: "workspace.changed",
       id: "notice-1",
       server: "desk.example.test",
-      background: true,
     });
   });
 

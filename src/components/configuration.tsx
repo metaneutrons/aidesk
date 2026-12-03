@@ -15,6 +15,9 @@ import {
   type RetentionKind,
 } from "../domain/retention";
 import {
+  applePushContentMode,
+  applePushContentOf,
+  type ApplePushContentMode,
   configDocument,
   mergeConfig,
   type ConfigDocument,
@@ -45,6 +48,12 @@ function modeLabel(kind: NotificationKind, mode: RecipientMode): string {
   if (mode === "members") return "configNotifyMembers";
   return kind === "mention" ? "configNotifyMentioned" : "configNotifyAssigneeOnly";
 }
+const applePushContentLabels = {
+  generic: "configApplePushContentGeneric",
+  ticket: "configApplePushContentTicket",
+  ticket_with_email: "configApplePushContentTicketWithEmail",
+} as const satisfies Record<ApplePushContentMode, string>;
+
 // The configuration of one project as the REST API offers it: read with its
 // version, checked or saved as a whole, and the changes waiting for approval.
 const readSchema = z.object({ version: z.number(), config: configDocument });
@@ -103,6 +112,7 @@ const configLabelKeys: Record<string, string> = {
   reopenDays: "configReopenDays",
   autoResolveDays: "configAutoResolve",
   autoResolveReminderDays: "configAutoResolveReminder",
+  applePushContent: "configApplePushContent",
   junkSensitivity: "configJunkSensitivity",
   categories: "configCategories",
   businessDays: "configBusinessDays",
@@ -152,6 +162,8 @@ function showConfigValue(
       }).format(value);
     return new Intl.NumberFormat(locale).format(value);
   }
+  if (key === "applePushContent")
+    return t(applePushContentLabels[applePushContentOf({ applePushContent: value })]);
   if (key === "approvalPolicy")
     return t(value === "direct" ? "configPolicyDirect" : "configPolicyReview");
   if (key === "reopenMode")
@@ -757,6 +769,25 @@ export function Configuration({
             )}
           </Row>
         ))}
+        <Row label={t("configApplePushContent")} hint={t("configApplePushContentHint")}>
+          {(props) => (
+            <select
+              {...props}
+              value={draft.applePushContent ?? "generic"}
+              disabled={!canWrite || !canApprove}
+              onChange={(event) => {
+                const parsed = applePushContentMode.safeParse(event.target.value);
+                if (parsed.success) set("applePushContent", parsed.data);
+              }}
+            >
+              {applePushContentMode.options.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(applePushContentLabels[mode])}
+                </option>
+              ))}
+            </select>
+          )}
+        </Row>
       </Group>
       <Group>
         <Row label={t("configCategories")} stacked>
