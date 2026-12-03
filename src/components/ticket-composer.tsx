@@ -422,7 +422,7 @@ export function TicketComposer({
         onChange={(event) => {
           editDraft(event.target.value);
         }}
-        rows={4}
+        rows={3}
         readOnly={!composer.ready || composer.needsAudience || assisting || translating || sending}
       />
       {internal && (
@@ -593,7 +593,12 @@ export function TicketComposer({
             t("privateNote")
           ) : conversation.sender ? (
             <>
-              <span>{t("fromSender", { sender: formatMailbox(conversation.sender) })}</span>
+              <span>
+                {t("fromSender", { sender: formatMailbox(conversation.sender) })}
+                <span className="compose-language">
+                  {(translatedLanguage ?? conversation.ticket.language).toUpperCase()}
+                </span>
+              </span>
               <span>
                 {t("toRecipients", {
                   recipients: conversation.recipients.map(formatMailbox).join(", "),
@@ -603,24 +608,25 @@ export function TicketComposer({
           ) : (
             t("noOutbound")
           )}
-          <span>{conversation.ticket.language.toUpperCase()}</span>
         </small>
-        {onSendNext && !internal && (
-          <button
-            className="secondary"
-            type="button"
-            disabled={sending || !canSend || !draft.trim()}
-            onClick={() => {
-              void send(true);
-            }}
-          >
-            {t("operatorSendNext")}
+        <div className="compose-send-actions">
+          {onSendNext && !internal && (
+            <button
+              className="secondary"
+              type="button"
+              disabled={sending || !canSend || !draft.trim()}
+              onClick={() => {
+                void send(true);
+              }}
+            >
+              {t("operatorSendNext")}
+            </button>
+          )}
+          <button className="primary" disabled={sending || !canSend || !draft.trim()}>
+            <Send size={15} />
+            {t(sending ? "sending" : internal ? "saveNote" : "send")}
           </button>
-        )}
-        <button className="primary" disabled={sending || !canSend || !draft.trim()}>
-          <Send size={15} />
-          {t(sending ? "sending" : internal ? "saveNote" : "send")}
-        </button>
+        </div>
       </div>
     </form>
   );
