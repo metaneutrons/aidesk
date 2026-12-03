@@ -1,3 +1,4 @@
+import { outboundDedupKey } from "../domain/send-receipts";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -113,8 +114,7 @@ export async function queueOutboundMail(principal: Principal, project: string, i
   const projectId = z.uuid().parse(project);
   requireCompose(principal, projectId);
   const values = outboundMailInput.parse(input);
-  const actorKey = principal.kind === "human" ? principal.id : `agent:${principal.id}`;
-  const dedupKey = `outbound:${projectId}:${actorKey}:${values.idempotencyKey}`;
+  const dedupKey = outboundDedupKey(principal, projectId, values.idempotencyKey);
   const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
   return db().transaction(async (tx) => {
     // Retries of this request are serialized before a new ticket is created.

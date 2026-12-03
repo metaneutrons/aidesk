@@ -127,6 +127,14 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "operator.send_receipt": {
+    operation: "getSendReceipt",
+    action: "ticket.read",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "operator.drafts_put": {
     operation: "putOperatorDraft",
     action: "human",

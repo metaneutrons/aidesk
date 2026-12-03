@@ -25,7 +25,8 @@ import {
   listOutboundProjects,
   queueOutboundMail,
 } from "../src/server/outbound-mail";
-import { issueAgentToken, sendDraft } from "../src/server/operations";
+import { handle } from "../src/server/api/router";
+import { issueAgentToken, reply, sendDraft } from "../src/server/operations";
 import { initializeStorage } from "../src/server/storage";
 import { runNext } from "../src/worker/jobs";
 import { startFakeSmtp, type FakeSmtp } from "./support/smtp";
@@ -116,6 +117,59 @@ afterAll(async () => {
 });
 
 describe("starting a conversation by email", () => {
+  it("reads only the paired operator's committed sends without sending again", async () => {
+    const input = newMail();
+    const device = {
+      ...principal,
+      deviceId: randomUUID(),
+      grants: [{ projectId, actions: [...outboundMailActions, "ticket.note"] }],
+    } satisfies Principal;
+    function receipt(key: string, ticketId?: string, caller = device, project = projectId) {
+      const url = new URL(`http://localhost:3000/api/v1/projects/${project}/send-receipts/${key}`);
+      if (ticketId) url.searchParams.set("ticket", ticketId);
+      return handle(new Request(url), caller);
+    }
+    const before = await receipt(input.idempotencyKey);
+    expect(before.status).toBe(200);
+    expect(await before.json()).toEqual({ receipt: null });
+
+    const sent = await queueOutboundMail(device, projectId, input);
+    expect(await (await receipt(input.idempotencyKey)).json()).toEqual({
+      receipt: { ticketId: sent.ticketId, draft: false },
+    });
+    const anotherOperator = { ...device, id: randomUUID() };
+    expect(await (await receipt(input.idempotencyKey, undefined, anotherOperator)).json()).toEqual({
+      receipt: null,
+    });
+    expect((await receipt(input.idempotencyKey, undefined, device, otherProject)).status).toBe(404);
+
+    const noteKey = randomUUID();
+    await reply(device, sent.ticketId, {
+      markdown: "An internal note",
+      internal: true,
+      expectedRevision: 1,
+      idempotencyKey: noteKey,
+      language: "en",
+    });
+    expect(await (await receipt(noteKey, sent.ticketId)).json()).toEqual({
+      receipt: { ticketId: sent.ticketId, draft: false },
+    });
+    expect(await (await receipt(noteKey, randomUUID())).json()).toEqual({ receipt: null });
+    expect(await (await receipt(noteKey)).json()).toEqual({ receipt: null });
+    const found = await db().select().from(jobs).where(eq(jobs.projectId, projectId));
+    expect(found.filter((job) => job.payload.ticketId === sent.ticketId)).toHaveLength(2);
+    // Keep this test's queued email out of the transport assertions below.
+    await db().delete(tickets).where(eq(tickets.id, sent.ticketId));
+    await db()
+      .delete(jobs)
+      .where(
+        inArray(
+          jobs.id,
+          found.filter((job) => job.payload.ticketId === sent.ticketId).map((job) => job.id),
+        ),
+      );
+  });
+
   it("offers recent known contacts only from the selected project", async () => {
     await db()
       .insert(tickets)

@@ -1,3 +1,4 @@
+import { nativeProtocolRange } from "./native-protocol";
 import { z } from "zod";
 import { aiTasks, runFailures } from "../../domain/ai";
 import { configDocument } from "../../domain/configuration";
@@ -16,6 +17,10 @@ import { isoDate, rowSchema } from "./rows";
 // checks every response against its schema.
 export const errorBody = z.object({
   error: z.string().describe("A stable code such as invalid_input, forbidden or stale_version"),
+  clientProtocol: nativeProtocolRange
+    .optional()
+    .describe("Present when a native API upgrade is needed"),
+  serverVersion: z.string().optional().describe("Present when a native API upgrade is needed"),
   issues: z
     .array(
       z.object({

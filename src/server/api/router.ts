@@ -1,3 +1,4 @@
+import { nativeOperations, nativeProtocolHeader, nativeProtocolRejection } from "./native-protocol";
 import { operatorWorkspaceEnabled } from "../env";
 import { ZodError } from "zod";
 import { identify, requireMutationOrigin } from "../principal";
@@ -43,62 +44,6 @@ export function matchRoute(method: string, path: string) {
 }
 const prefix = "/api/v1";
 const anonymous: Principal = { id: "", kind: "human", active: false, owner: false, grants: [] };
-// A native device is a personal workspace credential. Administration and sign-in
-// management continue to require the browser session, even for the same operator.
-const nativeOperations = new Set([
-  "projects.list",
-  "tags.list",
-  "tickets.list",
-  "tickets.search",
-  "tickets.queue",
-  "tickets.get",
-  "tickets.reply",
-  "tickets.recipients",
-  "tickets.outbound",
-  "tickets.status",
-  "tickets.assign",
-  "tickets.assignees",
-  "tickets.triage",
-  "tickets.reminder",
-  "tickets.tags",
-  "tickets.assist_draft",
-  "tickets.translate_draft",
-  "translations.list",
-  "translations.request",
-  "attachments.get",
-  "attachments.read",
-  "messages.original_text",
-  "messages.original_preview",
-  "overview.get",
-  "operator.profile_get",
-  "notifications.list",
-  "notifications.read",
-  "notifications.preferences_get",
-  "operator.drafts_list",
-  "operator.drafts_sync",
-  "operator.drafts_put",
-  "operator.drafts_discard",
-  "operator.inbound_suggestion",
-  "tickets.composer_context",
-  "tickets.outbound_assist",
-  "trash.list",
-  "tickets.trash",
-  "trash.restore",
-  "trash.erase",
-  "junk.list",
-  "junk.get",
-  "junk.restore",
-  "junk.erase",
-  "tickets.junk",
-  "tickets.restore",
-  "erasure.ticket_preview",
-  "erasure.ticket",
-  "operator.push_devices_list",
-  "operator.push_devices_register",
-  "operator.push_devices_revoke",
-  "device_pairing.list",
-  "device_pairing.revoke",
-]);
 
 export async function dispatch(request: Request): Promise<Response> {
   try {
@@ -186,6 +131,12 @@ export async function handle(request: Request, principal: Principal): Promise<Re
     const url = new URL(request.url);
     const path = url.pathname.slice(prefix.length);
     const matched = matchRoute(request.method, path);
+    // Check compatibility before permissions that dispatch an operation, body parsing, or writes.
+    if (principal.deviceId || matched?.route.id === "device_pairing.redeem") {
+      const problem = nativeProtocolRejection(request.headers.get(nativeProtocolHeader));
+      if (problem)
+        return Response.json(problem.body, { status: problem.status, headers: privateAnswer });
+    }
     if (!matched)
       return Response.json({ error: "not_found" }, { status: 404, headers: privateAnswer });
     const { route, params } = matched;

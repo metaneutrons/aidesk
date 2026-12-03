@@ -1,3 +1,9 @@
+import {
+  legacyNativeProtocol,
+  nativeOperations,
+  nativeProtocol,
+  nativeProtocolHeader,
+} from "./native-protocol";
 import { z } from "zod";
 import { routes, type Route } from "./routes";
 import { errorBody } from "./schemas";
@@ -78,7 +84,12 @@ export function openApiDocument() {
         : "legacy" in route.mcp
           ? { "x-mcp-tool": route.mcp.legacy }
           : {}),
-      parameters: parameters(route),
+      parameters: [
+        ...parameters(route),
+        ...(nativeOperations.has(route.id) || route.id === "device_pairing.redeem"
+          ? [{ $ref: "#/components/parameters/NativeProtocol" }]
+          : []),
+      ],
       ...(route.public ? { security: [] } : {}),
       ...(route.body
         ? {
@@ -131,6 +142,17 @@ export function openApiDocument() {
   }
   return {
     openapi: "3.1.0",
+    "x-aidesk-native-protocol": {
+      ...nativeProtocol,
+      legacy: legacyNativeProtocol,
+      header: nativeProtocolHeader,
+      operations: [...nativeOperations, "device_pairing.redeem"].sort(),
+      rejection: {
+        status: 409,
+        codes: ["client_update_required", "server_update_required"],
+        fields: ["error", "clientProtocol", "serverVersion"],
+      },
+    },
     info: {
       title: "aidesk API",
       version: "0.1.0",
@@ -145,6 +167,16 @@ export function openApiDocument() {
     security: [{ bearer: [] }, { session: [] }],
     paths,
     components: {
+      parameters: {
+        NativeProtocol: {
+          name: nativeProtocolHeader,
+          in: "header",
+          required: false,
+          description:
+            "Protocol negotiated through GET /client-capabilities. Released headerless clients speak protocol 1.",
+          schema: { type: "integer", minimum: 1 },
+        },
+      },
       securitySchemes: {
         bearer: {
           type: "http",
