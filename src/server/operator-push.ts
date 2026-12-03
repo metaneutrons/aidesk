@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { createECDH } from "node:crypto";
 import { z } from "zod";
+import { applePushContentOf } from "../domain/configuration";
 import type { Principal } from "../domain/permissions";
 import { db } from "./db";
 import { audit, jobs, notifications, projects, tickets, user } from "./db/schema";
@@ -390,6 +391,9 @@ export async function deliverOperatorPushWakeup(
       readAt: notifications.readAt,
       userActive: user.active,
       archivedAt: projects.archivedAt,
+      projectSettings: projects.settings,
+      ticketNumber: tickets.number,
+      ticketSubject: tickets.subject,
     })
     .from(operatorPushDevices)
     .innerJoin(
@@ -449,6 +453,12 @@ export async function deliverOperatorPushWakeup(
 
   const credentials = JSON.parse(device.credentials) as
     { deviceToken: string } | WebPushSubscription;
+  const ticketAlert =
+    applePushContentOf(delivery.projectSettings) === "ticket" &&
+    delivery.ticketNumber !== null &&
+    delivery.ticketSubject !== null
+      ? { number: delivery.ticketNumber, subject: delivery.ticketSubject }
+      : undefined;
   const result =
     device.platform === "apns"
       ? config.apns
@@ -463,6 +473,7 @@ export async function deliverOperatorPushWakeup(
               (credentials as { deviceToken: string }).deviceToken,
               config.apns,
               dependencies,
+              ticketAlert,
             )
         : null
       : config.webPush

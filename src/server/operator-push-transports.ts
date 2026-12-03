@@ -338,10 +338,17 @@ export async function sendApnsWakeup(
   deviceToken: string,
   config: ApnsPushConfig,
   dependencies: PushTransportDependencies = {},
+  ticket?: { number: number; subject: string },
 ): Promise<PushTransportResult> {
   if (!/^[a-f0-9]{64}$/i.test(deviceToken)) throw new PushTransportError("invalid_apns_token");
   if (!/^[A-Za-z0-9.-]{1,255}$/.test(config.topic))
     throw new PushTransportError("invalid_apns_topic");
+  const subject = ticket?.subject.replace(/\s+/gu, " ").trim();
+  const preview = subject ? Array.from(subject).slice(0, 180).join("") : "";
+  const alert =
+    ticket && preview
+      ? { title: "aidesk", body: `#${String(ticket.number)} · ${preview}` }
+      : { title: "aidesk", "loc-key": "Your workspace has updates." };
   const origin = apnsHost(config.environment);
   const session = (dependencies.connectHttp2 ?? http2Connect)(origin);
   try {
@@ -351,12 +358,13 @@ export async function sendApnsWakeup(
       {
         authorization: `bearer ${apnsProviderToken(config, (dependencies.now ?? Date.now)())}`,
         "apns-topic": config.topic,
-        "apns-push-type": "background",
-        "apns-priority": "5",
+        "apns-push-type": "alert",
+        "apns-priority": "10",
         "apns-collapse-id": "refresh",
         "content-type": "application/json",
       },
-      JSON.stringify({ aps: { "content-available": 1 } }),
+      // The alert is presented by the OS even when it cannot wake the app.
+      JSON.stringify({ aps: { alert } }),
       dependencies.timeoutMs ?? 8_000,
     );
     if (response.status >= 200 && response.status < 300)
@@ -369,7 +377,7 @@ export async function sendApnsWakeup(
   }
 }
 
-// The event that the relay app's templates must define. Its text is not sent: a background push shows nothing.
+// The relay renders this event with its generic app template.
 export const relayWakeupEvent = "workspace.changed";
 
 const relayAnswer = (body: unknown) =>
@@ -430,7 +438,7 @@ export async function postPinnedHttps(
   });
 }
 
-// The same silent wake-up as sendApnsWakeup, handed to a push relay: POST /v1/push with "background": true. The
+// Request a generic alert using the relay’s template. The
 // relay answers 200 with "sent" or "invalid_token" (the device is gone), 429 when a limit of the key is reached,
 // 502 when Apple failed, and 4xx for a request or key it refuses.
 export async function sendApnsWakeupViaRelay(
@@ -474,7 +482,6 @@ export async function sendApnsWakeupViaRelay(
     event: relayWakeupEvent,
     id,
     server: config.server,
-    background: true,
   });
   try {
     if (dependencies.fetch) {

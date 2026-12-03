@@ -15,6 +15,7 @@ import {
   type RetentionKind,
 } from "../domain/retention";
 import {
+  applePushContentModes,
   configDocument,
   mergeConfig,
   type ConfigDocument,
@@ -107,6 +108,7 @@ const configLabelKeys: Record<string, string> = {
   reopenDays: "configReopenDays",
   autoResolveDays: "configAutoResolve",
   autoResolveReminderDays: "configAutoResolveReminder",
+  applePushContent: "configApplePushContent",
   junkSensitivity: "configJunkSensitivity",
   categories: "configCategories",
   businessDays: "configBusinessDays",
@@ -156,6 +158,8 @@ function showConfigValue(
       }).format(value);
     return new Intl.NumberFormat(locale).format(value);
   }
+  if (key === "applePushContent")
+    return t(value === "ticket" ? "configApplePushContentTicket" : "configApplePushContentGeneric");
   if (key === "approvalPolicy")
     return t(value === "direct" ? "configPolicyDirect" : "configPolicyReview");
   if (key === "reopenMode")
@@ -753,6 +757,28 @@ export function Configuration({
             )}
           </Row>
         ))}
+        <Row label={t("configApplePushContent")} hint={t("configApplePushContentHint")}>
+          {(props) => (
+            <select
+              {...props}
+              value={draft.applePushContent ?? "generic"}
+              disabled={!canWrite || !canApprove}
+              onChange={(event) => {
+                set("applePushContent", event.target.value === "ticket" ? "ticket" : "generic");
+              }}
+            >
+              {applePushContentModes.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(
+                    mode === "ticket"
+                      ? "configApplePushContentTicket"
+                      : "configApplePushContentGeneric",
+                  )}
+                </option>
+              ))}
+            </select>
+          )}
+        </Row>
       </Group>
       <Group>
         <Row label={t("configCategories")} stacked>

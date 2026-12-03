@@ -195,7 +195,6 @@ it("encrypts registrations, queues one wakeup per event and device, and checks l
         event: "workspace.changed",
         id: notificationId,
         server: "desk.example.test",
-        background: true,
       },
     });
     expect(await relayWake()).toEqual({ state: "revoked", status: 410 });

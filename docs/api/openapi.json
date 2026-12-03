@@ -1455,6 +1455,13 @@
                             "members"
                           ]
                         },
+                        "applePushContent": {
+                          "type": "string",
+                          "enum": [
+                            "generic",
+                            "ticket"
+                          ]
+                        },
                         "categories": {
                           "type": "string",
                           "maxLength": 2050
@@ -1870,6 +1877,13 @@
                           "off",
                           "assignee",
                           "members"
+                        ]
+                      },
+                      "applePushContent": {
+                        "type": "string",
+                        "enum": [
+                          "generic",
+                          "ticket"
                         ]
                       },
                       "categories": {
