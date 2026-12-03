@@ -8,6 +8,7 @@ import {
 } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { connect as http2Connect, type ClientHttp2Session } from "node:http2";
+import { isIP } from "node:net";
 import type { HostResolution } from "./host-guard";
 import { resolveHost } from "./host-guard";
 
@@ -29,6 +30,9 @@ export interface ApnsRelayConfig {
   // The host (and port) of this installation, so an app paired with several servers knows which one changed.
   server: string;
   environment?: "production" | "sandbox";
+  // Deployment environment relays are operator-managed and may be private.
+  // UI-supplied relays are marked publicOnly and checked on every delivery.
+  publicOnly?: boolean;
 }
 
 export interface WebPushConfig {
@@ -63,6 +67,13 @@ export interface PushTransportDependencies {
     body: Buffer,
     addresses: HostResolution["addresses"],
   ) => Promise<{ status: number }>;
+  postRelay?: (
+    endpoint: URL,
+    headers: Record<string, string>,
+    body: string,
+    addresses: HostResolution["addresses"],
+    timeoutMs: number,
+  ) => Promise<{ status: number; body: string }>;
   connectHttp2?: typeof http2Connect;
   fetch?: typeof fetch;
   now?: () => number;
@@ -366,6 +377,59 @@ const relayAnswer = (body: unknown) =>
     ? body.status
     : null;
 
+// The HTTPS host is resolved once, checked as public, and the connection is
+// pinned to one of those addresses. TLS still verifies the requested hostname.
+// This prevents a custom relay name from changing to a private address between
+// validation and the request, and redirects are never followed.
+export async function postPinnedHttps(
+  endpoint: URL,
+  headers: Record<string, string>,
+  body: string,
+  addresses: HostResolution["addresses"],
+  timeoutMs: number,
+): Promise<{ status: number; body: string }> {
+  const address = addresses[0];
+  if (!address) throw new PushTransportError("push_relay_unreachable");
+  const hostname = endpoint.hostname.replace(/^\[|\]$/g, "");
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const request = httpsRequest(
+      {
+        hostname: address.address,
+        family: address.family,
+        port: Number(endpoint.port || "443"),
+        servername: isIP(hostname) === 0 ? hostname : undefined,
+        method: "POST",
+        path: `${endpoint.pathname}${endpoint.search}`,
+        headers: { ...headers, host: endpoint.host },
+        timeout: timeoutMs,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer | string) => {
+          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          size += bytes.length;
+          if (size > 16_384) {
+            response.destroy(new Error("push_relay_response_too_large"));
+            return;
+          }
+          chunks.push(bytes);
+        });
+        response.once("error", reject);
+        response.once("end", () => {
+          resolve({
+            status: response.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString("utf8"),
+          });
+        });
+      },
+    );
+    request.once("timeout", () => request.destroy(new Error("push_relay_timeout")));
+    request.once("error", reject);
+    request.end(body);
+  });
+}
+
 // The same silent wake-up as sendApnsWakeup, handed to a push relay: POST /v1/push with "background": true. The
 // relay answers 200 with "sent" or "invalid_token" (the device is gone), 429 when a limit of the key is reached,
 // 502 when Apple failed, and 4xx for a request or key it refuses.
@@ -376,43 +440,80 @@ export async function sendApnsWakeupViaRelay(
   dependencies: PushTransportDependencies = {},
 ): Promise<PushTransportResult> {
   if (!/^[a-f0-9]{64}$/i.test(deviceToken)) throw new PushTransportError("invalid_apns_token");
-  const url = new URL(
-    "v1/push",
-    config.relayUrl.endsWith("/") ? config.relayUrl : `${config.relayUrl}/`,
-  );
-  if (url.protocol !== "https:" || url.username !== "" || url.password !== "")
-    throw new PushTransportError("invalid_push_relay_url");
-  let response: Response;
+  let base: URL;
   try {
-    response = await (dependencies.fetch ?? fetch)(url, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${config.relayKey}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        app: config.relayApp,
-        platform: "ios",
-        token: deviceToken.toLowerCase(),
-        sandbox: config.environment === "sandbox",
-        event: relayWakeupEvent,
-        id,
-        server: config.server,
-        background: true,
-      }),
-      // A redirect would take the relay key to another host.
-      redirect: "manual",
-      signal: AbortSignal.timeout(dependencies.timeoutMs ?? 8_000),
-    });
+    base = new URL(config.relayUrl);
+  } catch {
+    throw new PushTransportError("invalid_push_relay_url");
+  }
+  if (
+    base.protocol !== "https:" ||
+    base.username !== "" ||
+    base.password !== "" ||
+    base.search !== "" ||
+    base.hash !== ""
+  )
+    throw new PushTransportError("invalid_push_relay_url");
+  const url = new URL("v1/push", base.href.endsWith("/") ? base : `${base.href}/`);
+  const resolution = await (dependencies.resolveHost ?? resolveHost)(base.hostname, {
+    publicOnly: config.publicOnly ?? false,
+  });
+  if (resolution.verdict !== "allowed" || resolution.addresses.length === 0)
+    throw new PushTransportError("refused_push_relay_host");
+  let status: number;
+  let answer: unknown;
+  const headers = {
+    authorization: `Bearer ${config.relayKey}`,
+    "content-type": "application/json",
+  };
+  const body = JSON.stringify({
+    app: config.relayApp,
+    platform: "ios",
+    token: deviceToken.toLowerCase(),
+    sandbox: config.environment === "sandbox",
+    event: relayWakeupEvent,
+    id,
+    server: config.server,
+    background: true,
+  });
+  try {
+    if (dependencies.fetch) {
+      const response = await dependencies.fetch(url, {
+        method: "POST",
+        headers,
+        body,
+        // A redirect would take the relay key to another host.
+        redirect: "manual",
+        signal: AbortSignal.timeout(dependencies.timeoutMs ?? 8_000),
+      });
+      status = response.status;
+      answer = await response.json().catch(() => null);
+    } else {
+      const response = await (dependencies.postRelay ?? postPinnedHttps)(
+        url,
+        headers,
+        body,
+        resolution.addresses,
+        dependencies.timeoutMs ?? 8_000,
+      );
+      status = response.status;
+      answer = parseRelayJson(response.body);
+    }
   } catch {
     throw new PushTransportError("push_relay_unreachable");
   }
-  const status = relayAnswer(await response.json().catch(() => null));
-  if (response.status === 200 && status === "sent") return { status: 200, permanent: false };
-  if (response.status === 200 && status === "invalid_token")
-    return { status: 410, permanent: true };
-  if (response.status === 429) throw new PushTransportError("push_relay_rate_limited", 429);
-  if (response.status >= 400 && response.status < 500)
-    throw new PushTransportError("push_relay_refused", response.status);
-  throw new PushTransportError("push_relay_error", response.status);
+  const relayStatus = relayAnswer(answer);
+  if (status === 200 && relayStatus === "sent") return { status: 200, permanent: false };
+  if (status === 200 && relayStatus === "invalid_token") return { status: 410, permanent: true };
+  if (status === 429) throw new PushTransportError("push_relay_rate_limited", 429);
+  if (status >= 400 && status < 500) throw new PushTransportError("push_relay_refused", status);
+  throw new PushTransportError("push_relay_error", status);
+}
+
+function parseRelayJson(body: string): unknown {
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return null;
+  }
 }

@@ -9,7 +9,7 @@ import {
   sendWebPushWakeup,
   type PushTransportDependencies,
 } from "../src/server/operator-push-transports";
-import { operatorPushConfig } from "../src/server/operator-push-config";
+import { environmentOperatorPushConfig } from "../src/server/operator-push-config";
 import { resetEnv } from "../src/server/env";
 
 const encode = (value: Buffer) => value.toString("base64url");
@@ -402,7 +402,17 @@ describe("the APNs transport through a push relay", () => {
       calls.push({ url: String(url), init: init ?? {} });
       return Promise.resolve(Response.json(body, { status }));
     });
-    return { calls, dependencies: { fetch: fetch as unknown as typeof globalThis.fetch } };
+    return {
+      calls,
+      dependencies: {
+        fetch: fetch as unknown as typeof globalThis.fetch,
+        resolveHost: () =>
+          Promise.resolve({
+            verdict: "allowed" as const,
+            addresses: [{ address: "8.8.8.8", family: 4 }],
+          }),
+      },
+    };
   };
 
   it("posts a silent wake-up with the relay key and follows no redirect", async () => {
@@ -458,6 +468,11 @@ describe("the APNs transport through a push relay", () => {
     await expect(
       sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, {
         fetch: (() => Promise.reject(new Error("offline"))) as unknown as typeof globalThis.fetch,
+        resolveHost: () =>
+          Promise.resolve({
+            verdict: "allowed" as const,
+            addresses: [{ address: "8.8.8.8", family: 4 }],
+          }),
       }),
     ).rejects.toMatchObject({ message: "push_relay_unreachable" });
   });
@@ -479,6 +494,69 @@ describe("the APNs transport through a push relay", () => {
     ).rejects.toMatchObject({ message: "invalid_push_relay_url" });
     expect(unused.calls).toHaveLength(0);
   });
+
+  it("refuses a relay whose resolved address is private", async () => {
+    const sent = answer(200, { status: "sent" });
+    await expect(
+      sendApnsWakeupViaRelay("a".repeat(64), "notice-1", relay, {
+        ...sent.dependencies,
+        resolveHost: () => Promise.resolve({ verdict: "refused", addresses: [] }),
+      }),
+    ).rejects.toMatchObject({ message: "refused_push_relay_host" });
+    expect(sent.calls).toHaveLength(0);
+  });
+
+  it("keeps deployment-configured private relays while requiring public UI relays", async () => {
+    vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "true");
+    vi.stubEnv("APP_URL", "https://desk.example.test");
+    vi.stubEnv("PUSH_RELAY_URL", "https://relay.intranet.example:8443");
+    vi.stubEnv("PUSH_RELAY_KEY", "pr_env-key");
+    resetEnv();
+    try {
+      const configured = environmentOperatorPushConfig().apns;
+      expect(configured).toMatchObject({ relayUrl: "https://relay.intranet.example:8443" });
+      if (!configured || !("relayUrl" in configured)) throw new Error("relay config missing");
+      expect(configured.publicOnly).toBeUndefined();
+
+      const calls: string[] = [];
+      const result = await sendApnsWakeupViaRelay("a".repeat(64), "notice-1", configured, {
+        resolveHost: (_host, options) => {
+          expect(options?.publicOnly).toBe(false);
+          return Promise.resolve({
+            verdict: "allowed" as const,
+            addresses: [{ address: "10.20.30.40", family: 4 }],
+          });
+        },
+        fetch: vi.fn((url: URL | string, init?: RequestInit) => {
+          calls.push(String(url));
+          expect(init?.redirect).toBe("manual");
+          return Promise.resolve(Response.json({ status: "sent" }));
+        }) as unknown as typeof globalThis.fetch,
+      });
+      expect(result).toEqual({ status: 200, permanent: false });
+      expect(calls).toEqual(["https://relay.intranet.example:8443/v1/push"]);
+
+      const denied = answer(200, { status: "sent" });
+      await expect(
+        sendApnsWakeupViaRelay(
+          "a".repeat(64),
+          "notice-1",
+          { ...configured, publicOnly: true },
+          {
+            ...denied.dependencies,
+            resolveHost: (_host, options) => {
+              expect(options?.publicOnly).toBe(true);
+              return Promise.resolve({ verdict: "refused" as const, addresses: [] });
+            },
+          },
+        ),
+      ).rejects.toMatchObject({ message: "refused_push_relay_host" });
+      expect(denied.calls).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
+  });
 });
 
 describe("the choice of the APNs transport", () => {
@@ -491,14 +569,14 @@ describe("the choice of the APNs transport", () => {
     vi.stubEnv("APNS_ENVIRONMENT", "sandbox");
     try {
       resetEnv();
-      expect(operatorPushConfig().apns).toMatchObject({
+      expect(environmentOperatorPushConfig().apns).toMatchObject({
         teamId: "TEAM123456",
         environment: "sandbox",
       });
       vi.stubEnv("PUSH_RELAY_URL", "https://push.example.test");
       vi.stubEnv("PUSH_RELAY_KEY", "pr_test-key");
       resetEnv();
-      expect(operatorPushConfig().apns).toEqual({
+      expect(environmentOperatorPushConfig().apns).toEqual({
         relayUrl: "https://push.example.test",
         relayKey: "pr_test-key",
         relayApp: "aidesk",
@@ -508,7 +586,7 @@ describe("the choice of the APNs transport", () => {
       // A relay URL without the key is not a relay.
       vi.stubEnv("PUSH_RELAY_KEY", "");
       resetEnv();
-      expect(operatorPushConfig().apns).toMatchObject({ teamId: "TEAM123456" });
+      expect(environmentOperatorPushConfig().apns).toMatchObject({ teamId: "TEAM123456" });
     } finally {
       vi.unstubAllEnvs();
       resetEnv();

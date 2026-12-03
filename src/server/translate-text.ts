@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { AiFailure } from "../domain/ai";
-import { detectLanguage } from "../domain/language";
+import { detectGermanRegister, detectLanguage, type GermanRegister } from "../domain/language";
 import { locales } from "../domain/locale";
 import { permits, type Principal } from "../domain/permissions";
 import { effectiveText, isTextKey } from "../domain/texts";
@@ -16,7 +16,7 @@ import {
 import { cleanText } from "../domain/untrusted";
 import { runAiTask, type AiDeps } from "./ai-run";
 import { db } from "./db";
-import { audit, tickets } from "./db/schema";
+import { audit, messages, tickets } from "./db/schema";
 import { DomainError } from "./errors";
 import { activeTexts } from "./texts";
 // Translations that a person asks for and gets at once, to put into a field and edit: the draft of
@@ -48,6 +48,7 @@ async function translate(options: {
   to: string;
   actor: Principal;
   deps: AiDeps;
+  customerRegister?: GermanRegister | null;
 }): Promise<{ text: string; runId: string }> {
   const boundary = `text-${randomUUID()}`;
   const outcome = await runAiTask(
@@ -59,6 +60,7 @@ async function translate(options: {
         from: options.from,
         to: options.to,
         kind: options.kind,
+        customerRegister: options.customerRegister,
       }),
       prompt: translatePrompt(boundary, cleanText(options.text).text),
       actor: { id: options.actor.id, kind: options.actor.kind },
@@ -96,11 +98,27 @@ export async function translateDraft(
     throw new DomainError("forbidden", 403);
   if (detectLanguage(request.markdown).language === request.language)
     throw new DomainError("conflict", 409);
+  const [incoming] =
+    request.language === "de"
+      ? await db()
+          .select({ markdown: messages.markdown })
+          .from(messages)
+          .where(
+            and(
+              eq(messages.ticketId, ticket.id),
+              eq(messages.authorType, "customer"),
+              eq(messages.internal, false),
+            ),
+          )
+          .orderBy(desc(messages.createdAt), desc(messages.id))
+          .limit(1)
+      : [];
   const result = await translate({
     projectId: ticket.projectId,
     task: "message.translate",
     kind: "message",
     text: request.markdown,
+    customerRegister: incoming ? detectGermanRegister(incoming.markdown) : null,
     from: null,
     to: request.language,
     actor: principal,

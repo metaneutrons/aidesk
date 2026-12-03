@@ -1,4 +1,20 @@
 export const capabilities = {
+  "operator.push_config_get": {
+    operation: "getOperatorPushSetup",
+    action: "owner",
+    ui: "src/components/workspace-push-setup.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "operator.push_config_set": {
+    operation: "setOperatorPushSetup",
+    action: "owner",
+    ui: "src/components/workspace-push-setup.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "operator.push_devices_list": {
     operation: "listOperatorPushDevices",
     action: "human",

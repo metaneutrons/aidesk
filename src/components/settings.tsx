@@ -72,6 +72,7 @@ import {
   type TopicGroup,
 } from "./settings-shell";
 import { Tokens } from "./settings-tokens";
+import { WorkspacePushSetup } from "./workspace-push-setup";
 const action = z.enum(allActions);
 const personSchema = z.object({
   id: z.string(),
@@ -425,6 +426,7 @@ export function Settings({
         return (
           <>
             <WorkspaceControls />
+            {owner && <WorkspacePushSetup />}
             <Limits />
           </>
         );

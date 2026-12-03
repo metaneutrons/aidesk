@@ -45,7 +45,9 @@ export const routes: Route[] = [
   ...MessageErasureRoutes,
   ...OperatorDraftRoutes,
   ...OperatorPushRoutes.map((route) =>
-    route.id === "operator.push_devices_register"
+    route.id === "operator.push_devices_register" ||
+    route.id === "operator.push_config_get" ||
+    route.id === "operator.push_config_set"
       ? { ...route, operatorWorkspace: true as const }
       : route,
   ),

@@ -6,7 +6,13 @@ import { db, sqlClient } from "../src/server/db";
 import { connections, ingress, jobs, messages, projects, tickets } from "../src/server/db/schema";
 import { acceptInbound, processIngress } from "../src/server/inbound";
 import { initializeStorage } from "../src/server/storage";
-import { decideLanguage, detectLanguage } from "../src/domain/language";
+import {
+  customerReplyLanguageInstruction,
+  decideLanguage,
+  detectGermanRegister,
+  detectLanguage,
+  firstEmailLanguageInstruction,
+} from "../src/domain/language";
 const german =
   "Hallo, ich habe seit gestern ein Problem mit der Anmeldung und kann mich nicht mehr einloggen. Bitte melden Sie sich, wenn Sie mehr Informationen brauchen.";
 const english =
@@ -43,6 +49,47 @@ describe("language detection", () => {
     );
     // Counter-probe: the same German outside quote and code is counted.
     expect(detectLanguage(`${english}\n${german}\n${german}`).language).toBe("de");
+  });
+});
+describe("German address register", () => {
+  const formalMessage =
+    "Sehr geehrter Herr Schmieder,\n\nIhre Nachricht zum Termin ist angekommen. Können Sie mir bitte mitteilen, ob Ihnen Mittwoch oder Donnerstag passt? Ich sende Ihnen danach eine Bestätigung.";
+
+  it("prioritizes the latest original customer's salutation over an informal draft or later wording", () => {
+    expect(detectGermanRegister(formalMessage)).toBe("formal");
+    expect(detectGermanRegister(`${formalMessage}\n\nVielleicht kannst du auch Donnerstag.`)).toBe(
+      "formal",
+    );
+  });
+
+  it("ignores quoted messages and signatures when detecting the customer's register", () => {
+    const informal =
+      "Hallo, kannst du mir bitte sagen, ob du morgen Zeit hast? Schreib mir, wenn dir das passt.\n\nMit freundlichen Grüßen\nSie können mich jederzeit erreichen.";
+    const withQuotedFormal = `${informal}\n\nOn Monday someone wrote:\n> ${formalMessage.replaceAll("\n", "\n> ")}`;
+    expect(detectGermanRegister(withQuotedFormal)).toBe("informal");
+  });
+
+  it("keeps ambiguous register undecided and scopes German instructions to German replies", () => {
+    expect(detectGermanRegister("Der Termin am Mittwoch steht fest.")).toBeNull();
+    const englishReply = customerReplyLanguageInstruction("en", null, true);
+    expect(englishReply).toContain("Required output language: English (en)");
+    expect(englishReply).not.toContain("German address register");
+    expect(englishReply).not.toContain("Guten Tag");
+
+    const formalGermanReply = customerReplyLanguageInstruction("de", "formal");
+    expect(formalGermanReply).toContain("Required German address register: formal Sie");
+    expect(formalGermanReply).toContain("opening must be exactly ‘Guten Tag,’");
+    expect(formalGermanReply).not.toContain("Sehr geehrter Herr Schmieder");
+    expect(customerReplyLanguageInstruction("fr")).toContain("French vous/tu");
+  });
+
+  it("defines language and register precedence for a first email without incoming mail", () => {
+    const instruction = firstEmailLanguageInstruction("de", false, null);
+    expect(instruction).toContain("operator's one-time instruction first");
+    expect(instruction).toContain("language of text already typed");
+    expect(instruction).toContain("explicit language in the project's standard prompt");
+    expect(instruction).toContain("otherwise the project language (German)");
+    expect(instruction).toContain("begin exactly ‘Guten Tag,’");
   });
 });
 describe("language decision", () => {

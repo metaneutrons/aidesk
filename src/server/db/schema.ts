@@ -1091,4 +1091,4 @@ export const operatorSuggestions = pgTable("operator_suggestion", {
 
 export { operatorQueueSnapshots, operatorQueueSnapshotItems } from "./operator-queue-schema";
 
-export { operatorPushDevices } from "./operator-push-schema";
+export { operatorPushConfig, operatorPushDevices } from "./operator-push-schema";

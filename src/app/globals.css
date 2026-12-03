@@ -1948,6 +1948,111 @@ li.tag-chip button {
     background: var(--panel);
 }
 
+.workspace-push-choices {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    margin: 4px 0;
+    padding: 0;
+    border: 0;
+}
+
+.workspace-push-choices legend {
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.workspace-push-choices label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.workspace-push-choices input {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+}
+
+.workspace-push-choices label > span {
+    display: grid;
+    gap: 3px;
+}
+
+.workspace-push-choices small,
+.workspace-push-custom small {
+    color: var(--muted);
+}
+
+.workspace-push-notice {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--control);
+}
+
+.workspace-push-notice p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.workspace-push-notice p + p {
+    margin-top: 6px;
+}
+
+.workspace-push-custom {
+    display: grid;
+    gap: 12px;
+    max-width: 560px;
+}
+
+.workspace-push-custom label {
+    display: grid;
+    gap: 5px;
+    font-weight: 500;
+}
+
+.workspace-push-custom input:not([type="checkbox"], [type="radio"], [type="color"]) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-small);
+    background: var(--control);
+    color: inherit;
+}
+
+.workspace-push-privacy,
+.workspace-push-status {
+    margin: 4px 0 0;
+    color: var(--muted);
+}
+
+.workspace-push-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+@media (max-width: 760px) {
+    .workspace-push {
+        padding: 14px;
+    }
+
+    .workspace-push-actions > button {
+        width: 100%;
+        min-height: 44px;
+    }
+}
+
 .connection-list {
     display: grid;
     gap: 8px;

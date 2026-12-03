@@ -138,11 +138,12 @@ export async function notifyKind(
       .insert(notifications)
       .values(wanted.map((userId) => ({ userId, projectId: project, kind, ticketId })))
       .returning({ id: notifications.id });
-    const push = operatorPushConfig();
+    const push = await operatorPushConfig(tx);
     if (push.apns || push.webPush)
       await queueOperatorPushWakeups(
         tx,
         written.map(({ id }) => id),
+        push.revision,
       );
   }
   // Mail goes to those who want it, when the project has an outgoing connection that is ready and does not pause it.

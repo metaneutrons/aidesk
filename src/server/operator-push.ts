@@ -8,6 +8,7 @@ import { operatorPushDevices } from "./db/operator-push-schema";
 import { pairedDevices } from "./db/device-schema";
 import { DomainError } from "./errors";
 import { resolveHost } from "./host-guard";
+import { operatorPushConfig } from "./operator-push-config";
 import { grantsOf, peopleWith } from "./grants";
 import {
   sendApnsWakeup,
@@ -48,6 +49,9 @@ export { operatorPushDeviceOut } from "../domain/push-device";
 export const operatorPushWakeupJob = z.object({
   notificationId: z.uuid(),
   deviceId: z.uuid(),
+  // Old queued rows have no revision and are safely dropped after the upgrade;
+  // they must never be delivered through a relay selected later.
+  configRevision: z.string().optional(),
 });
 
 type PushDevice = typeof operatorPushDevices.$inferSelect;
@@ -286,6 +290,7 @@ export async function revokeOperatorPushDeviceForOwner(
 export async function queueOperatorPushWakeups(
   tx: PushTx,
   notificationIds: readonly string[],
+  configRevision: string,
 ): Promise<number> {
   const ids = [...new Set(notificationIds.map((id) => z.uuid().parse(id)))];
   if (ids.length === 0) return 0;
@@ -347,7 +352,11 @@ export async function queueOperatorPushWakeups(
       projectId: notice.projectId,
       type: operatorPushWakeupJobType,
       dedupKey: `operator-push:${notice.id}:${device.id}`,
-      payload: { notificationId: notice.id, deviceId: device.id },
+      payload: {
+        notificationId: notice.id,
+        deviceId: device.id,
+        ...(device.platform === "apns" ? { configRevision } : {}),
+      },
     })),
   );
   if (values.length === 0) return 0;
@@ -368,7 +377,7 @@ export type OperatorPushWakeupResult =
 
 export async function deliverOperatorPushWakeup(
   rawJob: unknown,
-  config: OperatorPushTransportConfig,
+  configOverride?: OperatorPushTransportConfig & { revision?: string },
   dependencies: PushTransportDependencies = {},
 ): Promise<OperatorPushWakeupResult> {
   const job = operatorPushWakeupJob.parse(rawJob);
@@ -425,6 +434,16 @@ export async function deliverOperatorPushWakeup(
       );
     if (!paired) return { state: "stale" };
   }
+
+  // Load the selected transport after current user/project checks. A queued
+  // wake-up is dropped when the owner switched providers after it was queued.
+  const config = configOverride ?? (await operatorPushConfig());
+  if (
+    device.platform === "apns" &&
+    ((job.configRevision && job.configRevision !== config.revision) ||
+      (!job.configRevision && config.revision !== "environment"))
+  )
+    return { state: "stale" };
 
   const credentials = JSON.parse(device.credentials) as
     { deviceToken: string } | WebPushSubscription;

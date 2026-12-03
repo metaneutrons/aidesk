@@ -40,7 +40,11 @@ export async function listCannedReplies(principal: Principal, projectId: string)
 }
 // The replies that can be used for a ticket, with the placeholders filled in: the replies in the language of the
 // ticket first, then the others. The name that fills `operator_name` is that of the person or the agent who asks.
-export async function cannedForTicket(principal: Principal, ticketId: string) {
+export async function cannedForTicket(
+  principal: Principal,
+  ticketId: string,
+  preferredLanguage?: string,
+) {
   const { ticket } = await getTicket(principal, ticketId);
   if (!permits(principal, ticket.projectId, "ticket.reply"))
     throw new DomainError("forbidden", 403);
@@ -58,10 +62,11 @@ export async function cannedForTicket(principal: Principal, ticketId: string) {
     ticket_number: String(ticket.number),
     operator_name: who?.name ?? "",
   };
+  const language = preferredLanguage ?? ticket.language;
   return [...rows]
     .sort(
       (a, b) =>
-        Number(b.language === ticket.language) - Number(a.language === ticket.language) ||
+        Number(b.language === language) - Number(a.language === language) ||
         a.language.localeCompare(b.language) ||
         a.name.localeCompare(b.name),
     )
