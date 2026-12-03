@@ -58,6 +58,8 @@ const publishedDefinition = async (request: APIRequestContext) =>
 // What is not exercised with a success answer, and why. A route that is not here
 // and not called below fails the test that counts them.
 const notCalled: Record<string, string> = {
+  "trash.policy_set":
+    "changes the installation-wide retention period; covered by the trash policy tests",
   "operator.push_config_set":
     "changes the installation-wide relay and may contact an external service; covered by the push setup tests",
   "signin.session_end":
@@ -193,6 +195,18 @@ test("answers every documented route in the published shape, with real data", as
   await call("tickets.queue", { ...native, query: { project, limit: "1" } });
   await call("tickets.composer_context", { ...native, params: { projectId: project } });
   await call("operator.inbound_suggestion", { ...native, params: { ticketId: ticket } });
+
+  await call("trash.policy_get");
+  await call("trash.list", { ...native, query: { project } });
+  // Round-trip a live fixture and verify an outdated purge cannot erase the restored ticket.
+  const trashTicket = { ...native, params: { ticketId: ticket } };
+  await call("tickets.trash", trashTicket);
+  await call("trash.restore", trashTicket);
+  await call("trash.erase", {
+    ...trashTicket,
+    data: { expectedTrashedAt: new Date().toISOString() },
+    status: [404, 409],
+  });
 
   const savedDraftId = randomUUID();
   const draftParams = { draftId: savedDraftId };

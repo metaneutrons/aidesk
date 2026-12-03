@@ -39,7 +39,7 @@ async function ticketFor(principal: Principal, ticketId: string, action: Action)
   const [ticket] = await db()
     .select()
     .from(tickets)
-    .where(eq(tickets.id, id.parse(ticketId)));
+    .where(and(eq(tickets.id, id.parse(ticketId)), isNull(tickets.trashedAt)));
   if (!ticket || !permits(principal, ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   if (!permits(principal, ticket.projectId, action)) throw new DomainError("forbidden", 403);
@@ -351,6 +351,7 @@ export async function reconcileIssues(
       and(
         projectId === undefined ? undefined : eq(tickets.projectId, projectId),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
         isNull(projects.archivedAt),
         sql`${tickets.status} <> 'resolved'`,
         or(

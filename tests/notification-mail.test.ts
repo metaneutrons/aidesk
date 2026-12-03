@@ -324,6 +324,15 @@ describe("the mail of a notification", () => {
     expect(await drain()).toBe(2);
     expect(smtp.messages).toHaveLength(2);
   });
+  it("stops a claimed notification when its ticket enters Trash before provider handoff", async () => {
+    const row = await ticket();
+    await overdue(row);
+    const claimed = await claimJob("notify.mail", 120_000, { projectId });
+    if (!claimed) throw new Error("Missing notification job");
+    await db().update(tickets).set({ trashedAt: new Date() }).where(eq(tickets.id, row.id));
+    await expect(claimed.beginHandoff()).rejects.toThrow("notification_ticket_unavailable");
+    expect(smtp.connections).toBe(0);
+  });
   it("defers a claimed notification if archive wins before the handoff", async () => {
     await overdue(await ticket());
     const claimed = await claimJob("notify.mail", 120_000, { projectId });

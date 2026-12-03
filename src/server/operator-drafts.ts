@@ -42,11 +42,14 @@ export function requireOperator(principal: Principal) {
   if (!principal.active || principal.kind !== "human") throw new DomainError("forbidden", 403);
 }
 
-async function lockOperatorDrafts(tx: Tx, operatorId: string) {
+export async function lockOperatorDrafts(tx: Tx, operatorId: string) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${"operator-drafts:" + operatorId}, 0))`,
   );
 }
+
+// First emails have no ticket. Replies and notes follow the ticket's folder.
+const outsideTrash = sql`not exists (select 1 from ${tickets} where ${tickets.id} = ${operatorDrafts.ticketId} and ${tickets.trashedAt} is not null)`;
 
 export async function listOperatorDrafts(principal: Principal) {
   requireOperator(principal);
@@ -59,6 +62,7 @@ export async function listOperatorDrafts(principal: Principal) {
       and(
         eq(operatorDrafts.operatorId, principal.id),
         inArray(operatorDrafts.projectId, projectIds),
+        outsideTrash,
         isNull(operatorDrafts.discardedAt),
       ),
     )
@@ -86,6 +90,7 @@ export async function syncOperatorDrafts(principal: Principal, rawCursor: string
       const visible = and(
         eq(operatorDrafts.operatorId, principal.id),
         inArray(operatorDrafts.projectId, projectIds),
+        outsideTrash,
       );
       const live = and(visible, isNull(operatorDrafts.discardedAt));
       const [latestRow] = await tx
@@ -121,7 +126,7 @@ async function findDraft(tx: Tx, principal: Principal, id: string) {
   const [row] = await tx
     .select()
     .from(operatorDrafts)
-    .where(eq(operatorDrafts.id, id))
+    .where(and(eq(operatorDrafts.id, id), outsideTrash))
     .for("update");
   if (row && (row.operatorId !== principal.id || !canReadOperatorDraft(principal, row)))
     throw new DomainError("not_found", 404);
@@ -150,7 +155,14 @@ export async function putOperatorDraft(principal: Principal, rawId: string, inpu
       const [ticket] = await tx
         .select({ revision: tickets.revision })
         .from(tickets)
-        .where(and(eq(tickets.id, draft.ticketId), eq(tickets.projectId, draft.projectId)));
+        .where(
+          and(
+            eq(tickets.id, draft.ticketId),
+            eq(tickets.projectId, draft.projectId),
+            isNull(tickets.trashedAt),
+          ),
+        )
+        .for("share");
       if (!ticket) throw new DomainError("not_found", 404);
       if (draft.baseTicketRevision > ticket.revision) throw new DomainError("invalid_input", 400);
     }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { AiFailure } from "../domain/ai";
 import { detectGermanRegister, detectLanguage, type GermanRegister } from "../domain/language";
@@ -88,7 +88,7 @@ export async function translateDraft(
   const [ticket] = await db()
     .select()
     .from(tickets)
-    .where(eq(tickets.id, z.uuid().parse(ticketId)));
+    .where(and(eq(tickets.id, z.uuid().parse(ticketId)), isNull(tickets.trashedAt)));
   if (!ticket || !permits(principal, ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   if (

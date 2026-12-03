@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { permits, type Principal } from "../domain/permissions";
 import { cancelAgentRuns, queueAgentRun, openStates } from "./agent-runs";
@@ -74,7 +74,7 @@ export async function stopAgentOnTicket(principal: Principal, ticketId: string) 
   const [ticket] = await db()
     .select()
     .from(tickets)
-    .where(eq(tickets.id, id.parse(ticketId)));
+    .where(and(eq(tickets.id, id.parse(ticketId)), isNull(tickets.trashedAt)));
   if (!ticket || !permits(principal, ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   human(principal);
@@ -109,6 +109,7 @@ export async function resumeAgentsInProject(principal: Principal, projectId: str
       .where(
         and(
           eq(tickets.projectId, project.id),
+          isNull(tickets.trashedAt),
           isNotNull(tickets.pendingSince),
           isNotNull(tickets.assigneeAgentId),
         ),

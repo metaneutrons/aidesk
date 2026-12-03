@@ -3,7 +3,7 @@ import { createECDH } from "node:crypto";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
 import { db } from "./db";
-import { audit, jobs, notifications, projects, user } from "./db/schema";
+import { audit, jobs, notifications, projects, tickets, user } from "./db/schema";
 import { operatorPushDevices } from "./db/operator-push-schema";
 import { pairedDevices } from "./db/device-schema";
 import { DomainError } from "./errors";
@@ -301,7 +301,8 @@ export async function queueOperatorPushWakeups(
       projectId: notifications.projectId,
     })
     .from(notifications)
-    .where(inArray(notifications.id, ids));
+    .leftJoin(tickets, eq(tickets.id, notifications.ticketId))
+    .where(and(inArray(notifications.id, ids), isNull(tickets.trashedAt)));
   if (notices.length === 0) return 0;
 
   const readable = new Map<string, Set<string>>();
@@ -400,7 +401,8 @@ export async function deliverOperatorPushWakeup(
     )
     .innerJoin(user, eq(user.id, operatorPushDevices.userId))
     .innerJoin(projects, eq(projects.id, notifications.projectId))
-    .where(eq(operatorPushDevices.id, job.deviceId))
+    .leftJoin(tickets, eq(tickets.id, notifications.ticketId))
+    .where(and(eq(operatorPushDevices.id, job.deviceId), isNull(tickets.trashedAt)))
     .limit(1);
   const device = delivery?.device;
   if (

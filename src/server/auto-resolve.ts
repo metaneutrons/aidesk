@@ -17,6 +17,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
 const waiting = and(
   eq(tickets.status, "waiting"),
   isNull(tickets.junkAt),
+  isNull(tickets.trashedAt),
   isNull(projects.archivedAt),
   sql`${tickets.waitingSince} is not null`,
 );

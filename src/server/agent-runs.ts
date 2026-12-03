@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { permits, type Principal } from "../domain/permissions";
 import type { Tx } from "./changes";
@@ -40,7 +40,8 @@ export async function queueAgentRun(
 ): Promise<{ id: string; duplicate: boolean } | null> {
   const [ticket] = await tx.select().from(tickets).where(eq(tickets.id, ticketId)).for("update");
   if (!ticket?.assigneeAgentId) return null;
-  if (ticket.junkAt !== null || ticket.agentPausedAt !== null) return null;
+  if (ticket.junkAt !== null || ticket.trashedAt !== null || ticket.agentPausedAt !== null)
+    return null;
   // A ticket that is resolved is not worked on by assignment alone; a customer who writes
   // reopens it first.
   if (ticket.status === "resolved") return null;
@@ -177,7 +178,10 @@ export const resumeInput = z.object({ expectedRevision: z.number().int().min(0) 
 export async function resumeAgent(principal: Principal, ticketId: string, input: unknown) {
   const id = z.uuid().parse(ticketId);
   const values = resumeInput.parse(input);
-  const [ticket] = await db().select().from(tickets).where(eq(tickets.id, id));
+  const [ticket] = await db()
+    .select()
+    .from(tickets)
+    .where(and(eq(tickets.id, id), isNull(tickets.trashedAt)));
   if (!ticket || !permits(principal, ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   if (principal.kind !== "human" || !permits(principal, ticket.projectId, "ticket.assign"))
@@ -229,7 +233,7 @@ export async function listAgentRuns(principal: Principal, ticketId: string) {
   const [ticket] = await db()
     .select({ projectId: tickets.projectId })
     .from(tickets)
-    .where(eq(tickets.id, id));
+    .where(and(eq(tickets.id, id), isNull(tickets.trashedAt)));
   if (!ticket || !permits(principal, ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   return db()
@@ -270,6 +274,7 @@ export async function staleReason(runId: string): Promise<string | null> {
   if (!openStates.includes(run.state as RunState)) return run.reason ?? "run_ended";
   const [ticket] = await db().select().from(tickets).where(eq(tickets.id, run.ticketId));
   if (!ticket) return "ticket_missing";
+  if (ticket.trashedAt !== null) return "ticket_trashed";
   if (ticket.junkAt !== null) return "ticket_junk";
   if (ticket.agentPausedAt !== null) return "taken_over";
   if (ticket.assigneeAgentId !== run.agentId) return "reassigned";

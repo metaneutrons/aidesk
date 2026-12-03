@@ -14,6 +14,7 @@ export function EraseTicket({
   compact = false,
   disabled = false,
   requireJunk = false,
+  labelKey,
   onStale,
   onErased,
 }: {
@@ -22,6 +23,7 @@ export function EraseTicket({
   compact?: boolean;
   disabled?: boolean;
   requireJunk?: boolean;
+  labelKey?: string;
   onStale?: () => void;
   onErased: () => void;
 }) {
@@ -34,7 +36,7 @@ export function EraseTicket({
   const submittingRef = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const path = `/api/v1/tickets/${ticketId}`;
-  const label = t("eraseTicketButton");
+  const label = t(labelKey ?? "eraseTicketButton");
 
   useEffect(() => {
     if (!open) return;

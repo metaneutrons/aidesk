@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { notificationKinds, preferenceDefaults } from "../domain/notifications";
 import { notificationMailMarkdown, notificationMailSubject } from "../domain/notification-mail";
@@ -74,7 +74,13 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
     const [ticket] = await db()
       .select({ id: tickets.id, number: tickets.number, subject: tickets.subject })
       .from(tickets)
-      .where(and(eq(tickets.id, wanted.ticketId), eq(tickets.projectId, project.id)));
+      .where(
+        and(
+          eq(tickets.id, wanted.ticketId),
+          eq(tickets.projectId, project.id),
+          isNull(tickets.trashedAt),
+        ),
+      );
     if (!ticket) return await skipped("ticket");
     const language =
       operator.locale === "de" || operator.locale === "en"
@@ -119,6 +125,8 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
       await deferForArchive();
       return true;
     }
+    if (error instanceof Error && error.message === "notification_ticket_unavailable")
+      return await skipped("ticket");
     if (error instanceof z.ZodError) await skipped("payload");
     else if (delivery.outcome === "transport_acceptance_unknown")
       await finish(

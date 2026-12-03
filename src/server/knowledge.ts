@@ -259,7 +259,7 @@ export async function searchKnowledge(
   const [ticket] = await db()
     .select()
     .from(tickets)
-    .where(eq(tickets.id, z.uuid().parse(ticketId)));
+    .where(and(eq(tickets.id, z.uuid().parse(ticketId)), isNull(tickets.trashedAt)));
   if (!ticket || !permits(principal, ticket.projectId, "ticket.read"))
     throw new DomainError("not_found", 404);
   const terms = searchTerms(text);

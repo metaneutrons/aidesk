@@ -1,0 +1,281 @@
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { z } from "zod";
+import { trashEntry, trashPolicy, trashRetentionDays } from "../domain/trash";
+import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
+import { db } from "./db";
+import { audit, jobs, messages, operatorDrafts, tickets, workspaceSettings } from "./db/schema";
+import { cancelAgentRuns } from "./agent-runs";
+import { lockErasureProject, eraseTrashedTicket, eraseTrashedTicketAsSystem } from "./erasure";
+import { lockOperatorDrafts } from "./operator-drafts";
+import { DomainError } from "./errors";
+
+const id = z.uuid();
+const defaultPolicy = { days: trashRetentionDays.default };
+let policyKey = "ticket_trash_policy";
+export const trashPolicyKey = (): string => policyKey;
+// Test suites have separate workspaces in one database. They can isolate this
+// installation setting just as the workspace controls do.
+export function useTrashPolicyKey(name: string): void {
+  policyKey = name;
+}
+
+function human(principal: Principal): void {
+  if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
+}
+
+function eraseAccess(principal: Principal, projectId: string): void {
+  human(principal);
+  if (!permits(principal, projectId, "data.erase")) throw new DomainError("not_found", 404);
+}
+
+// `projects` may name archived projects too. Trash stays readable in an
+// archived project, while the normal active-project filters intentionally hide
+// those projects from the inbox.
+export async function listTrash(principal: Principal, requested: string[] = []) {
+  const allowed = allowedProjectIds(principal, "ticket.read");
+  const projects = requested.map((value) => id.parse(value));
+  if (projects.some((project) => !allowed.includes(project)))
+    throw new DomainError("not_found", 404);
+  const visible = projects.length ? projects : allowed;
+  if (!visible.length) return [];
+  const rows = await db()
+    .select({
+      id: tickets.id,
+      projectId: tickets.projectId,
+      number: tickets.number,
+      subject: tickets.subject,
+      trashedAt: tickets.trashedAt,
+    })
+    .from(tickets)
+    .where(and(inArray(tickets.projectId, visible), isNotNull(tickets.trashedAt)))
+    .orderBy(asc(tickets.trashedAt), asc(tickets.number));
+  return rows.flatMap(({ trashedAt, ...ticket }) =>
+    trashedAt
+      ? [
+          trashEntry.parse({
+            ...ticket,
+            trashedAt: trashedAt.toISOString(),
+            canErase:
+              principal.kind === "human" && permits(principal, ticket.projectId, "data.erase"),
+          }),
+        ]
+      : [],
+  );
+}
+
+async function ticketProject(ticketId: string) {
+  const [row] = await db()
+    .select({ projectId: tickets.projectId })
+    .from(tickets)
+    .where(eq(tickets.id, id.parse(ticketId)));
+  if (!row) throw new DomainError("not_found", 404);
+  return row.projectId;
+}
+
+export async function moveTicketToTrash(principal: Principal, ticketId: string) {
+  const parsed = id.parse(ticketId);
+  const projectId = await ticketProject(parsed);
+  eraseAccess(principal, projectId);
+  return db().transaction(async (tx) => {
+    await lockErasureProject(tx, projectId);
+    const [ticket] = await tx
+      .select({ trashedAt: tickets.trashedAt })
+      .from(tickets)
+      .where(and(eq(tickets.id, parsed), eq(tickets.projectId, projectId)))
+      .for("update");
+    if (!ticket) throw new DomainError("not_found", 404);
+    if (ticket.trashedAt) return { trashed: true as const };
+    const [lastTrash] = await tx
+      .select({ detail: audit.detail })
+      .from(audit)
+      .where(
+        and(
+          eq(audit.projectId, projectId),
+          eq(audit.targetId, parsed),
+          eq(audit.action, "ticket.trash"),
+        ),
+      )
+      .orderBy(desc(audit.createdAt))
+      .limit(1);
+    const previous =
+      typeof lastTrash?.detail.trashedAt === "string"
+        ? Date.parse(lastTrash.detail.trashedAt)
+        : Number.NaN;
+    const now = new Date(Math.max(Date.now(), Number.isFinite(previous) ? previous + 1 : 0));
+    await tx
+      .update(tickets)
+      .set({
+        trashedAt: now,
+        revision: sql`${tickets.revision} + 1`,
+        updatedAt: now,
+      })
+      .where(eq(tickets.id, parsed));
+    const pendingMail = await tx
+      .select({ id: jobs.id, payload: jobs.payload })
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.projectId, projectId),
+          eq(jobs.type, "mail.send"),
+          inArray(jobs.status, ["queued", "retry", "running"]),
+          sql`${jobs.payload}->>'ticketId' = ${parsed}`,
+          sql`(${jobs.payload}->>'handoffStartedAt' is null or ${jobs.payload}->>'handoffStartedAt' = 'null')`,
+        ),
+      );
+    const pendingMessageIds = pendingMail.flatMap((job) => {
+      const parsedMessageId = id.safeParse(job.payload.messageId);
+      return parsedMessageId.success ? [parsedMessageId.data] : [];
+    });
+    if (pendingMail.length)
+      await tx
+        .update(jobs)
+        .set({
+          status: "cancelled",
+          leaseToken: null,
+          leaseUntil: null,
+          lastErrorCode: "ticket_trashed",
+          updatedAt: new Date(),
+        })
+        .where(
+          inArray(
+            jobs.id,
+            pendingMail.map((job) => job.id),
+          ),
+        );
+    if (pendingMessageIds.length)
+      await tx
+        .update(messages)
+        .set({
+          deliveryState: "skipped",
+          source: sql`${messages.source} || '{"deliveryError":"ticket_trashed"}'::jsonb`,
+        })
+        .where(and(inArray(messages.id, pendingMessageIds), eq(messages.deliveryState, "queued")));
+    await cancelAgentRuns(tx, parsed, "ticket_trashed");
+    await tx.insert(audit).values({
+      projectId,
+      actorId: principal.id,
+      action: "ticket.trash",
+      targetId: parsed,
+      detail: { trashedAt: now.toISOString() },
+    });
+    return { trashed: true as const };
+  });
+}
+
+export async function restoreTrashedTicket(principal: Principal, ticketId: string) {
+  const parsed = id.parse(ticketId);
+  const projectId = await ticketProject(parsed);
+  eraseAccess(principal, projectId);
+  return db().transaction(async (tx) => {
+    await lockErasureProject(tx, projectId);
+    const operators = await tx
+      .selectDistinct({ operatorId: operatorDrafts.operatorId })
+      .from(operatorDrafts)
+      .where(and(eq(operatorDrafts.ticketId, parsed), isNull(operatorDrafts.discardedAt)))
+      .orderBy(asc(operatorDrafts.operatorId));
+    for (const { operatorId } of operators) await lockOperatorDrafts(tx, operatorId);
+    const [ticket] = await tx
+      .select({ trashedAt: tickets.trashedAt })
+      .from(tickets)
+      .where(and(eq(tickets.id, parsed), eq(tickets.projectId, projectId)))
+      .for("update");
+    if (!ticket) throw new DomainError("not_found", 404);
+    if (!ticket.trashedAt) return { restored: true as const };
+    await tx
+      .update(tickets)
+      .set({ trashedAt: null, updatedAt: new Date() })
+      .where(eq(tickets.id, parsed));
+    await tx
+      .update(operatorDrafts)
+      .set({ change: sql`nextval('operator_draft_change')` })
+      .where(and(eq(operatorDrafts.ticketId, parsed), isNull(operatorDrafts.discardedAt)));
+    await tx.insert(audit).values({
+      projectId,
+      actorId: principal.id,
+      action: "ticket.restore_from_trash",
+      targetId: parsed,
+      detail: { trashedAt: ticket.trashedAt.toISOString() },
+    });
+    return { restored: true as const };
+  });
+}
+
+export async function purgeTrashedTicket(
+  principal: Principal,
+  ticketId: string,
+  expectedTrashedAt: string,
+) {
+  return eraseTrashedTicket(principal, ticketId, expectedTrashedAt);
+}
+
+export async function getTrashPolicy(principal: Principal) {
+  human(principal);
+  if (!principal.owner) throw new DomainError("forbidden", 403);
+  const [row] = await db()
+    .select({ value: workspaceSettings.value })
+    .from(workspaceSettings)
+    .where(eq(workspaceSettings.key, policyKey));
+  const parsed = trashPolicy.safeParse(row?.value);
+  return parsed.success ? parsed.data : defaultPolicy;
+}
+
+export async function setTrashPolicy(principal: Principal, input: unknown) {
+  human(principal);
+  if (!principal.owner) throw new DomainError("forbidden", 403);
+  const values = trashPolicy.parse(input);
+  return db().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aidesk-ticket-trash-policy'))`);
+    const [stored] = await tx
+      .select({ value: workspaceSettings.value })
+      .from(workspaceSettings)
+      .where(eq(workspaceSettings.key, policyKey));
+    const parsed = trashPolicy.safeParse(stored?.value);
+    const before = parsed.success ? parsed.data : defaultPolicy;
+    await tx
+      .insert(workspaceSettings)
+      .values({ key: policyKey, value: values, updatedBy: principal.id })
+      .onConflictDoUpdate({
+        target: workspaceSettings.key,
+        set: { value: values, updatedBy: principal.id, updatedAt: new Date() },
+      });
+    await tx.insert(audit).values({
+      actorId: principal.id,
+      action: "workspace.trash_policy",
+      targetId: policyKey,
+      detail: { before, after: values },
+    });
+    return values;
+  });
+}
+
+const day = 86_400_000;
+const cleanupBatch = 100;
+
+// The worker removes a bounded number of tickets from the trash each pass. The
+// deletion transaction repeats the timestamp check under the same row lock as
+// erasure, so a restore that wins the race keeps the ticket.
+export async function scanTrash(now: Date = new Date(), limit = cleanupBatch) {
+  const [setting] = await db()
+    .select({ value: workspaceSettings.value })
+    .from(workspaceSettings)
+    .where(eq(workspaceSettings.key, policyKey));
+  const policy = trashPolicy.safeParse(setting?.value);
+  const days = policy.success ? policy.data.days : defaultPolicy.days;
+  const before = new Date(now.getTime() - days * day);
+  const candidates = await db()
+    .select({ id: tickets.id, projectId: tickets.projectId })
+    .from(tickets)
+    .where(and(isNotNull(tickets.trashedAt), lt(tickets.trashedAt, before)))
+    .orderBy(asc(tickets.trashedAt), asc(tickets.id))
+    .limit(Math.max(1, Math.min(1000, limit)));
+  let purged = 0;
+  for (const ticket of candidates) {
+    try {
+      const result = await eraseTrashedTicketAsSystem(ticket.projectId, ticket.id, policyKey, now);
+      purged += result.counts.tickets;
+    } catch (error) {
+      if (!(error instanceof DomainError) || error.code !== "conflict") throw error;
+    }
+  }
+  return { purged, candidates: candidates.length };
+}

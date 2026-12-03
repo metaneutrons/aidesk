@@ -67,6 +67,7 @@ export async function scanResponseClock(
       and(
         isNotNull(tickets.pendingSince),
         isNull(tickets.junkAt),
+        isNull(tickets.trashedAt),
         isNull(projects.archivedAt),
         only ? inArray(tickets.projectId, [...only]) : undefined,
         or(due(tickets.warnedFor, warnLimit), due(tickets.overdueFor, overdueLimit)),
@@ -87,7 +88,7 @@ export async function scanResponseClock(
         .where(eq(tickets.id, id))
         .for("update", { of: tickets });
       const start = row?.ticket.pendingSince;
-      if (!row || !start || row.ticket.junkAt !== null) return;
+      if (!row || !start || row.ticket.junkAt !== null || row.ticket.trashedAt !== null) return;
       const limits = limitsOf(row.settings, priorityOf(row.ticket.priority));
       const age = clockMillis(start, now, calendarOf(row.settings));
       const facts = {

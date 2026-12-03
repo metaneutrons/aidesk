@@ -19,6 +19,7 @@ import { OutboundMailRoutes } from "./route-lists/outbound-mail";
 import { PortalRoutes } from "./route-lists/portal";
 import { PrivacyRoutes } from "./route-lists/privacy";
 import { ProjectsRoutes } from "./route-lists/projects";
+import { TrashRoutes } from "./route-lists/trash";
 import { TicketsRoutes } from "./route-lists/tickets";
 import { TranslationsRoutes } from "./route-lists/translations";
 import { WebhooksRoutes } from "./route-lists/webhooks";
@@ -58,6 +59,7 @@ export const routes: Route[] = [
   ...ProjectsRoutes,
   ...OperatorQueueRoutes.map((route) => ({ ...route, operatorWorkspace: true as const })),
   ...TicketsRoutes,
+  ...TrashRoutes,
   ...TranslationsRoutes,
   ...WebhooksRoutes,
   ...WorkspaceRoutes,

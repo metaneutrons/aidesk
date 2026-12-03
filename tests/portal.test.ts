@@ -315,6 +315,16 @@ describe("portal grants", () => {
     expect(await resolvePortalGrant(fresh.token)).toBeNull();
     expect(await resolvePortalGrant((await issuePortalGrant(staff, id)).token)).not.toBeNull();
   });
+  it("suspends existing portal links while a ticket is in the trash", async () => {
+    const id = await ticket();
+    const { token } = await issuePortalGrant(staff, id);
+    await db().update(tickets).set({ trashedAt: new Date() }).where(eq(tickets.id, id));
+    expect(await resolvePortalGrant(token)).toBeNull();
+    expect(await portalLinkForMail(id)).toBeNull();
+    await expect(getPortalTicket(token)).rejects.toMatchObject({ status: 404 });
+    await db().update(tickets).set({ trashedAt: null }).where(eq(tickets.id, id));
+    expect(await resolvePortalGrant(token)).not.toBeNull();
+  });
   it("stops serving a ticket that moved to junk", async () => {
     const id = await ticket();
     const { token } = await issuePortalGrant(staff, id);

@@ -159,6 +159,53 @@ describe("operator workspace drafts", () => {
     expect((await call({ ...human, grants: [] }, "PUT", path, body)).status).toBe(403);
   });
 
+  it("hides ticket drafts during trash retention and syncs them again on restore", async () => {
+    const { moveTicketToTrash, restoreTrashedTicket } = await import("../src/server/trash");
+    const eraser: Principal = {
+      ...human,
+      grants: [{ projectId, actions: ["ticket.read", "data.erase"] }],
+    };
+    const ticketId = randomUUID();
+    await db().insert(tickets).values({
+      id: ticketId,
+      projectId,
+      subject: "Trash draft fixture",
+      requesterName: "Customer",
+      requesterEmail: "customer@example.test",
+    });
+    const id = randomUUID();
+    const path = `/me/drafts/${id}`;
+    const body = {
+      kind: "reply",
+      ticketId,
+      projectId,
+      baseTicketRevision: 1,
+      contentMarkdown: "Keep on restore",
+      snoozedUntil: null,
+      expectedVersion: null,
+    };
+    expect((await call(human, "PUT", path, body)).status).toBe(200);
+    const feed = "/me/drafts/changes";
+    const version = async (after?: string) =>
+      (await (await call(human, "GET", after ? `${feed}?cursor=${after}` : feed)).json()) as {
+        cursor: string;
+        activeIds: string[];
+        changes: { id: string }[];
+      };
+    const initial = await version();
+    expect(initial.activeIds).toContain(id);
+    await moveTicketToTrash(eraser, ticketId);
+    const hidden = await version(initial.cursor);
+    expect(hidden.activeIds).not.toContain(id);
+    expect(hidden.changes.map((row) => row.id)).not.toContain(id);
+    expect((await call(human, "PUT", path, { ...body, expectedVersion: 1 })).status).toBe(404);
+    await restoreTrashedTicket(eraser, ticketId);
+    const restored = await version(hidden.cursor);
+    expect(restored.activeIds).toContain(id);
+    expect(restored.changes).toContainEqual(
+      expect.objectContaining({ id, version: 1, contentMarkdown: "Keep on restore" }),
+    );
+  });
   it("rejects a mismatched target, archived project and inaccessible drafts without changing content", async () => {
     const otherProject = randomUUID();
     await db()

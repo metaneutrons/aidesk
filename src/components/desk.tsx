@@ -22,6 +22,7 @@ import {
   Settings as SettingsIcon,
   ShieldAlert,
   Sun,
+  Trash2,
 } from "lucide-react";
 import { z } from "zod";
 import { MessageActions } from "./message-actions";
@@ -54,10 +55,12 @@ import { useWorkspaceTicketDraft } from "./use-workspace-ticket-draft";
 import { readPreference, writePreference } from "./ticket-draft";
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
+import { Trash } from "./trash";
 import { Tags } from "./tags";
 import { formatMailbox, TicketComposer } from "./ticket-composer";
 import { NewOutboundMail } from "./new-outbound-mail";
 import { TicketQuickActions } from "./ticket-quick-actions";
+import { EraseTicket } from "./erase-ticket";
 import { EraseMessage } from "./erase-message";
 import { textOn } from "../domain/branding";
 import { tagStyle } from "../domain/tags";
@@ -238,6 +241,7 @@ type View =
   | "overview"
   | "notifications"
   | "junk"
+  | "trash"
   | "settings"
   // The account of the person (profile, notifications, sign-in): behind their entry at the bottom of the menu.
   | "account";
@@ -247,6 +251,7 @@ function hasTicketList(view: View): view is InboxQuery["view"] {
     view !== "overview" &&
     view !== "notifications" &&
     view !== "junk" &&
+    view !== "trash" &&
     view !== "settings" &&
     view !== "account"
   );
@@ -783,7 +788,7 @@ export function Desk({
     if (push) window.history.pushState(null, "", destination);
     else window.history.replaceState(null, "", destination);
   }
-  function ticketErased(ticketId: string) {
+  function ticketRemoved(ticketId: string) {
     if (currentTicket.current === ticketId) clearTicket();
     refreshTicket(null);
     requestAnimationFrame(() => {
@@ -852,7 +857,7 @@ export function Desk({
     });
   }
   // On a narrow screen these views are in the panel of the last tab; the others have a tab.
-  const secondary: View[] = ["overview", "reminders", "waiting", "resolved", "junk"];
+  const secondary: View[] = ["overview", "reminders", "waiting", "resolved", "junk", "trash"];
   const navigation: { view: View; icon: typeof Inbox }[] = [
     { view: "inbox", icon: Inbox },
     { view: "overdue", icon: Clock3 },
@@ -860,6 +865,7 @@ export function Desk({
     { view: "waiting", icon: ArrowUpRight },
     { view: "resolved", icon: Check },
     { view: "junk", icon: ShieldAlert },
+    { view: "trash", icon: Trash2 },
     { view: "overview", icon: LayoutDashboard },
     { view: "notifications", icon: Bell },
     // A person who manages nothing has no settings of the workspace; their account is behind their name.
@@ -1126,6 +1132,17 @@ export function Desk({
               projects={projects}
               locale={initialLocale}
               onRestored={() => {
+                transition(() => {
+                  router.refresh();
+                });
+              }}
+            />
+          ) : view === "trash" ? (
+            <Trash
+              projects={projects}
+              projectFilter={filters}
+              locale={initialLocale}
+              onChanged={() => {
                 transition(() => {
                   router.refresh();
                 });
@@ -1501,12 +1518,12 @@ export function Desk({
                               ticket.status !== "resolved" &&
                               closableProjectIds.includes(ticket.projectId)
                             }
-                            canErase={erasableProjectIds.includes(ticket.projectId)}
+                            canTrash={erasableProjectIds.includes(ticket.projectId)}
                             onClosed={() => {
                               refreshTicket(ticket.id);
                             }}
-                            onErased={() => {
-                              ticketErased(ticket.id);
+                            onTrashed={() => {
+                              ticketRemoved(ticket.id);
                             }}
                           />
                         </div>
@@ -1594,12 +1611,14 @@ export function Desk({
                           !conversation.ticket.junkAt &&
                           conversation.actions.includes("ticket.resolve")
                         }
-                        canErase={conversation.actions.includes("data.erase")}
+                        canTrash={
+                          !conversation.ticket.junkAt && conversation.actions.includes("data.erase")
+                        }
                         onClosed={() => {
                           refreshTicket(conversation.ticket.id);
                         }}
-                        onErased={() => {
-                          ticketErased(conversation.ticket.id);
+                        onTrashed={() => {
+                          ticketRemoved(conversation.ticket.id);
                         }}
                       />
                       <button
@@ -1714,6 +1733,20 @@ export function Desk({
                           )}
                         </div>
                         <div className="inspector-group inspector-danger">
+                          {conversation.actions.includes("data.erase") &&
+                            !conversation.ticket.junkAt && (
+                              <>
+                                <span className="inspector-title">{t("ticketGroupPrivacy")}</span>
+                                <EraseTicket
+                                  ticketId={conversation.ticket.id}
+                                  subject={conversation.ticket.subject}
+                                  labelKey="privacyEraseTicketButton"
+                                  onErased={() => {
+                                    ticketRemoved(conversation.ticket.id);
+                                  }}
+                                />
+                              </>
+                            )}
                           {conversation.actions.includes("ticket.junk") &&
                             !conversation.ticket.junkAt && (
                               <button
