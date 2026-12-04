@@ -111,12 +111,12 @@ test("keeps mail design drafts and previews scoped to the selected project and v
   const gammaHeader = `Unique Gamma header ${desk.run}`;
 
   await project.selectOption(desk.projects.alpha.id);
-  await form.getByLabel("Header text").fill(alphaHeader);
+  await form.getByLabel("Header text (English)", { exact: true }).fill(alphaHeader);
   await form.getByRole("button", { name: "Preview draft" }).click();
   await expect(frame.getByText(alphaHeader)).toBeVisible();
 
   await project.selectOption(desk.projects.gamma.id);
-  const gammaField = form.getByLabel("Header text");
+  const gammaField = form.getByLabel("Header text (English)", { exact: true });
   await expect(gammaField).not.toHaveValue(alphaHeader);
   await gammaField.fill(gammaHeader);
   await form.getByRole("button", { name: "Preview draft" }).click();
@@ -127,7 +127,7 @@ test("keeps mail design drafts and previews scoped to the selected project and v
   await expect(frame.getByText(gammaHeader)).toHaveCount(0);
 
   await project.selectOption(desk.projects.alpha.id);
-  await expect(form.getByLabel("Header text")).toHaveValue(alphaHeader);
+  await expect(form.getByLabel("Header text (English)", { exact: true })).toHaveValue(alphaHeader);
   await form.getByRole("button", { name: "Preview draft" }).click();
   await expect(frame.getByText(alphaHeader)).toBeVisible();
   await expect(frame.getByText(gammaHeader)).toHaveCount(0);
@@ -144,7 +144,7 @@ test("keeps mail design drafts and previews scoped to the selected project and v
   expect(promptTypes).toEqual(["confirm"]);
   await expect(page).toHaveURL(new RegExp(`settings=design&project=${desk.projects.alpha.id}`));
   await expect(section).toBeVisible();
-  await expect(form.getByLabel("Header text")).toHaveValue(alphaHeader);
+  await expect(form.getByLabel("Header text (English)", { exact: true })).toHaveValue(alphaHeader);
 });
 
 test("saving one project text keeps another prepared text draft", async ({
