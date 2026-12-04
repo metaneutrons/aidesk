@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/metaneutrons/aidesk/compare/v0.21.0...v0.22.0) (2026-12-04)
+
+
+### Features
+
+* generate bilingual email designs with AI ([#375](https://github.com/metaneutrons/aidesk/issues/375)) ([e085195](https://github.com/metaneutrons/aidesk/commit/e085195a4a25e570b5b1ba46f633f61234b04775))
+
 ## [0.21.0](https://github.com/metaneutrons/aidesk/compare/v0.20.0...v0.21.0) (2026-12-04)
 
 
