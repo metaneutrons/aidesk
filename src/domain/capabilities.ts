@@ -536,7 +536,7 @@ export const capabilities = {
   "trash.policy_get": {
     operation: "getTrashPolicy",
     action: "owner",
-    ui: "src/components/trash-policy.tsx",
+    ui: null,
     api: "src/server/api/routes.ts",
     mcp: null,
     difference: "docs/capabilities.md",
@@ -544,6 +544,22 @@ export const capabilities = {
   "trash.policy_set": {
     operation: "setTrashPolicy",
     action: "owner",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "trash.project_policy_get": {
+    operation: "getProjectTrashPolicy",
+    action: "data.erase",
+    ui: "src/components/trash-policy.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "trash.project_policy_set": {
+    operation: "setProjectTrashPolicy",
+    action: "data.erase",
     ui: "src/components/trash-policy.tsx",
     api: "src/server/api/routes.ts",
     mcp: null,

@@ -19,7 +19,7 @@ test("previews a draft, saves a version, uses it and sends a test mail", async (
   const header = `Design ${desk.run}`;
   await signIn();
   await page.goto("/");
-  await openSettings(page, "Mail design");
+  await openSettings(page, "Mail design", desk.projects.alpha.name);
   const section = page.getByRole("region", { name: "Mail design" });
   await expect(section.getByText("Built-in design", { exact: true })).toBeVisible();
   await expect(section.getByText("In use", { exact: true })).toBeVisible();

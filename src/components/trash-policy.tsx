@@ -5,8 +5,9 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useTranslations } from "next-intl";
 import { trashPolicy as policySchema, trashRetentionDays } from "../domain/trash";
 
-export function TrashPolicy() {
+export function TrashPolicy({ projectId }: { projectId: string }) {
   const t = useTranslations();
+  const endpoint = `/api/v1/projects/${projectId}/trash/policy`;
   const [days, setDays] = useState("");
   const [savedDays, setSavedDays] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -14,13 +15,14 @@ export function TrashPolicy() {
   const [pendingDays, setPendingDays] = useState<number | null>(null);
   const [error, setError] = useState<"load" | "save" | "invalid" | null>(null);
   const [status, setStatus] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [loadKey, setLoadKey] = useState(0);
   const cancel = useRef<HTMLButtonElement>(null);
   const savingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/v1/trash/policy")
+    void fetch(endpoint)
       .then(async (response) => {
         const parsed = response.ok ? policySchema.safeParse(await response.json()) : null;
         if (!active) return;
@@ -41,20 +43,31 @@ export function TrashPolicy() {
     return () => {
       active = false;
     };
-  }, [loadKey]);
+  }, [endpoint, loadKey]);
 
-  async function save(nextDays: number) {
-    if (savingRef.current) return;
+  async function save(nextDays: number, confirmShorten = false) {
+    if (savingRef.current || savedDays === null) return;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     setStatus(false);
+    setChanged(false);
     try {
-      const response = await fetch("/api/v1/trash/policy", {
+      const response = await fetch(endpoint, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ days: nextDays }),
+        body: JSON.stringify({ days: nextDays, expectedDays: savedDays, confirmShorten }),
       });
+      if (response.status === 409) {
+        const conflict = (await response.json().catch(() => null)) as { error?: string } | null;
+        if (conflict?.error === "stale_version") {
+          setPendingDays(null);
+          setChanged(true);
+          setLoading(true);
+          setLoadKey((key) => key + 1);
+          return;
+        }
+      }
       const parsed = response.ok ? policySchema.safeParse(await response.json()) : null;
       if (!parsed?.success) {
         setError("save");
@@ -76,6 +89,7 @@ export function TrashPolicy() {
     event.preventDefault();
     setError(null);
     setStatus(false);
+    setChanged(false);
     const parsed = policySchema.safeParse({ days: Number(days) });
     if (!parsed.success) {
       setError("invalid");
@@ -123,6 +137,7 @@ export function TrashPolicy() {
             {t("trashPolicySaved")}
           </p>
         )}
+        {changed && <p role="alert">{t("trashPolicyChanged")}</p>}
         <form className="trash-policy-form" noValidate onSubmit={submit}>
           <label>
             {t("trashPolicyDays")}
@@ -178,7 +193,7 @@ export function TrashPolicy() {
                 className="secondary danger"
                 disabled={saving}
                 onClick={() => {
-                  if (pendingDays !== null) void save(pendingDays);
+                  if (pendingDays !== null) void save(pendingDays, true);
                 }}
               >
                 {t(saving ? "trashPolicySaving" : "trashPolicyConfirmShorten")}

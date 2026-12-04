@@ -2311,6 +2311,16 @@ step takes, and `POST /__stub/status` with `{"managedBy":"coolify"}` makes it re
 
 ## Retention
 
+### Trash retention
+
+Each project can set how many days tickets stay in its Trash under **Project → Data**. Projects without a saved value
+inherit the existing installation default, which is 30 days on a new installation. A change requires `data.erase` in
+that project. The project endpoint checks the retention period the operator last read and requires explicit
+confirmation before shortening it. The worker applies each project's effective period and rechecks it in the erasure
+transaction before deleting a ticket. The legacy installation policy remains available through the existing owner API.
+
+### Other project data
+
 A project can limit how long it keeps what it holds. Every period is **off** (null, kept for good) until the project sets
 it; the settings suggest values (tickets 730 days, files 365, original mails 365, translations 180, records of model runs 90) and preset none. The periods are configuration keys in days, 1 to 3650: `retentionTicketsDays`,
 `retentionAttachmentsDays`, `retentionOriginalsDays`, `retentionTranslationsDays` and `retentionAiRunsDays`.

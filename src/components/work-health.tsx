@@ -40,11 +40,11 @@ export function WorkHealthPanel({ locale }: { locale: string }) {
     load,
   } = useSettingsResource("/api/v1/operations/work", workHealth);
   if (!health || problem)
-    return <SettingsLoadState title={t("topicWork")} problem={problem} retry={load} />;
+    return <SettingsLoadState title={t("workHealthTitle")} problem={problem} retry={load} />;
   const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   return (
     <section className="connections work-health" aria-labelledby={`${titleId}-title`}>
-      <h3 id={`${titleId}-title`}>{t("topicWork")}</h3>
+      <h3 id={`${titleId}-title`}>{t("workHealthTitle")}</h3>
       <p className="muted">{t("workHint")}</p>
       <>
         <p role="status" className={`work-${health.status}`}>

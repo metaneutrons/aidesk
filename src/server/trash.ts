@@ -1,16 +1,24 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { trashEntry, trashPolicy, trashRetentionDays } from "../domain/trash";
+import { projectTrashPolicyWrite, trashEntry, trashPolicy } from "../domain/trash";
 import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { db } from "./db";
-import { audit, jobs, messages, operatorDrafts, tickets, workspaceSettings } from "./db/schema";
+import {
+  audit,
+  jobs,
+  messages,
+  operatorDrafts,
+  projects,
+  tickets,
+  workspaceSettings,
+} from "./db/schema";
 import { cancelAgentRuns } from "./agent-runs";
 import { lockErasureProject, eraseTrashedTicket, eraseTrashedTicketAsSystem } from "./erasure";
 import { lockOperatorDrafts } from "./operator-drafts";
 import { DomainError } from "./errors";
+import { installationTrashPolicy, lockTrashPolicy, projectTrashDays } from "./trash-retention";
 
 const id = z.uuid();
-const defaultPolicy = { days: trashRetentionDays.default };
 let policyKey = "ticket_trash_policy";
 export const trashPolicyKey = (): string => policyKey;
 // Test suites have separate workspaces in one database. They can isolate this
@@ -211,12 +219,7 @@ export async function purgeTrashedTicket(
 export async function getTrashPolicy(principal: Principal) {
   human(principal);
   if (!principal.owner) throw new DomainError("forbidden", 403);
-  const [row] = await db()
-    .select({ value: workspaceSettings.value })
-    .from(workspaceSettings)
-    .where(eq(workspaceSettings.key, policyKey));
-  const parsed = trashPolicy.safeParse(row?.value);
-  return parsed.success ? parsed.data : defaultPolicy;
+  return installationTrashPolicy(db(), policyKey);
 }
 
 export async function setTrashPolicy(principal: Principal, input: unknown) {
@@ -224,13 +227,8 @@ export async function setTrashPolicy(principal: Principal, input: unknown) {
   if (!principal.owner) throw new DomainError("forbidden", 403);
   const values = trashPolicy.parse(input);
   return db().transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aidesk-ticket-trash-policy'))`);
-    const [stored] = await tx
-      .select({ value: workspaceSettings.value })
-      .from(workspaceSettings)
-      .where(eq(workspaceSettings.key, policyKey));
-    const parsed = trashPolicy.safeParse(stored?.value);
-    const before = parsed.success ? parsed.data : defaultPolicy;
+    await lockTrashPolicy(tx);
+    const before = await installationTrashPolicy(tx, policyKey);
     await tx
       .insert(workspaceSettings)
       .values({ key: policyKey, value: values, updatedBy: principal.id })
@@ -248,23 +246,71 @@ export async function setTrashPolicy(principal: Principal, input: unknown) {
   });
 }
 
-const day = 86_400_000;
+export async function getProjectTrashPolicy(principal: Principal, projectId: string) {
+  const project = id.parse(projectId);
+  eraseAccess(principal, project);
+  const inherited = await installationTrashPolicy(db(), policyKey);
+  const [policy] = await db()
+    .select({ days: projectTrashDays(inherited.days) })
+    .from(projects)
+    .where(eq(projects.id, project));
+  if (!policy) throw new DomainError("not_found", 404);
+  return policy;
+}
+
+export async function setProjectTrashPolicy(
+  principal: Principal,
+  projectId: string,
+  input: unknown,
+) {
+  const project = id.parse(projectId);
+  eraseAccess(principal, project);
+  const { days, expectedDays, confirmShorten } = projectTrashPolicyWrite.parse(input);
+  return db().transaction(async (tx) => {
+    await lockErasureProject(tx, project);
+    await lockTrashPolicy(tx);
+    const inherited = await installationTrashPolicy(tx, policyKey);
+    const [before] = await tx
+      .select({ days: projectTrashDays(inherited.days), archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(eq(projects.id, project))
+      .for("update");
+    if (!before) throw new DomainError("not_found", 404);
+    if (before.archivedAt) throw new DomainError("project_archived", 409);
+    if (before.days !== expectedDays) throw new DomainError("stale_version", 409);
+    if (days < before.days && !confirmShorten) throw new DomainError("conflict", 409);
+    const after = { days };
+    await tx
+      .update(projects)
+      .set({
+        settings: sql`jsonb_set(${projects.settings}, '{trashPolicy}', ${JSON.stringify(after)}::jsonb)`,
+        configVersion: sql`${projects.configVersion} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(eq(projects.id, project));
+    await tx.insert(audit).values({
+      actorId: principal.id,
+      projectId: project,
+      action: "project.trash_policy",
+      targetId: project,
+      detail: { before: { days: before.days }, after },
+    });
+    return after;
+  });
+}
+
 const cleanupBatch = 100;
 
 // The worker removes a bounded number of tickets from the trash each pass. The
 // deletion transaction repeats the timestamp check under the same row lock as
 // erasure, so a restore that wins the race keeps the ticket.
 export async function scanTrash(now: Date = new Date(), limit = cleanupBatch) {
-  const [setting] = await db()
-    .select({ value: workspaceSettings.value })
-    .from(workspaceSettings)
-    .where(eq(workspaceSettings.key, policyKey));
-  const policy = trashPolicy.safeParse(setting?.value);
-  const days = policy.success ? policy.data.days : defaultPolicy.days;
-  const before = new Date(now.getTime() - days * day);
+  const inherited = await installationTrashPolicy(db(), policyKey);
+  const before = sql`(${now.toISOString()}::timestamptz - ${projectTrashDays(inherited.days)} * interval '24 hours')`;
   const candidates = await db()
     .select({ id: tickets.id, projectId: tickets.projectId })
     .from(tickets)
+    .innerJoin(projects, eq(tickets.projectId, projects.id))
     .where(and(isNotNull(tickets.trashedAt), lt(tickets.trashedAt, before)))
     .orderBy(asc(tickets.trashedAt), asc(tickets.id))
     .limit(Math.max(1, Math.min(1000, limit)));
