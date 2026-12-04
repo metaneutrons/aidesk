@@ -71,6 +71,7 @@ import { useZone } from "./time-zone";
 import { DeskDrafts } from "./desk-drafts";
 import { DeskNavigation, DeskNavigationToggle, useDeskNavigation } from "./desk-navigation";
 import { PaneToggle, moveRowFocus, PaneResizer, usePaneLayout } from "./pane-layout";
+import { WorkHealthPanel } from "./work-health";
 const messageSchema = z.object({
   id: z.uuid(),
   authorName: z.string(),
@@ -295,7 +296,11 @@ export function Desk({
   // The settings view for an address: the account topics are the account, and a person without settings of the
   // workspace is shown their account for any other topic.
   const settingsViewOf = (topic: string | null): View =>
-    areaOf(topic) === "account" || !settingsAvailable ? "account" : "settings";
+    topic === "work"
+      ? "overview"
+      : areaOf(topic) === "account" || !settingsAvailable
+        ? "account"
+        : "settings";
   const [view, setView] = useState<View>(
     initialTicketId
       ? "inbox"
@@ -348,6 +353,11 @@ export function Desk({
   const [inspector, setInspector] = useState(false);
   const pane = usePaneLayout();
   const listView = hasTicketList(view);
+  const canViewWorkHealth = viewerGrants.some(
+    (grant) =>
+      grant.actions.includes("project.manage") &&
+      settingsProjects.some((project) => project.id === grant.projectId),
+  );
   const showTicketPane = listView || view === "draftFolder";
   const keepsTicketAddress = showTicketPane || view === "junk" || view === "trash";
   const directTicket = useRef(initialTicketId);
@@ -1297,6 +1307,7 @@ export function Desk({
                   </button>
                 ))}
               </div>
+              {canViewWorkHealth && <WorkHealthPanel locale={initialLocale} />}
             </section>
           ) : (
             <div className={`inbox-layout ${selected ? "has-selection" : ""}`}>

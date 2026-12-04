@@ -45,11 +45,7 @@ export function PortalDomains({ projectId, name }: { projectId: string | null; n
   if (rows === null || loadProblem)
     return (
       <SettingsLoadState
-        title={
-          projectId
-            ? t("portalDomainsTitle", { project: name })
-            : t("portalDomainsTitleInstallation")
-        }
+        title={projectId ? t("portalDomainsTitle", { project: name }) : t("topicDomains")}
         problem={loadProblem}
         retry={load}
       />
@@ -57,9 +53,7 @@ export function PortalDomains({ projectId, name }: { projectId: string | null; n
   return (
     <section className="connections portal-domains" aria-labelledby={`${titleId}-title`}>
       <h3 id={`${titleId}-title`}>
-        {projectId
-          ? t("portalDomainsTitle", { project: name })
-          : t("portalDomainsTitleInstallation")}
+        {projectId ? t("portalDomainsTitle", { project: name }) : t("topicDomains")}
       </h3>
       <p className="muted">
         {t(projectId ? "portalDomainsHint" : "portalDomainsHintInstallation")}

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db, sqlClient } from "../src/server/db";
 import {
@@ -18,12 +18,14 @@ import {
 import { getTicket } from "../src/server/operations";
 import { listTickets, searchTickets } from "../src/server/ticket-queries";
 import {
+  getProjectTrashPolicy,
   getTrashPolicy,
   listTrash,
   moveTicketToTrash,
   purgeTrashedTicket,
   restoreTrashedTicket,
   scanTrash,
+  setProjectTrashPolicy,
   setTrashPolicy,
   useTrashPolicyKey,
 } from "../src/server/trash";
@@ -34,6 +36,8 @@ import { lockOperatorDrafts, syncOperatorDrafts } from "../src/server/operator-d
 
 const run = randomUUID().slice(0, 8);
 const projectId = randomUUID();
+const otherProjectId = randomUUID();
+const testProjects = [projectId, otherProjectId];
 const day = 86_400_000;
 const policyKey = `ticket-trash-test-${run}`;
 const objectKeys = new Set<string>();
@@ -102,7 +106,10 @@ beforeAll(async () => {
   await initializeStorage();
   await db()
     .insert(projects)
-    .values({ id: projectId, name: "Trash", slug: `trash-${run}` });
+    .values([
+      { id: projectId, name: "Trash", slug: `trash-${run}` },
+      { id: otherProjectId, name: "Other trash", slug: `trash-other-${run}` },
+    ]);
   await db()
     .insert(user)
     .values({
@@ -114,13 +121,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await db().delete(jobs).where(eq(jobs.projectId, projectId));
-  await db().delete(audit).where(eq(audit.projectId, projectId));
-  await db().delete(erasureJournal).where(eq(erasureJournal.projectId, projectId));
-  await db().delete(operatorDrafts).where(eq(operatorDrafts.projectId, projectId));
-  await db().delete(tickets).where(eq(tickets.projectId, projectId));
+  await db().delete(jobs).where(inArray(jobs.projectId, testProjects));
+  await db().delete(audit).where(inArray(audit.projectId, testProjects));
+  await db().delete(erasureJournal).where(inArray(erasureJournal.projectId, testProjects));
+  await db().delete(operatorDrafts).where(inArray(operatorDrafts.projectId, testProjects));
+  await db().delete(tickets).where(inArray(tickets.projectId, testProjects));
   await db().delete(workspaceSettings).where(eq(workspaceSettings.key, policyKey));
-  await db().delete(projects).where(eq(projects.id, projectId));
+  await db().delete(projects).where(inArray(projects.id, testProjects));
   await db().delete(user).where(eq(user.id, reader.id));
   await deleteObjects([...objectKeys]);
   await sqlClient().end();
@@ -416,5 +423,44 @@ describe("ticket trash lifecycle", () => {
         (row) => Array.isArray(row.entry.ticketIds) && row.entry.ticketIds.includes(old.id),
       ),
     ).toBe(true);
+  });
+
+  it("inherits the previous default and expires tickets by each project's confirmed policy", async () => {
+    const now = new Date();
+    await setTrashPolicy(owner, { days: 7 });
+    expect(await getProjectTrashPolicy(operator, projectId)).toEqual({ days: 7 });
+    await expect(getProjectTrashPolicy(operator, otherProjectId)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    await expect(
+      setProjectTrashPolicy(reader, projectId, { days: 1, expectedDays: 7 }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    await expect(
+      setProjectTrashPolicy(operator, projectId, { days: 1, expectedDays: 7 }),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await expect(
+      setProjectTrashPolicy(operator, projectId, {
+        days: 1,
+        expectedDays: 30,
+        confirmShorten: true,
+      }),
+    ).rejects.toMatchObject({ code: "stale_version" });
+    await expect(
+      setProjectTrashPolicy(operator, projectId, {
+        days: 1,
+        expectedDays: 7,
+        confirmShorten: true,
+      }),
+    ).resolves.toEqual({ days: 1 });
+
+    const trashDate = { trashedAt: new Date(now.getTime() - 3 * day) };
+    const expired = await freshTicket(trashDate);
+    const retained = await freshTicket({ ...trashDate, projectId: otherProjectId });
+    await scanTrash(now);
+    const rows = await db()
+      .select({ id: tickets.id })
+      .from(tickets)
+      .where(inArray(tickets.id, [expired.id, retained.id]));
+    expect(rows).toEqual([{ id: retained.id }]);
   });
 });

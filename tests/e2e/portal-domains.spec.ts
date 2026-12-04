@@ -54,11 +54,14 @@ test("lets the owner claim a name for the whole installation and remove it", asy
   const host = `wide-${desk.run}.example.test`.toLowerCase();
   await signIn();
   await page.goto("/");
-  await openSettings(page, "Customer page names");
+  await openSettings(page, "Shared portal addresses");
   const section = page.locator("section.portal-domains").filter({
-    has: page.getByRole("heading", { name: "Customer page names of the installation" }),
+    has: page.getByRole("heading", { name: "Shared portal addresses" }),
   });
   await expect(section).toBeVisible();
+  await expect(section).toContainText(
+    "Projects without their own address use these shared names. Manage a project's own address under Project > Customer page.",
+  );
   await section.getByLabel("Name, for example help.example.org").fill(host);
   await section.getByRole("button", { name: "Add name" }).click();
   await expect(section.getByText(`${host} was added.`)).toBeVisible();

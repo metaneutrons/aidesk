@@ -198,6 +198,11 @@ test("answers every documented route in the published shape, with real data", as
   await call("operator.inbound_suggestion", { ...native, params: { ticketId: ticket } });
 
   await call("trash.policy_get");
+  const projectPolicy = await call("trash.project_policy_get", { params: { projectId: project } });
+  await call("trash.project_policy_set", {
+    params: { projectId: project },
+    data: { days: projectPolicy.days, expectedDays: projectPolicy.days },
+  });
   await call("trash.list", { ...native, query: { project } });
   // Round-trip a live fixture and verify an outdated purge cannot erase the restored ticket.
   const trashTicket = { ...native, params: { ticketId: ticket } };

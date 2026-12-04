@@ -7,7 +7,6 @@ import {
   requesterQuery,
   type ErasureCounts,
 } from "../domain/erasure";
-import { trashPolicy, trashRetentionDays } from "../domain/trash";
 import { allowedProjectIds, permits, type Principal } from "../domain/permissions";
 import { db } from "./db";
 import {
@@ -22,14 +21,20 @@ import {
   participants,
   portalBranding,
   projectExports,
+  projects,
   tickets,
   ticketIssues,
   translations,
-  workspaceSettings,
 } from "./db/schema";
 import { DomainError } from "./errors";
 import { deleteObjects } from "./storage";
 import { exportJournalSoon, journalErasure, type JournalEntry } from "./erasure-journal";
+import {
+  installationTrashPolicy,
+  lockTrashPolicy,
+  projectTrashDays,
+  trashDayMilliseconds,
+} from "./trash-retention";
 // Erasing a ticket, or everything about one requester, from the database and the storage. It needs `data.erase` in
 // the project, which no preset holds and the owner has only if the owner was given it as a member. Two steps: a
 // preview names what would be removed and what cannot be reached any more; the confirmation sends the numbers back,
@@ -649,19 +654,22 @@ export async function eraseTrashedTicketAsSystem(
       // The owner setting and the destructive worker decision share a lock.
       // A longer retention policy therefore cannot commit between the check
       // and the deletion of a ticket that was due under the previous policy.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('aidesk-ticket-trash-policy'))`);
-      const [setting] = await tx
-        .select({ value: workspaceSettings.value })
-        .from(workspaceSettings)
-        .where(eq(workspaceSettings.key, policyKey));
-      const parsedPolicy = trashPolicy.safeParse(setting?.value);
-      const days = parsedPolicy.success ? parsedPolicy.data.days : trashRetentionDays.default;
+      await lockTrashPolicy(tx);
+      const inherited = await installationTrashPolicy(tx, policyKey);
+      const [policy] = await tx
+        .select({ days: projectTrashDays(inherited.days) })
+        .from(projects)
+        .where(eq(projects.id, parsedProject));
       const [ticket] = await tx
-        .select({ number: tickets.number, trashedAt: tickets.trashedAt })
+        .select({ trashedAt: tickets.trashedAt })
         .from(tickets)
         .where(and(eq(tickets.id, parsedTicket), eq(tickets.projectId, parsedProject)))
         .for("update");
-      if (!ticket?.trashedAt || ticket.trashedAt.getTime() >= now.getTime() - days * 86_400_000)
+      if (
+        !policy ||
+        !ticket?.trashedAt ||
+        ticket.trashedAt.getTime() >= now.getTime() - policy.days * trashDayMilliseconds
+      )
         throw new DomainError("conflict", 409);
       return { project: parsedProject, ticketIds: [parsedTicket], email: null };
     },

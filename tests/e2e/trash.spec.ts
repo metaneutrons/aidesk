@@ -151,20 +151,29 @@ test("moves tickets to Trash, filters projects, restores, and confirms permanent
 test("asks before shortening retention and keeps a visible cancel action", async ({
   page,
   signIn,
+  desk,
 }) => {
   let putCalls = 0;
-  let saved: unknown;
+  let saved: { days: number; expectedDays: number; confirmShorten: boolean } | undefined;
+  let serverDays = 30;
   await signIn();
-  await page.route("**/api/v1/trash/policy", async (route) => {
+  const projectId = desk.projects.alpha.id;
+  await page.route(`**/api/v1/projects/${projectId}/trash/policy`, async (route) => {
     if (route.request().method() === "GET") {
-      await route.fulfill({ json: { days: 30 } });
+      await route.fulfill({ json: { days: serverDays } });
       return;
     }
     putCalls += 1;
-    saved = route.request().postDataJSON();
-    await route.fulfill({ json: { days: 10 } });
+    const change = route.request().postDataJSON() as NonNullable<typeof saved>;
+    saved = change;
+    if (change.expectedDays !== serverDays) {
+      await route.fulfill({ status: 409, json: { error: "stale_version" } });
+      return;
+    }
+    serverDays = change.days;
+    await route.fulfill({ json: { days: serverDays } });
   });
-  await page.goto("/?settings=workspace");
+  await page.goto(`/?settings=data&project=${projectId}`);
   const policy = page.getByRole("region", { name: "Trash retention" });
   const days = policy.getByLabel("Days in Trash");
   await expect(days).toHaveValue("30");
@@ -182,8 +191,15 @@ test("asks before shortening retention and keeps a visible cancel action", async
     .getByRole("button", { name: "Shorten and save" })
     .click();
   await expect.poll(() => putCalls).toBe(1);
-  expect(saved).toEqual({ days: 10 });
+  expect(saved).toEqual({ days: 10, expectedDays: 30, confirmShorten: true });
   await expect(policy.getByRole("status")).toHaveText("Trash retention saved.");
+
+  serverDays = 40;
+  await days.fill("5");
+  await policy.getByRole("button", { name: "Save retention" }).click();
+  await dialog.getByRole("button", { name: "Shorten and save" }).click();
+  await expect(policy.getByRole("alert")).toContainText("Review the current value");
+  await expect(days).toHaveValue("40");
 });
 
 test.describe("Trash navigation on a phone", () => {

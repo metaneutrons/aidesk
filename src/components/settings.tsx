@@ -5,7 +5,6 @@ import { OperatorProjectSettings } from "./operator-project-settings";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
-  Activity,
   Archive,
   Bell,
   Bot,
@@ -35,7 +34,6 @@ import { z } from "zod";
 import { NewProject } from "./new-project";
 import { OwnerPasskeys } from "./owner-passkeys";
 import { UpdatesPanel } from "./updates";
-import { WorkHealthPanel } from "./work-health";
 import { actions as allActions, type Action, type Grant } from "../domain/permissions";
 import { ProjectAgentControls, WorkspaceControls } from "./agent-controls";
 import { Configuration } from "./configuration";
@@ -103,6 +101,7 @@ const projectTopics = [
   ["general", Settings2, ["config.read"]],
   ["connections", Plug, ["integration.manage"]],
   ["intake", MailPlus, ["intake.manage"]],
+  ["design", Palette, ["project.manage"]],
   ["texts", Type, ["config.read"]],
   ["ai", Sparkles, ["config.read"]],
   ["agents", Bot, ["ticket.assign", "agent.manage"]],
@@ -278,9 +277,6 @@ export function Settings({
           : []),
         // The owner makes the projects, also when there is none yet.
         ...(owner || manageable.length > 0 ? [topic$("projects", Archive)] : []),
-        // What needs a person in the projects one manages: failed, hanging and waiting work.
-        ...(manageable.length > 0 ? [topic$("work", Activity)] : []),
-        ...(manageable.length > 0 ? [topic$("design", Palette)] : []),
       ],
     });
   if (area === "workspace" && (selected || blockedProjectLink))
@@ -296,7 +292,12 @@ export function Settings({
           value={selected ?? ""}
           onChange={(event) => {
             const next = event.target.value;
-            if (!requestSettingsLeave({ ...(topic !== null ? { from: topic } : {}), to: next }))
+            const staysOnDesign =
+              topic === "design" && topicsOf(next).some(([id]) => id === "design");
+            if (
+              !staysOnDesign &&
+              !requestSettingsLeave({ ...(topic !== null ? { from: topic } : {}), to: next })
+            )
               return;
             go(topicsOf(next).some(([id]) => id === topic) ? topic : null, next);
           }}
@@ -427,7 +428,6 @@ export function Settings({
         return (
           <>
             <WorkspaceControls />
-            {owner && <TrashPolicy />}
             {owner && <WorkspacePushSetup />}
             <Limits />
           </>
@@ -440,8 +440,6 @@ export function Settings({
         return <KeyRotation />;
       case "updates":
         return <UpdatesPanel locale={locale} />;
-      case "work":
-        return <WorkHealthPanel locale={locale} />;
       case "workspace-audit":
         return <AuditLog projectId={null} name="" locale={locale} />;
       case "projects":
@@ -451,8 +449,6 @@ export function Settings({
             <ProjectLifecycle manageable={manageable} locale={locale} owner={owner} />
           </>
         );
-      case "design":
-        return <Designs projects={manageable} locale={locale} />;
     }
     if (!p) return null;
     switch (active) {
@@ -635,10 +631,15 @@ export function Settings({
               <RequesterExport key={`export-${p}`} projectId={p} name={name} />
             )}
             {a.includes("data.erase") && (
-              <EraseRequester key={`erase-${p}`} projectId={p} name={name} />
+              <>
+                <EraseRequester key={`erase-${p}`} projectId={p} name={name} />
+                <TrashPolicy key={`trash-policy-${p}`} projectId={p} />
+              </>
             )}
           </>
         );
+      case "design":
+        return <Designs projects={manageable} projectId={p} locale={locale} />;
       case "usage":
         return <UsagePanel key={p} projectId={p} name={name} locale={locale} />;
       case "audit":

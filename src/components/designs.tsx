@@ -80,20 +80,16 @@ async function post(path: string, body: object): Promise<Response> {
 }
 export function Designs({
   projects,
+  projectId,
   locale,
 }: {
   projects: { id: string; name: string }[];
+  projectId: string;
   locale: string;
 }) {
   const t = useTranslations();
   const zone = useZone();
   const fieldId = useId();
-  // The list of projects arrives after the first render, so the choice is
-  // kept apart and falls back to the first project.
-  const [chosen, setChosen] = useState("");
-  const projectId = projects.some((project) => project.id === chosen)
-    ? chosen
-    : (projects[0]?.id ?? "");
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
   const [designs, setDesigns] = useState<Design[] | null>(null);
@@ -220,7 +216,7 @@ export function Designs({
     setTest("failed");
     setTestCode("timeout");
   }
-  if (projects.length === 0) return null;
+  if (!projectId || !projects.some((project) => project.id === projectId)) return null;
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale, { ...zone, dateStyle: "medium", timeStyle: "short" }).format(
       new Date(value),
@@ -252,25 +248,6 @@ export function Designs({
         <p className="error" role="alert">
           {t("error")}
         </p>
-      )}
-      {projects.length > 1 && (
-        <>
-          <label htmlFor={`${fieldId}-project`}>{t("designProject")}</label>
-          <select
-            id={`${fieldId}-project`}
-            value={projectId}
-            onChange={(event) => {
-              setChosen(event.target.value);
-              setFailure(false);
-            }}
-          >
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-        </>
       )}
       {designs === null || designsProject !== projectId ? (
         <p className="muted">{t("loading")}</p>

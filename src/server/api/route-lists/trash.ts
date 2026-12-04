@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { trashEntry, trashPolicy } from "../../../domain/trash";
+import { projectTrashPolicyWrite, trashEntry, trashPolicy } from "../../../domain/trash";
 import { erasureResult } from "../../../domain/erasure";
 import {
   listTrash,
@@ -8,6 +8,8 @@ import {
   purgeTrashedTicket,
   getTrashPolicy,
   setTrashPolicy,
+  getProjectTrashPolicy,
+  setProjectTrashPolicy,
 } from "../../trash";
 import { projectQuery } from "../route-helpers";
 import type { Route } from "../route-types";
@@ -65,6 +67,30 @@ export const TrashRoutes: Route[] = [
         params.ticketId ?? "",
         trashPurgeInput.parse(input).expectedTrashedAt,
       ),
+  },
+  {
+    id: "trash.project_policy_get",
+    method: "GET",
+    path: "/projects/{projectId}/trash/policy",
+    tag: "Trash",
+    summary: "Read the effective retention period for a project's recycle bin",
+    access: "data.erase",
+    mcp: { not: "Recycle-bin management belongs to the operator interface" },
+    response: trashPolicy,
+    run: ({ principal, params }) => getProjectTrashPolicy(principal, params.projectId ?? ""),
+  },
+  {
+    id: "trash.project_policy_set",
+    method: "PUT",
+    path: "/projects/{projectId}/trash/policy",
+    tag: "Trash",
+    summary: "Set a project's retention period and explicitly confirm a shorter period",
+    access: "data.erase",
+    mcp: { not: "Recycle-bin management belongs to the operator interface" },
+    body: projectTrashPolicyWrite,
+    response: trashPolicy,
+    run: ({ principal, params, input }) =>
+      setProjectTrashPolicy(principal, params.projectId ?? "", input),
   },
   {
     id: "trash.policy_get",

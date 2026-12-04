@@ -100,9 +100,11 @@ test("keeps mail design drafts and previews scoped to the selected project and v
 }) => {
   await signIn();
   await page.goto("/");
-  await openSettings(page, "Mail design");
+  await openSettings(page, "Mail design", desk.projects.alpha.name);
   const section = page.getByRole("region", { name: "Mail design" });
-  const project = section.getByLabel("Project for the mail design");
+  const project = page
+    .getByRole("complementary", { name: "Topics" })
+    .getByRole("combobox", { name: "Project" });
   const form = section.locator("form");
   const frame = section.frameLocator("iframe");
   const alphaHeader = `Unique Alpha header ${desk.run}`;
@@ -129,6 +131,20 @@ test("keeps mail design drafts and previews scoped to the selected project and v
   await form.getByRole("button", { name: "Preview draft" }).click();
   await expect(frame.getByText(alphaHeader)).toBeVisible();
   await expect(frame.getByText(gammaHeader)).toHaveCount(0);
+
+  const promptTypes: string[] = [];
+  page.on("dialog", async (dialog) => {
+    promptTypes.push(dialog.type());
+    await dialog.dismiss();
+  });
+  await page
+    .getByRole("complementary", { name: "Topics" })
+    .getByRole("link", { name: "General", exact: true })
+    .click();
+  expect(promptTypes).toEqual(["confirm"]);
+  await expect(page).toHaveURL(new RegExp(`settings=design&project=${desk.projects.alpha.id}`));
+  await expect(section).toBeVisible();
+  await expect(form.getByLabel("Header text")).toHaveValue(alphaHeader);
 });
 
 test("saving one project text keeps another prepared text draft", async ({
