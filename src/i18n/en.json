@@ -113,7 +113,7 @@
   "draftFolderLoading": "Loading drafts…",
   "draftFolderEdited": "Edited {date}",
   "draftTypeFilter": "Draft type",
-  "draftTypeAll": "All types",
+  "draftTypeAll": "All",
   "draftTypeFirstEmail": "First email",
   "inbox": "Inbox",
   "overdue": "Overdue",
