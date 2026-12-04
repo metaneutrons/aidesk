@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/metaneutrons/aidesk/compare/v0.20.0...v0.21.0) (2026-12-04)
+
+
+### Features
+
+* place project controls and operational status in context ([#372](https://github.com/metaneutrons/aidesk/issues/372)) ([015c0eb](https://github.com/metaneutrons/aidesk/commit/015c0eb064101e3c1511274f6dcf7c0722bfd67e))
+
+
+### Bug Fixes
+
+* use selectable badges for inbox and draft filters ([#374](https://github.com/metaneutrons/aidesk/issues/374)) ([ac41864](https://github.com/metaneutrons/aidesk/commit/ac418644b345a824a8606595e22a08e592a105b4))
+
 ## [0.20.0](https://github.com/metaneutrons/aidesk/compare/v0.19.0...v0.20.0) (2026-12-04)
 
 
