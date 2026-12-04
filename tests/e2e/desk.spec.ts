@@ -38,6 +38,7 @@ test("shows only granted projects and filters without losing the open draft", as
   await signIn();
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
+  await list.getByRole("textbox", { name: "Search tickets", exact: true }).fill(desk.run);
   await expect(list.locator("button.ticket-row").filter({ hasText: alpha.name })).toHaveCount(2);
   await expect(list.locator("button.ticket-row").filter({ hasText: beta.name })).toHaveCount(2);
   await expect(page.getByText(hidden.name)).toHaveCount(0);
@@ -238,6 +239,7 @@ test("keeps drafts per ticket across navigation and reload", async ({ page, desk
   await signIn();
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
+  await list.getByRole("textbox", { name: "Search tickets", exact: true }).fill(alpha.name);
   await list
     .locator("button.ticket-row")
     .filter({ hasText: `${alpha.name} request 2` })

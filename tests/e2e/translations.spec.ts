@@ -108,9 +108,9 @@ test("uses the latest incoming language for an outgoing translation and its send
   });
   await page.goto(`/?ticket=${ticket}`);
   const panel = page.getByRole("region", { name: "Ticket" });
-  const firstMessage = panel.locator(".message-actions").first();
-  await firstMessage.getByRole("button", { name: "Translate", exact: true }).click();
-  const incomingDefault = firstMessage.getByRole("button", {
+  const incomingMessage = panel.getByRole("article").filter({ hasText: "Customer message 1" });
+  await incomingMessage.getByRole("button", { name: "Translate", exact: true }).click();
+  const incomingDefault = incomingMessage.getByRole("button", {
     name: "Translate into English (default)",
   });
   await expect(incomingDefault).toBeVisible();

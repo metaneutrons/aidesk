@@ -56,12 +56,7 @@ test("writes a canned reply and uses it in the composer", async ({
       .analyze();
     expect(scan.violations.map((violation) => violation.id)).toEqual([]);
     // The composer offers it, filled in for the ticket, and the insertion can be taken back.
-    await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
-    const list = page.getByRole("region", { name: "Inbox" });
-    await list
-      .locator("button.ticket-row")
-      .filter({ hasText: new RegExp(`${alpha.name} request 1`) })
-      .click();
+    await page.goto(`/tickets/${alpha.tickets[0]}`);
     const panel = page.getByRole("region", { name: "Ticket" });
     const composer = panel.getByRole("textbox", { name: "Write your reply in Markdown…" });
     await panel.getByLabel("Insert a canned reply").selectOption({ label: `${name} (en)` });

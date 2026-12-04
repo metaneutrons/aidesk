@@ -45,6 +45,7 @@ test("browser back and forward follow ticket selections", async ({ page, desk, s
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).click();
 
   const inbox = page.getByRole("region", { name: "Inbox" });
+  await inbox.getByRole("textbox", { name: "Search tickets", exact: true }).fill(alpha.name);
   const conversationPanel = conversation(page);
   const first = alpha.tickets[0];
   const second = alpha.tickets[1];
