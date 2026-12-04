@@ -57,3 +57,24 @@ test("does not leave a menu entry highlighted after a touch", async ({ page, sig
   await item.hover();
   expect(await item.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(before);
 });
+
+test("collapses and restores the folder column independently of the ticket panes", async ({
+  page,
+  signIn,
+  desk,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 834 });
+  await signIn();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  const navigation = page.getByRole("navigation", { name: "Ordner" });
+  const conversation = page.locator(".conversation-header h2");
+  await expect(conversation).toBeVisible();
+  await page.getByRole("button", { name: "Ordner ausblenden" }).click();
+  await expect(navigation).toBeHidden();
+  await expect(conversation).toBeVisible();
+  await page.getByRole("button", { name: "Ordner anzeigen" }).click();
+  await expect(navigation.getByRole("button", { name: "Posteingang" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});

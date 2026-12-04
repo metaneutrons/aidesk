@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Mention } from "./mention-picker";
 import type { CompositionDrafts } from "./use-composition-drafts";
 import { useTicketDraft } from "./ticket-draft";
@@ -23,6 +23,16 @@ export function useWorkspaceTicketDraft(
   const syncable = drafts.enabled && matchesTicket;
   const { pending, remote } = drafts.cache;
   const [picked, setPicked] = useState<{ ticketId: string; audience: Audience; id: string }>();
+  const [opening, setOpening] = useState<{
+    ticketId: string;
+    audience: Audience;
+    id: string;
+  } | null>(null);
+  useEffect(() => {
+    if (opening?.ticketId !== ticketId || !local.ready) return;
+    local.setAudience(opening.audience);
+    setOpening(null);
+  }, [opening, ticketId, local.ready, local.setAudience]);
   function choices(audience: Audience) {
     const pendingIds = Object.entries(pending).flatMap(([id, candidate]) =>
       candidate?.write.kind === audience && candidate.write.ticketId === ticketId ? [id] : [],
@@ -131,6 +141,15 @@ export function useWorkspaceTicketDraft(
             if (resolved) setPicked({ ticketId: ticket.id, audience, id: resolved });
           }
         : undefined,
+    openDraft: (draftTicketId: string, draftAudience: Audience, draftId: string) => {
+      const selectedDraft = {
+        ticketId: draftTicketId,
+        audience: draftAudience,
+        id: draftId,
+      };
+      setPicked(selectedDraft);
+      setOpening(selectedDraft);
+    },
     status: drafts.status,
     storageUnavailable: drafts.storageUnavailable,
   };

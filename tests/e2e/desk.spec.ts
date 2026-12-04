@@ -38,6 +38,7 @@ test("shows only granted projects and filters without losing the open draft", as
   await signIn();
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
+  await list.getByRole("textbox", { name: "Search tickets", exact: true }).fill(desk.run);
   await expect(list.locator("button.ticket-row").filter({ hasText: alpha.name })).toHaveCount(2);
   await expect(list.locator("button.ticket-row").filter({ hasText: beta.name })).toHaveCount(2);
   await expect(page.getByText(hidden.name)).toHaveCount(0);
@@ -123,7 +124,7 @@ test("records an internal note and delivers a reply without it", async ({ page, 
   await expect(sent).toBeInViewport();
   // The open ticket follows the worker's outcome without a reload.
   await expect(sent.getByText("Accepted by mail transport")).toBeVisible({ timeout: 30_000 });
-  await expect(panel.getByText("Waiting for customer")).toBeVisible();
+  await expect(panel.getByText("Waiting for reply")).toBeVisible();
   const messages = z.object({
     messages: z.array(z.object({ markdown: z.string(), deliveryState: z.string() })),
   });
@@ -238,6 +239,7 @@ test("keeps drafts per ticket across navigation and reload", async ({ page, desk
   await signIn();
   await openInbox(page);
   const list = page.getByRole("region", { name: "Inbox" });
+  await list.getByRole("textbox", { name: "Search tickets", exact: true }).fill(alpha.name);
   await list
     .locator("button.ticket-row")
     .filter({ hasText: `${alpha.name} request 2` })
@@ -495,6 +497,9 @@ test("opens a ticket and keeps a draft in memory when browser storage is blocked
   const reply = page.getByRole("textbox", { name: "Write your reply in Markdown…" });
   await reply.fill("Draft kept in memory");
   const list = page.getByRole("region", { name: "Inbox" });
+  await list
+    .getByRole("textbox", { name: "Search tickets", exact: true })
+    .fill(desk.projects.alpha.name);
   await list
     .getByRole("button", { name: /request 2/ })
     .filter({ hasText: desk.projects.alpha.name })

@@ -16,6 +16,7 @@ export const nativeOperations = new Set([
   "projects.list",
   "tags.list",
   "tickets.list",
+  "tickets.inbox_views",
   "tickets.search",
   "tickets.queue",
   "tickets.get",

@@ -20,13 +20,15 @@ function trashUrl(projectIds: string[]): string {
 export function Trash({
   projects,
   projectFilter,
+  linkedTicket,
   locale,
   onChanged,
 }: {
   projects: { id: string; name: string }[];
   projectFilter: string[];
+  linkedTicket: string | null;
   locale: string;
-  onChanged: () => void;
+  onChanged: (id: string) => void;
 }) {
   const t = useTranslations();
   const zone = useZone();
@@ -40,7 +42,7 @@ export function Trash({
   const [eraseProblem, setEraseProblem] = useState<"error" | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const request = useRef(0);
-  const filterKey = JSON.stringify(projectFilter);
+  const filterKey = JSON.stringify([projectFilter, linkedTicket]);
 
   const load = useCallback(async () => {
     const requestId = ++request.current;
@@ -48,11 +50,19 @@ export function Trash({
     setItemsFor(null);
     setFailed(false);
     try {
-      const response = await fetch(trashUrl(projectFilter));
+      const response = await fetch(trashUrl(linkedTicket ? [] : projectFilter));
       const parsed = response.ok ? z.array(itemSchema).safeParse(await response.json()) : null;
       if (requestId !== request.current) return;
       setItemsFor(filterKey);
-      if (parsed?.success) setItems(parsed.data);
+      if (parsed?.success)
+        setItems(
+          parsed.data.filter(
+            (item) =>
+              item.id === linkedTicket ||
+              !projectFilter.length ||
+              projectFilter.includes(item.projectId),
+          ),
+        );
       else setFailed(true);
     } catch {
       if (requestId === request.current) {
@@ -60,7 +70,7 @@ export function Trash({
         setFailed(true);
       }
     }
-  }, [filterKey, projectFilter]);
+  }, [filterKey, linkedTicket, projectFilter]);
 
   useEffect(() => {
     void load();
@@ -87,7 +97,7 @@ export function Trash({
         return;
       }
       await load();
-      onChanged();
+      onChanged(item.id);
     } catch {
       setFailed(true);
     } finally {
@@ -122,7 +132,7 @@ export function Trash({
       }
       setEraseTarget(null);
       await load();
-      onChanged();
+      onChanged(item.id);
     } catch {
       setEraseProblem("error");
     } finally {
@@ -135,6 +145,10 @@ export function Trash({
   const busyAction = busy !== null;
   const shownItems = itemsFor === filterKey ? items : null;
   const shownFailure = itemsFor === filterKey && failed;
+  useEffect(() => {
+    if (linkedTicket && shownItems?.some((item) => item.id === linkedTicket))
+      document.getElementById(`trashed-${linkedTicket}`)?.scrollIntoView({ block: "nearest" });
+  }, [linkedTicket, shownItems]);
 
   return (
     <>
@@ -164,7 +178,12 @@ export function Trash({
           ) : (
             <ul>
               {shownItems.map((item) => (
-                <li className="trash-row" key={item.id}>
+                <li
+                  id={`trashed-${item.id}`}
+                  className="trash-row"
+                  key={item.id}
+                  aria-current={item.id === linkedTicket ? "true" : undefined}
+                >
                   <div className="trash-row-info">
                     <strong>{item.subject || t("noSubject")}</strong>
                     <span className="ticket-meta">

@@ -89,9 +89,7 @@ test("moves tickets to Trash, filters projects, restores, and confirms permanent
   );
   await expect(ticket.getByRole("button", { name: "Privacy erase this ticket…" })).toBeVisible();
 
-  const move = page.getByRole("button", {
-    name: `Move to Trash: ${desk.projects.alpha.name} request 1`,
-  });
+  const move = ticket.getByRole("button", { name: "Move to Trash…", exact: true });
   await move.click();
   const moveDialog = page.getByRole("alertdialog", { name: "Move ticket to Trash" });
   await expect(moveDialog.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -105,7 +103,7 @@ test("moves tickets to Trash, filters projects, restores, and confirms permanent
   await expect.poll(() => moveCalls).toBe(1);
 
   await page
-    .getByRole("navigation", { name: "Inbox" })
+    .getByRole("navigation", { name: "Folders" })
     .getByRole("button", { name: "Trash" })
     .click();
   const trash = page.getByRole("region", { name: "Trash" });
@@ -191,12 +189,11 @@ test("asks before shortening retention and keeps a visible cancel action", async
 test.describe("Trash navigation on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("opens Trash from the More folder menu", async ({ page, signIn }) => {
+  test("opens Trash from the folder drawer", async ({ page, signIn }) => {
     await signIn();
     await page.route(/\/api\/v1\/trash(?:\?.*)?$/, (route) => route.fulfill({ json: [] }));
     await page.goto("/");
-    const navigation = page.getByRole("navigation", { name: "Inbox" });
-    await navigation.getByRole("button", { name: "More" }).click();
+    await page.getByRole("button", { name: "Show folders" }).click();
     await page.getByRole("button", { name: "Trash", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Trash", level: 1 })).toBeVisible();
     await expect(page.getByRole("region", { name: "Trash" })).toContainText("Trash is empty.");

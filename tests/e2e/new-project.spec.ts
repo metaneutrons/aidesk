@@ -16,12 +16,32 @@ const section = (page: Page) => page.locator("section.new-project");
 test("has no button for a new project in the header of any view", async ({ page, signIn }) => {
   await signIn();
   await page.goto("/");
-  const menu = page.getByRole("navigation");
-  for (const view of ["Overview", "Inbox", "Overdue", "Notifications", "Junk", "Settings"]) {
-    await menu.getByRole("button", { name: new RegExp(`^${view}`) }).click();
+  const menu = page.getByRole("navigation", { name: "Folders" });
+  const expectHeader = async (view: string) => {
     await expect(page.getByRole("heading", { level: 1, name: view, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "New project" })).toHaveCount(0);
+  };
+  for (const view of [
+    "Overview",
+    "Inbox",
+    "Reminders",
+    "Drafts",
+    "Resolved",
+    "Spam",
+    "Trash",
+    "Settings",
+  ]) {
+    await menu.getByRole("button", { name: view, exact: true }).click();
+    await expectHeader(view);
   }
+  await menu.getByRole("button", { name: "Inbox", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Inbox views" })
+    .getByRole("button", { name: /^Overdue/ })
+    .click();
+  await expectHeader("Overdue");
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expectHeader("Notifications");
 });
 test("creates a project in the settings, says what went wrong and finds it in the lists", async ({
   page,

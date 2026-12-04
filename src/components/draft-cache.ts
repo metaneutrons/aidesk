@@ -4,6 +4,7 @@ import type { OperatorDraft, OperatorDraftWrite } from "../domain/operator-draft
 export interface PendingDraft {
   write: OperatorDraftWrite;
   discarded: boolean;
+  editedAt?: string;
   conflict?: OperatorDraft;
 }
 export interface DraftCache {

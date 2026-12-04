@@ -90,7 +90,7 @@ test("opens the same topics through the helper of the other specs", async ({ pag
 });
 test.describe("on a narrow screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test("is in the panel of the last tab, shows the three topics one after the other and goes back to them", async ({
+  test("is in the folder drawer, shows the three topics one after the other and goes back to them", async ({
     page,
     signIn,
   }) => {
@@ -116,10 +116,9 @@ test.describe("on a narrow screen", () => {
     await page.goto("/?settings=account");
     await expect(list).toBeVisible();
     await expect(page.locator(".settings-detail")).toBeHidden();
-    // The personal account remains reachable through More without adding a tab.
-    const navigation = page.getByRole("navigation");
-    await expect(navigation.getByRole("button", { name: "More" })).toBeVisible();
-    await expect(navigation.getByRole("button", { name: /^Account/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Show folders" }).click();
+    const folders = page.getByRole("dialog", { name: "Folders" });
+    await expect(folders.getByRole("button", { name: /^Account of / })).toBeVisible();
   });
 });
 test.describe("in German", () => {

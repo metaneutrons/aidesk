@@ -267,7 +267,7 @@ describe("operator workspace drafts", () => {
       dispatch(new Request("http://localhost:3000/api/v1/client-capabilities"));
     expect(await (await discovery()).json()).toMatchObject({
       clientProtocol: { min: 1, max: 1 },
-      features: { drafts: true, queue: true, pairing: true },
+      features: { drafts: true, queue: true, pairing: true, inboxViews: true },
     });
     const native = { ...human, deviceId: randomUUID() };
     expect((await call(native, "GET", `/projects/${projectId}/operator-settings`)).status).toBe(
@@ -278,7 +278,7 @@ describe("operator workspace drafts", () => {
     resetEnv();
     try {
       expect(await (await discovery()).json()).toMatchObject({
-        features: { drafts: false, pairing: false, webPush: false, apns: false },
+        features: { drafts: false, pairing: false, inboxViews: true, webPush: false, apns: false },
       });
       expect((await call(human, "GET", "/me/drafts")).status).toBe(404);
       expect((await call(human, "GET", "/projects")).status).toBe(200);

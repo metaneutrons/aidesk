@@ -191,11 +191,12 @@ test("the desk can be used with the keyboard alone", async ({
   // Open a ticket with Enter and edit the reply from the keyboard.
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).focus();
   await page.keyboard.press("Enter");
-  const row = page
-    .getByRole("region", { name: "Inbox" })
+  const inbox = page.getByRole("region", { name: "Inbox" });
+  await inbox.getByRole("textbox", { name: "Search tickets" }).focus();
+  await page.keyboard.type(`${desk.projects.alpha.name} request 1`);
+  const row = inbox
     .locator("button.ticket-row")
-    .filter({ hasText: new RegExp(`${desk.projects.alpha.name} request 1`) })
-    .first();
+    .filter({ hasText: `${desk.projects.alpha.name} request 1` });
   await expect(row).toBeVisible();
   await row.focus();
   await page.keyboard.press("Enter");
@@ -253,7 +254,7 @@ test("the desk and the customer page log no error in the console", async ({
   await page.getByText("Translate", { exact: true }).first().click();
   await page.getByRole("button", { name: "Create portal link" }).click();
   const url = await page.getByLabel("Link to the customer's view").inputValue();
-  for (const view of ["Junk", "Settings"])
+  for (const view of ["Spam", "Settings"])
     await page.getByRole("navigation").getByRole("button", { name: view }).click();
   await expect(page.getByRole("heading", { level: 2, name: "People" })).toBeVisible();
   await openAccount(page);

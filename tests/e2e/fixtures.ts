@@ -81,11 +81,13 @@ export async function openPasswordSignIn(page: Page): Promise<void> {
 // The topics of the account are behind the entry of the person at the bottom of the menu; the others are the settings of
 // the workspace and of the projects, behind the entry "Settings".
 const accountTopics = ["Profile", "Notifications", "Sign-in and security"];
+export async function revealFolders(page: Page): Promise<void> {
+  const toggle = page.getByRole("button", { name: "Show folders" });
+  if (await toggle.isVisible()) await toggle.click();
+  await expect(page.getByRole("navigation", { name: "Folders" })).toBeVisible();
+}
 export async function openAccount(page: Page): Promise<void> {
-  // On a narrow screen the entry is in the panel of the last tab.
-  const more = page.getByRole("navigation").getByRole("button", { name: "More" });
-  if ((await more.isVisible()) && (await more.getAttribute("aria-expanded")) !== "true")
-    await more.click();
+  await revealFolders(page);
   await page.getByRole("button", { name: /^Account of / }).click();
 }
 export async function openSettings(page: Page, topic: string, project?: string): Promise<void> {
@@ -97,7 +99,10 @@ export async function openSettings(page: Page, topic: string, project?: string):
     (await area.getAttribute("aria-label")) !== (account ? "Account" : "Settings")
   ) {
     if (account) await openAccount(page);
-    else await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();
+    else {
+      await revealFolders(page);
+      await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();
+    }
     await expect(area).toBeVisible();
   }
   const list = page.getByRole("complementary", { name: "Topics" });

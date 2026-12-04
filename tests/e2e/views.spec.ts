@@ -43,8 +43,10 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
   await signIn();
   try {
     await page.goto("/");
-    const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Waiting for customer" }).click();
+    await page
+      .getByRole("group", { name: "Inbox views" })
+      .getByRole("button", { name: "Waiting for reply" })
+      .click();
     // The button of the project filter; a ticket row of the list can carry the name of the project too.
     const filter = page.locator("button.filter-trigger");
     await filter.click();
@@ -81,12 +83,10 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
     await expect(page.getByRole("alert").filter({ hasText: "already" })).toBeVisible();
     await page.getByRole("button", { name: "Cancel" }).click();
     // Another list first, then the view brings the filters back.
-    await nav.getByRole("button", { name: "Resolved" }).click();
+    await page.getByRole("navigation").getByRole("button", { name: "Resolved" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Resolved" })).toBeVisible();
     await choose(name);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Waiting for customer" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Waiting for reply" })).toBeVisible();
     // Start with it: the desk opens with the view and instead of the inbox.
     await page.getByRole("button", { name: "Open the desk with this view" }).click();
     await expect(
@@ -100,9 +100,7 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
       .analyze();
     expect(scan.violations.map((violation) => violation.id)).toEqual([]);
     await page.goto("/");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Waiting for customer" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Waiting for reply" })).toBeVisible();
     await expect(page.locator("button.filter-trigger")).toHaveText(alpha.name);
     // A link to a ticket opens that ticket and not the view.
     await page.goto(`/?ticket=${alpha.tickets[0]}`);

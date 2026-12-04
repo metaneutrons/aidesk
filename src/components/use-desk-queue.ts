@@ -46,8 +46,7 @@ export async function readDeskQueuePrefix(
 }
 
 // snapshotAt and next are intentionally excluded: each check creates a new snapshot and opaque
-// cursor. Whether there is another page is observable queue state because it changes the pager
-// and the inbox fallback rows.
+// cursor. Whether there is another page is observable queue state because it changes the pager.
 export function sameDeskQueueContent(left: Page, right: Page): boolean {
   return (
     (left.next === null) === (right.next === null) &&

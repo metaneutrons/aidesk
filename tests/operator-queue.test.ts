@@ -188,6 +188,30 @@ afterAll(async () => {
 });
 
 describe("the operator queue", () => {
+  it("does not make a resolved ticket reminder work while keeping its stale draft visible", async () => {
+    const due = await ticket(projectA, {
+      status: "resolved",
+      pendingSince: null,
+      remindAt: at(-1),
+    });
+    const snoozed = await ticket(projectA, {
+      status: "resolved",
+      pendingSince: null,
+      remindAt: at(2),
+    });
+    await humanDraft(projectA, snoozed.id, { lastHumanEditAt: at(-30) });
+
+    const page = await listOperatorQueue(principal([projectA]), {}, now);
+    expect(page.items.map(({ ticketId }) => ticketId)).toEqual([snoozed.id]);
+    expect(page.items[0]?.reasons).toEqual(["stale_draft"]);
+    expect((await ticketAttention(principal([projectA]), [due.id], now)).has(due.id)).toBe(false);
+    expect(
+      (await ticketAttention(principal([projectA]), [snoozed.id], now)).get(snoozed.id),
+    ).toMatchObject({
+      reasons: ["stale_draft"],
+    });
+  });
+
   it("orders due attention first, groups ticket reasons, and never ages suggestions as human drafts", async () => {
     const dueTicket = await ticket(projectA, {
       status: "waiting",

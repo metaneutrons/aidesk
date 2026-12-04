@@ -150,8 +150,8 @@ test("keeps spam out of the inbox and moves tickets to and from junk", async ({
       .then(async (response) => ticketList.parse(await response.json()));
   expect((await inbox()).some((ticket) => ticket.subject === spamSubject)).toBe(false);
   await page.goto("/");
-  await page.getByRole("navigation").getByRole("button", { name: "Junk" }).click();
-  const junk = page.getByRole("region", { name: "Junk" });
+  await page.getByRole("navigation").getByRole("button", { name: "Spam" }).click();
+  const junk = page.getByRole("region", { name: "Spam" });
   await junk.getByRole("button", { name: new RegExp(spamSubject) }).click();
   const preview = page.getByRole("article", { name: "Junk preview" });
   await expect(preview.getByText("Buy now.")).toBeVisible();
@@ -178,7 +178,7 @@ test("keeps spam out of the inbox and moves tickets to and from junk", async ({
   await expect
     .poll(async () => (await inbox()).some((ticket) => ticket.id === restoredId))
     .toBe(false);
-  await page.getByRole("navigation").getByRole("button", { name: "Junk" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Spam" }).click();
   await junk.getByRole("button", { name: new RegExp(spamSubject) }).click();
   await expect(preview.getByText("Buy now.")).toBeVisible();
   await preview.getByRole("button", { name: "Not junk" }).click();

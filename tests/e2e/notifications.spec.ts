@@ -20,8 +20,8 @@ test("shows a notification, opens its ticket and marks it as read", async ({
   await signIn();
   fixture("notify", ticket);
   await page.goto("/");
-  const entry = page.getByRole("navigation").getByRole("button", { name: /^Notifications/ });
-  await expect(entry.locator(".nav-count")).toBeVisible();
+  const entry = page.getByRole("button", { name: /^Notifications/ });
+  await expect(entry).toHaveAccessibleName(/^Notifications \(\d+ unread\)$/);
   await entry.click();
   const section = page.locator("section.notifications");
   const mine = section.getByRole("listitem").filter({ hasText: "You were mentioned" });
@@ -35,7 +35,10 @@ test("shows a notification, opens its ticket and marks it as read", async ({
         .exclude("[data-base-ui-focus-guard]")
         .exclude(".design-frame")
         .analyze()
-    ).violations.map((violation) => violation.id);
+    ).violations.map((violation) => ({
+      id: violation.id,
+      targets: violation.nodes.map((node) => node.target),
+    }));
   expect(await scanned()).toEqual([]);
   // A click opens the ticket and the notification is read afterwards.
   await mine.getByRole("button").first().click();
@@ -52,7 +55,7 @@ test("marks all as read", async ({ page, desk, signIn }) => {
   await signIn();
   fixture("notify", desk.projects.alpha.tickets[1]);
   await page.goto("/");
-  const entry = page.getByRole("navigation").getByRole("button", { name: /^Notifications/ });
+  const entry = page.getByRole("button", { name: /^Notifications/ });
   await entry.click();
   const section = page.locator("section.notifications");
   const mine = section.getByRole("listitem").filter({ hasText: "You were mentioned" });

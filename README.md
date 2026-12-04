@@ -29,7 +29,7 @@ The same operations are open to people, scripts and AI agents. The web interface
 
 | Part | What it does |
 |------|--------------|
-| Shared desk | Dashboard, filtered inbox, search, tags, reminders, response clock, private notes, English and German interface |
+| Shared desk | Dashboard, project filters, search, tags, response clock, private notes, English and German interface. Web and Apple clients share Inbox, Reminders, Drafts, Resolved, Spam, and Trash. The Drafts folder can also filter by Reply, Internal note, and First email. |
 | Email | IMAP, Cloudflare Email Routing, an HTTPS endpoint or a built-in SMTP receiver in, SMTP or the Cloudflare Email Sending API out, threading, bounces, acknowledgements, junk handling, designed HTML and text mail |
 | New email | Start a ticket from the desk using the project’s outgoing address. Pick a previous contact or enter a new recipient. |
 | Customer portal | A private page per ticket reached through a personal link, with replies that arrive in the desk |

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import type { Locator, Page } from "@playwright/test";
 import { z } from "zod";
-import { expect, test } from "./fixtures";
+import { expect, revealFolders, test } from "./fixtures";
 
 interface JunkEntry {
   kind: "mail" | "ticket";
@@ -211,11 +211,9 @@ test.describe("junk actions on a phone", () => {
     });
 
     await page.goto("/");
-    const navigation = page.getByRole("navigation");
-    const more = navigation.getByRole("button", { name: "More" });
-    if (await more.isVisible()) await more.click();
-    await page.getByRole("button", { name: "Junk", exact: true }).click();
-    const junk = page.getByRole("region", { name: "Junk" });
+    await revealFolders(page);
+    await page.getByRole("button", { name: "Spam", exact: true }).click();
+    const junk = page.getByRole("region", { name: "Spam" });
 
     await junk.getByRole("button", { name: /Confirmed raw spam/ }).click();
     const preview = junk.getByRole("article", { name: "Junk preview" });
