@@ -189,8 +189,9 @@ test("updates project settings and previews a selected-text rewrite before sendi
   signIn,
 }) => {
   await signIn();
-  const projectId = desk.projects.alpha.id;
-  const [ticketId, secondId] = desk.projects.alpha.tickets;
+  const project = desk.projects.gamma;
+  const projectId = project.id;
+  const [ticketId, secondId] = project.tickets;
   const badge = `Desk ${randomUUID().slice(0, 5)}`;
   await page.goto(`/?settings=general&project=${projectId}`);
   const settings = page.getByRole("region", { name: "Operator workspace" });
@@ -227,11 +228,11 @@ test("updates project settings and previews a selected-text rewrite before sendi
   await page
     .getByRole("region", { name: "Inbox" })
     .locator("button.ticket-row")
-    .filter({ hasText: new RegExp(`${desk.projects.alpha.name} request 1`) })
+    .filter({ hasText: `${project.name} request 1` })
     .click();
   await page.getByRole("button", { name: "All projects" }).click();
-  await page.getByRole("checkbox", { name: desk.projects.alpha.name }).check();
-  await page.getByRole("button", { name: desk.projects.alpha.name, exact: true }).click();
+  await page.getByRole("checkbox", { name: project.name }).check();
+  await page.getByRole("button", { name: project.name, exact: true }).click();
   const composer = page.locator(".composer");
   const editor = composer.getByRole("textbox", { name: "Write your reply" });
   const focus = composer.getByRole("button", { name: "Expand editor" });

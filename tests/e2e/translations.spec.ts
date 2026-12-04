@@ -56,7 +56,7 @@ test("uses the latest incoming language for an outgoing translation and its send
   desk,
   signIn,
 }) => {
-  const ticket = desk.projects.alpha.tickets[0];
+  const ticket = desk.projects.gamma.tickets[1];
   let messageTarget = "";
   let draftTarget = "";
   let sentLanguage = "";
@@ -107,7 +107,7 @@ test("uses the latest incoming language for an outgoing translation and its send
   });
   await page.goto(`/?ticket=${ticket}`);
   const panel = page.getByRole("region", { name: "Ticket" });
-  const incomingMessage = panel.getByRole("article").filter({ hasText: "Customer message 1" });
+  const incomingMessage = panel.getByRole("article").filter({ hasText: "Customer message 2" });
   await incomingMessage.getByRole("button", { name: "Translate", exact: true }).click();
   const incomingDefault = incomingMessage.getByRole("button", {
     name: "Translate into English (default)",
