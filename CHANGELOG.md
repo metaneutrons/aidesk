@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/metaneutrons/aidesk/compare/v0.19.0...v0.20.0) (2026-12-04)
+
+
+### Features
+
+* unify workspace folders and add draft type filters ([#370](https://github.com/metaneutrons/aidesk/issues/370)) ([12e01ef](https://github.com/metaneutrons/aidesk/commit/12e01efe579543ae1fe23fadcae786c48e7e902a))
+
 ## [0.19.0](https://github.com/metaneutrons/aidesk/compare/v0.18.0...v0.19.0) (2026-12-03)
 
 
