@@ -191,11 +191,12 @@ test("the desk can be used with the keyboard alone", async ({
   // Open a ticket with Enter and edit the reply from the keyboard.
   await page.getByRole("navigation").getByRole("button", { name: "Inbox" }).focus();
   await page.keyboard.press("Enter");
-  const row = page
-    .getByRole("region", { name: "Inbox" })
+  const inbox = page.getByRole("region", { name: "Inbox" });
+  await inbox.getByRole("textbox", { name: "Search tickets" }).focus();
+  await page.keyboard.type(`${desk.projects.alpha.name} request 1`);
+  const row = inbox
     .locator("button.ticket-row")
-    .filter({ hasText: new RegExp(`${desk.projects.alpha.name} request 1`) })
-    .first();
+    .filter({ hasText: `${desk.projects.alpha.name} request 1` });
   await expect(row).toBeVisible();
   await row.focus();
   await page.keyboard.press("Enter");
