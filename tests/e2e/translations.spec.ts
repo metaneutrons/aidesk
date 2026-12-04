@@ -61,23 +61,22 @@ test("uses the latest incoming language for an outgoing translation and its send
   let draftTarget = "";
   let sentLanguage = "";
   await signIn();
+  const response = await page.request.get(`/api/v1/tickets/${ticket}`);
+  expect(response.ok()).toBe(true);
+  const body = z
+    .object({
+      messages: z.array(z.object({ authorType: z.string(), language: z.string() }).loose()),
+    })
+    .loose()
+    .parse(await response.json());
+  const incoming = [...body.messages]
+    .reverse()
+    .find((message) => message.authorType === "customer");
+  if (!incoming) throw new Error("The fixture ticket has no incoming message");
+  incoming.language = "de";
   await page.route(`**/api/v1/tickets/${ticket}`, async (route) => {
-    if (route.request().method() !== "GET") {
-      await route.continue();
-      return;
-    }
-    const response = await route.fetch();
-    const body = z
-      .object({
-        messages: z.array(z.object({ authorType: z.string(), language: z.string() }).loose()),
-      })
-      .loose()
-      .parse(await response.json());
-    const incoming = [...body.messages]
-      .reverse()
-      .find((message) => message.authorType === "customer");
-    if (incoming) incoming.language = "de";
-    await route.fulfill({ response, json: body });
+    if (route.request().method() === "GET") await route.fulfill({ json: body });
+    else await route.continue();
   });
   await page.route("**/api/v1/messages/*/translations", async (route) => {
     if (route.request().method() === "GET") {
@@ -134,4 +133,5 @@ test("uses the latest incoming language for an outgoing translation and its send
   );
   expect(draftTarget).toBe("de");
   await expect(field).toHaveValue(tooLong);
+  await page.unrouteAll({ behavior: "wait" });
 });
