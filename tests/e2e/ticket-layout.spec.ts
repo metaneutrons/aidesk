@@ -1,13 +1,34 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "./fixtures";
 // Quick actions stay in the header. The rest of the tools collapse behind Details on lower screens.
 test("keeps the composer in view on a low screen and opens the tools on request", async ({
   page,
   desk,
   signIn,
+  baseURL,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await signIn();
-  await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
+  const project = desk.projects.gamma;
+  const ticketId = project.tickets[0];
+  const headers = { origin: baseURL ?? "" };
+  for (const contentMarkdown of ["First reply draft", "Second reply draft"]) {
+    const saved = await page.request.put(`/api/v1/me/drafts/${randomUUID()}`, {
+      headers,
+      data: {
+        projectId: project.id,
+        ticketId,
+        kind: "reply",
+        baseTicketRevision: 1,
+        expectedVersion: null,
+        contentMarkdown,
+        snoozedUntil: null,
+      },
+    });
+    expect(saved.ok()).toBe(true);
+  }
+  await page.goto(`/tickets/${ticketId}`);
+  await expect(page.getByRole("combobox", { name: "Draft copy" })).toBeVisible();
   const send = page.getByRole("button", { name: "Send reply" });
   await expect(send).toBeVisible();
   const box = await send.boundingBox();

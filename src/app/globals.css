@@ -4578,11 +4578,11 @@ section.notifications {
         padding-block: 12px;
     }
     .conversation .message-list {
-        min-height: 3rem;
+        min-height: 5rem;
         padding-block: 12px;
     }
     .conversation .composer {
-        margin-block: 8px 12px;
+        margin-block-end: 12px;
     }
     .conversation .composer textarea {
         min-height: 5rem;

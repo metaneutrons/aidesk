@@ -498,6 +498,9 @@ test("opens a ticket and keeps a draft in memory when browser storage is blocked
   await reply.fill("Draft kept in memory");
   const list = page.getByRole("region", { name: "Inbox" });
   await list
+    .getByRole("textbox", { name: "Search tickets", exact: true })
+    .fill(desk.projects.alpha.name);
+  await list
     .getByRole("button", { name: /request 2/ })
     .filter({ hasText: desk.projects.alpha.name })
     .click();
