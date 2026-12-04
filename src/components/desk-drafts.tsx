@@ -8,6 +8,7 @@ import type { CompositionDrafts } from "./use-composition-drafts";
 import type { DraftCache, PendingDraft } from "./draft-cache";
 import { TicketBadge } from "./operator-attention";
 import { useZone } from "./time-zone";
+import { SelectableBadges } from "./selectable-badges";
 
 export interface DeskDraftProject {
   id: string;
@@ -233,19 +234,22 @@ export function DeskDrafts({
 
   return (
     <div className="desk-drafts" aria-busy={drafts.status === "loading" || !drafts.ready}>
-      <select
+      <SelectableBadges
         className="draft-kind-filter"
-        aria-label={t("draftTypeFilter")}
+        label={t("draftTypeFilter")}
         value={kindFilter}
-        onChange={(event) => {
-          setKindFilter(event.target.value as DeskDraftFolderItem["kind"] | "all");
-        }}
-      >
-        <option value="all">{t("draftTypeAll")}</option>
-        <option value="reply">{t("reply")}</option>
-        <option value="note">{t("note")}</option>
-        <option value="firstEmail">{t("draftTypeFirstEmail")}</option>
-      </select>
+        onChange={setKindFilter}
+        options={[
+          { value: "all", label: t("draftTypeAll") },
+          { value: "reply", label: t("reply"), tone: "reply" },
+          { value: "note", label: t("note"), tone: "note" },
+          {
+            value: "firstEmail",
+            label: t("draftTypeFirstEmail"),
+            tone: "firstEmail",
+          },
+        ]}
+      />
       {drafts.status === "offline" && (
         <p role="status" className="muted list-heading">
           {t("operatorDraftOffline")}

@@ -72,6 +72,7 @@ import { DeskDrafts } from "./desk-drafts";
 import { DeskNavigation, DeskNavigationToggle, useDeskNavigation } from "./desk-navigation";
 import { PaneToggle, moveRowFocus, PaneResizer, usePaneLayout } from "./pane-layout";
 import { WorkHealthPanel } from "./work-health";
+import { SelectableBadges } from "./selectable-badges";
 const messageSchema = z.object({
   id: z.uuid(),
   authorName: z.string(),
@@ -1336,25 +1337,25 @@ export function Desk({
                 ) : (
                   <>
                     {inboxScope && (
-                      <div className="inbox-scopes" role="group" aria-label={t("inboxViews")}>
-                        {(["inbox", "overdue", "waiting"] as const).map((scope) => (
-                          <button
-                            key={scope}
-                            type="button"
-                            className="secondary"
-                            aria-pressed={scope === view}
-                            onClick={() => {
-                              if (selected) clearTicket(true);
-                              openMetric(scope);
-                            }}
-                          >
-                            {t(scope === "inbox" ? "inboxActionable" : scope)}
-                            {scope === "overdue" && sum("overdue") > 0 && (
-                              <span className="nav-count">{sum("overdue")}</span>
-                            )}
-                          </button>
-                        ))}
-                      </div>
+                      <SelectableBadges
+                        className="inbox-scopes"
+                        label={t("inboxViews")}
+                        value={view}
+                        onChange={(scope) => {
+                          if (selected) clearTicket(true);
+                          openMetric(scope);
+                        }}
+                        options={[
+                          { value: "inbox", label: t("inboxActionable") },
+                          {
+                            value: "overdue",
+                            label: t("overdue"),
+                            tone: "overdue",
+                            count: sum("overdue"),
+                          },
+                          { value: "waiting", label: t("waiting") },
+                        ]}
+                      />
                     )}
                     <label className="search-field">
                       <Search size={16} />

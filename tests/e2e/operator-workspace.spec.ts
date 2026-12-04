@@ -544,23 +544,42 @@ test("filters draft kinds and opens an exact copy in the conversation editor", a
       savedCopies.push({ path, version: write.version });
     }
     await page.goto("/");
+    const inboxViews = page.getByRole("group", { name: "Inbox views" });
+    const actionable = inboxViews.getByRole("button", { name: "To do", exact: true });
+    const overdue = inboxViews.getByRole("button", { name: /^Overdue/ });
+    const waiting = inboxViews.getByRole("button", { name: "Waiting for reply", exact: true });
+    await expect(actionable).toHaveAttribute("aria-pressed", "true");
+    await expect(actionable.locator(".selectable-badge-check svg")).toBeVisible();
+    await overdue.click();
+    await expect(overdue).toHaveAttribute("aria-pressed", "true");
+    await expect(actionable).toHaveAttribute("aria-pressed", "false");
+    await waiting.click();
+    await expect(waiting).toHaveAttribute("aria-pressed", "true");
+    await actionable.click();
+
     const folders = page.getByRole("navigation", { name: "Folders" });
     await folders.getByRole("button", { name: "Drafts", exact: true }).click();
     const list = page.getByRole("region", { name: "Drafts" });
-    const kind = list.getByRole("combobox", { name: "Draft type" });
+    const kind = list.getByRole("group", { name: "Draft type" });
+    const all = kind.getByRole("button", { name: "All", exact: true });
+    const noteKind = kind.getByRole("button", { name: "Internal note", exact: true });
+    const replyKind = kind.getByRole("button", { name: "Reply", exact: true });
+    const firstEmailKind = kind.getByRole("button", { name: "First email", exact: true });
     const note = list.getByRole("button", { name: /Exact note in the draft folder/ });
     const reply = list.getByRole("button", { name: /Exact reply in the draft folder/ });
     const firstEmail = list.getByRole("button", { name: /Exact first email in the draft folder/ });
     await expect(firstEmail.locator('.draft-kind-badge[data-kind="firstEmail"]')).toHaveText(
       "First email",
     );
-    await kind.selectOption("firstEmail");
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    await firstEmailKind.click();
+    await expect(firstEmailKind).toHaveAttribute("aria-pressed", "true");
     await expect(firstEmail).toBeVisible();
     await expect(note).toHaveCount(0);
-    await kind.selectOption("all");
+    await all.click();
     await expect(note.locator('.draft-kind-badge[data-kind="note"]')).toHaveText("Internal note");
     await expect(reply.locator('.draft-kind-badge[data-kind="reply"]')).toHaveText("Reply");
-    await kind.selectOption("note");
+    await noteKind.press("Enter");
     await expect(reply).toHaveCount(0);
     const projects = page.locator(".project-filter .filter-trigger");
     await projects.click();
@@ -570,12 +589,12 @@ test("filters draft kinds and opens an exact copy in the conversation editor", a
     await projects.click();
     await page.getByRole("button", { name: "All projects", exact: true }).click();
     await projects.click();
-    await expect(kind).toHaveValue("note");
+    await expect(noteKind).toHaveAttribute("aria-pressed", "true");
     await note.click();
     await expect(page.getByRole("textbox", { name: /Add a private note/i })).toHaveValue(
       "Exact note in the draft folder",
     );
-    await kind.selectOption("reply");
+    await replyKind.click();
     await expect(note).toHaveCount(0);
     await reply.click();
     await expect(page.getByRole("textbox", { name: /Write your reply/i })).toHaveValue(
@@ -588,7 +607,18 @@ test("filters draft kinds and opens an exact copy in the conversation editor", a
     await page.setViewportSize({ width: 320, height: 640 });
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(reply).toBeVisible();
+    await expect(kind).toBeVisible();
+    await expect(kind.getByRole("button")).toHaveCount(4);
+    await expect
+      .poll(async () => kind.evaluate((group) => group.scrollWidth <= group.clientWidth + 1))
+      .toBe(true);
+    for (const badge of await kind.getByRole("button").all()) {
+      expect(await badge.evaluate((button) => button.scrollWidth <= button.clientWidth + 1)).toBe(
+        true,
+      );
+    }
     expect(await reply.evaluate((row) => row.scrollWidth <= row.clientWidth + 1)).toBe(true);
+    expect(await kind.evaluate((group) => group.scrollWidth <= group.clientWidth + 1)).toBe(true);
   } finally {
     for (const { path, version } of savedCopies) {
       expect(

@@ -113,7 +113,7 @@
   "draftFolderLoading": "Entwürfe werden geladen …",
   "draftFolderEdited": "Bearbeitet am {date}",
   "draftTypeFilter": "Entwurfstyp",
-  "draftTypeAll": "Alle Typen",
+  "draftTypeAll": "Alle",
   "draftTypeFirstEmail": "Erstversand",
   "inbox": "Posteingang",
   "overdue": "Überfällig",
