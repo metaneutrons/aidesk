@@ -15,6 +15,7 @@ import {
   audit,
   configChanges,
   connections,
+  emailDesignLogos,
   emailDesigns,
   ingress,
   issueDrafts,
@@ -227,6 +228,11 @@ export async function createProjectExport(
   add("issue-drafts.ndjson", lines(draftRows));
   add("ingress.ndjson", lines(ingressRows));
   add("audit.ndjson", lines(auditRows.map(auditArchiveEntry)));
+  const designLogoRows = await db()
+    .select({ id: emailDesignLogos.id, png: emailDesignLogos.png })
+    .from(emailDesignLogos)
+    .where(eq(emailDesignLogos.projectId, project));
+  for (const { id: logoId, png } of designLogoRows) add(`design-logos/${logoId}.png`, png, 0);
   const missing: string[] = [];
   for (const key of keys) {
     let body: Buffer;

@@ -1,6 +1,6 @@
 import { nativeProtocolRange } from "./native-protocol";
 import { z } from "zod";
-import { aiTasks, runFailures } from "../../domain/ai";
+import { aiTasks, initialAiTasks, runFailures } from "../../domain/ai";
 import { configDocument } from "../../domain/configuration";
 import { connectionDirections, connectionKinds } from "../../domain/connections";
 import { emailDesignConfig } from "../../domain/email-design";
@@ -459,7 +459,7 @@ export const textResult = z.object({
   validated: z.boolean(),
 });
 export const aiProfileEntry = z.object({
-  task: z.enum(aiTasks),
+  task: z.enum(initialAiTasks),
   version: z.number().describe("0 when the task has no profile yet; a write names this version"),
   connectionId: z.uuid().nullable(),
   model: z.string().nullable(),
@@ -475,7 +475,7 @@ export const aiProfileEntry = z.object({
   dailyTokenBudget: z.number().describe("Tokens per day, over input and output"),
   enabled: z
     .boolean()
-    .describe("When true, ticket content is sent to the provider of the connection"),
+    .describe("When true, the task may send project data to the provider of the connection"),
   lastTest: z
     .object({
       status: z.enum(["succeeded", "failed"]),
@@ -487,6 +487,12 @@ export const aiProfileEntry = z.object({
       model: z.string().nullable(),
     })
     .nullable(),
+});
+export const aiProfileCatalogEntry = aiProfileEntry.extend({
+  task: z.string().meta({
+    "x-extensible-enum": aiTasks,
+    description: "An AI task identifier. Clients should tolerate new task identifiers.",
+  }),
 });
 export const aiProfileResult = textResult;
 export const aiProfileTest = z.object({

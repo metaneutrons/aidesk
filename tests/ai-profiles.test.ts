@@ -21,7 +21,7 @@ import {
   listConfigChanges,
   putConfig,
 } from "../src/server/configuration";
-import { aiDefaults } from "../src/domain/ai";
+import { aiDefaults, aiTasks } from "../src/domain/ai";
 import type { Action, Principal } from "../src/domain/permissions";
 import type { AiDeps } from "../src/server/ai-run";
 import type { Call } from "../src/server/ai-provider";
@@ -113,93 +113,19 @@ const refusal = async (promise: Promise<unknown>) => {
 describe("reading the profiles", () => {
   it("lists every task, with version 0 and the defaults where none was set", async () => {
     const listed = await listAiProfiles(reader, projectId);
-    expect(
-      listed.map((entry) => {
-        expect(entry.lastTest).toBeNull();
-        return Object.fromEntries(Object.entries(entry).filter(([key]) => key !== "lastTest"));
-      }),
-    ).toEqual([
-      {
-        task: "reply.draft",
+    expect(listed).toEqual(
+      aiTasks.map((task) => ({
+        task,
         version: 0,
         connectionId: null,
         model: null,
         fallbackConnectionId: null,
         fallbackModel: null,
         enabled: false,
+        lastTest: null,
         ...aiDefaults,
-      },
-      {
-        task: "note.draft",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-      {
-        task: "image.read",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-      {
-        task: "agent.respond",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-      {
-        task: "intake.extract",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-      {
-        task: "intake.junk",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-      {
-        task: "message.translate",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-      {
-        task: "template.translate",
-        version: 0,
-        connectionId: null,
-        model: null,
-        fallbackConnectionId: null,
-        fallbackModel: null,
-        enabled: false,
-        ...aiDefaults,
-      },
-    ]);
+      })),
+    );
   });
   it("needs config.read and shows nothing of another project", async () => {
     await expect(listAiProfiles({ ...reader, grants: [] }, projectId)).rejects.toMatchObject({
@@ -397,7 +323,7 @@ describe("setting a profile that is off", () => {
   });
   it("names the field that is wrong", async () => {
     expect(await refusal(setAiProfile(writer, projectId, "translate", body()))).toEqual([
-      "task: One of reply.draft, note.draft, image.read, agent.respond, intake.extract, intake.junk, message.translate, template.translate",
+      `task: One of ${aiTasks.join(", ")}`,
     ]);
     expect(
       await refusal(setAiProfile(writer, projectId, "reply.draft", body({ model: "bad model!" }))),

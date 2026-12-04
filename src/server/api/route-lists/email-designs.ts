@@ -1,5 +1,15 @@
 import { emailDesignConfig } from "../../../domain/email-design";
 import {
+  emailDesignGenerateInput,
+  emailDesignGenerateResponse,
+  generateEmailDesign,
+} from "../../email-design-assist";
+import {
+  emailDesignLogoInput,
+  emailDesignLogoResponse,
+  saveEmailDesignLogo,
+} from "../../email-design-logo";
+import {
   createEmailDesign,
   getTestMail,
   listEmailDesigns,
@@ -52,6 +62,33 @@ export const EmailDesignsRoutes: Route[] = [
       createEmailDesign(principal, params.projectId ?? "", input),
   },
   {
+    id: "designs.generate",
+    mcp: { not: "An operator reviews the generated mail design before saving it" },
+    method: "POST",
+    path: "/projects/{projectId}/designs/generate",
+    tag: "Email designs",
+    summary: "Generate an editable bilingual mail design draft using the project's AI profile",
+    access: "project.manage",
+    rateLimited: true,
+    body: emailDesignGenerateInput,
+    response: emailDesignGenerateResponse,
+    run: ({ principal, params, input }) =>
+      generateEmailDesign(principal, params.projectId ?? "", input),
+  },
+  {
+    id: "designs.logo",
+    mcp: { not: "The mail design of a project is set by people" },
+    method: "POST",
+    path: "/projects/{projectId}/designs/logo",
+    tag: "Email designs",
+    summary: "Import a static SVG logo as a project-scoped PNG asset",
+    access: "project.manage",
+    body: emailDesignLogoInput,
+    response: emailDesignLogoResponse,
+    run: ({ principal, params, input }) =>
+      saveEmailDesignLogo(principal, params.projectId ?? "", input),
+  },
+  {
     id: "designs.select",
     mcp: { not: "The mail design of a project is set by people" },
     method: "POST",
@@ -86,8 +123,9 @@ export const EmailDesignsRoutes: Route[] = [
     method: "POST",
     path: "/projects/{projectId}/designs/test",
     tag: "Email designs",
-    summary: "Send a test mail of a design to the caller",
+    summary: "Send a test mail of a saved version or draft design to the caller",
     access: "project.manage",
+    rateLimited: true,
     body: testMailInput,
     response: out.idOnly,
     status: 202,

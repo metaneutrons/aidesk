@@ -2,9 +2,11 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
+import { emailDesignConfig, emailDesignLimits } from "../domain/email-design";
 import { Actions, Group, Row } from "./form";
 import { useZone } from "./time-zone";
 import { useSettingsLeaveGuard } from "./settings-leave-guard";
+
 const designSchema = z.object({
   version: z.number(),
   active: z.boolean(),
@@ -13,26 +15,82 @@ const designSchema = z.object({
 });
 type Design = z.infer<typeof designSchema>;
 const previewSchema = z.object({ version: z.number(), html: z.string(), text: z.string() });
+const generatedSchema = z.object({ config: emailDesignConfig, runId: z.uuid() });
+const logoSchema = z.object({
+  id: z.uuid(),
+  preview: z.string().startsWith("data:image/png;base64,"),
+});
 const statusSchema = z.object({ status: z.string(), code: z.string().nullable() });
 type Language = "en" | "de";
+type PreviewTarget = number | "draft" | "suggestion";
+type GenerateError =
+  | "designGenerateNotConfigured"
+  | "designGeneratePaused"
+  | "designGenerateBudget"
+  | "designGenerateTimeout"
+  | "designGenerateQuota"
+  | "designGenerateModel"
+  | "designGenerateRateLimited"
+  | "designGenerateInvalid"
+  | "designLogoTooLarge"
+  | "designGenerateFailed";
 interface Draft {
   accent: string;
   fontFamily: "sans" | "serif" | "mono";
-  headerText: string;
+  headerTexts: Record<Language, string>;
+  logoAssetId: string;
   logoUrl: string;
   footer: Record<Language, string>;
   signature: Record<Language, string>;
 }
+interface Suggestion {
+  runId: string;
+  config: Record<string, unknown>;
+}
+interface Preview {
+  projectId: string;
+  which: PreviewTarget;
+  language: Language;
+  version: number;
+  html: string;
+  text: string;
+  request: number;
+  suggestionRunId?: string;
+}
+interface TestRun {
+  status: "queued" | "sent" | "failed";
+  code: string | null;
+}
+interface UploadedLogo {
+  id: string;
+  preview: string;
+}
 const emptyDraft: Draft = {
   accent: "",
   fontFamily: "sans",
-  headerText: "",
+  headerTexts: { en: "", de: "" },
+  logoAssetId: "",
   logoUrl: "",
   footer: { en: "", de: "" },
   signature: { en: "", de: "" },
 };
 const fonts: Draft["fontFamily"][] = ["sans", "serif", "mono"];
 const languages: Language[] = ["en", "de"];
+const generationErrors: Record<string, GenerateError> = {
+  invalid_input: "designGenerateInvalid",
+  attachment_too_large: "designLogoTooLarge",
+  ai_not_configured: "designGenerateNotConfigured",
+  ai_disabled: "designGenerateNotConfigured",
+  ai_paused: "designGeneratePaused",
+  ai_budget_exceeded: "designGenerateBudget",
+  ai_timeout: "designGenerateTimeout",
+  ai_quota_exhausted: "designGenerateQuota",
+  ai_model_unavailable: "designGenerateModel",
+  ai_rate_limited: "designGenerateRateLimited",
+  ai_provider_error: "designGenerateFailed",
+};
+const presets = ["formal", "warm", "technical", "logo"] as const;
+
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -43,33 +101,46 @@ function perLanguage(value: unknown): Record<Language, string> {
   >;
   return { en: text(record.en), de: text(record.de) };
 }
-// The form starts from the settings of an existing version.
+// Old versions stored one headerText for both languages. Keep displaying that value
+// until a newer, language-specific headerTexts object exists.
 function draftOf(config: Record<string, unknown>): Draft {
   const font = fonts.find((entry) => entry === config.fontFamily);
+  const headerTexts =
+    typeof config.headerTexts === "object" && config.headerTexts !== null
+      ? perLanguage(config.headerTexts)
+      : { en: text(config.headerText), de: text(config.headerText) };
   return {
     accent: text(config.accent),
     fontFamily: font ?? "sans",
-    headerText: text(config.headerText),
+    headerTexts,
+    logoAssetId: text(config.logoAssetId),
     logoUrl: text(config.logoUrl),
     footer: perLanguage(config.footer),
     signature: perLanguage(config.signature),
   };
 }
-// Empty fields are left out, so the stored version only holds what was set.
+// Empty values are left out. A logo asset is stored by its identifier; its preview
+// data URL stays in temporary UI state and is never part of the design config.
 function configOf(draft: Draft): Record<string, unknown> {
   const filled = (values: Record<Language, string>) =>
-    Object.fromEntries(languages.filter((l) => values[l].trim()).map((l) => [l, values[l].trim()]));
+    Object.fromEntries(
+      languages
+        .filter((language) => values[language].trim())
+        .map((language) => [language, values[language].trim()]),
+    );
+  const headerTexts = filled(draft.headerTexts);
   return {
-    ...(draft.accent ? { accent: draft.accent } : {}),
+    ...(draft.accent.trim() ? { accent: draft.accent.trim() } : {}),
     fontFamily: draft.fontFamily,
-    ...(draft.headerText.trim() ? { headerText: draft.headerText.trim() } : {}),
+    ...(Object.keys(headerTexts).length ? { headerTexts } : {}),
+    ...(draft.logoAssetId.trim() ? { logoAssetId: draft.logoAssetId.trim() } : {}),
     ...(draft.logoUrl.trim() ? { logoUrl: draft.logoUrl.trim() } : {}),
     footer: filled(draft.footer),
     signature: filled(draft.signature),
   };
 }
-function omitProjectDraft(drafts: Record<string, Draft>, projectId: string): Record<string, Draft> {
-  return Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== projectId));
+function omitProject<T>(values: Record<string, T>, projectId: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(values).filter(([id]) => id !== projectId));
 }
 async function post(path: string, body: object): Promise<Response> {
   return fetch(`/api/v1${path}`, {
@@ -78,6 +149,7 @@ async function post(path: string, body: object): Promise<Response> {
     body: JSON.stringify(body),
   });
 }
+
 export function Designs({
   projects,
   projectId,
@@ -90,6 +162,8 @@ export function Designs({
   const t = useTranslations();
   const zone = useZone();
   const fieldId = useId();
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const draftHeading = useRef<HTMLHeadingElement>(null);
   const projectRef = useRef(projectId);
   projectRef.current = projectId;
   const [designs, setDesigns] = useState<Design[] | null>(null);
@@ -105,25 +179,28 @@ export function Designs({
       JSON.stringify(current) !== JSON.stringify(emptyDraft),
   );
   useSettingsLeaveGuard(dirty);
+  const [prompts, setPrompts] = useState<Record<string, string>>({});
+  const prompt = prompts[projectId] ?? "";
+  const [generationStatus, setGenerationStatus] = useState<
+    Record<string, { running: boolean; error: GenerateError | null }>
+  >({});
+  const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
+  const [logoSvg, setLogoSvg] = useState<Record<string, string>>({});
+  const [uploadedLogos, setUploadedLogos] = useState<Record<string, UploadedLogo[]>>({});
+  const [logoUploadStatus, setLogoUploadStatus] = useState<
+    Record<string, "idle" | "uploading" | "failed" | "invalid" | "tooLarge">
+  >({});
   const [language, setLanguage] = useState<Language>("en");
-  // The version shown in the preview: 0 is the built-in design, "draft" the form.
-  const [shown, setShown] = useState<number | "draft">(0);
-  const [preview, setPreview] = useState<{
-    projectId: string;
-    which: number | "draft";
-    language: Language;
-    version: number;
-    html: string;
-    text: string;
-    request: number;
-  } | null>(null);
-  const [test, setTest] = useState<"idle" | "queued" | "sent" | "failed">("idle");
-  const [testCode, setTestCode] = useState<string | null>(null);
-  const [testProject, setTestProject] = useState<string | null>(null);
-  // Only the newest request may apply its answer.
+  // The version shown in the preview: 0 is the built-in design, "draft" the form,
+  // and "suggestion" the returned AI design before a person chooses to use it.
+  const [shown, setShown] = useState<PreviewTarget>(0);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [testRuns, setTestRuns] = useState<Record<string, TestRun>>({});
   const previewRequest = useRef(0);
   const loadRequest = useRef(0);
-  const testRequest = useRef(0);
+  const generationRequest = useRef<Record<string, number>>({});
+  const logoRequest = useRef<Record<string, number>>({});
+  const testRequest = useRef<Record<string, number>>({});
   const load = useCallback(async () => {
     if (!projectId) return;
     const request = ++loadRequest.current;
@@ -138,25 +215,28 @@ export function Designs({
   }, [projectId]);
   useEffect(() => {
     previewRequest.current += 1;
-    testRequest.current += 1;
     setDesigns(null);
     setDesignsProject(null);
     setPreview(null);
     setShown(0);
-    setTest("idle");
-    setTestCode(null);
-    setTestProject(null);
     void load();
   }, [load]);
   const active = designs?.find((design) => design.active)?.version ?? 0;
   const render = useCallback(
-    async (which: number | "draft", forLanguage: Language, current: Draft) => {
+    async (
+      which: PreviewTarget,
+      forLanguage: Language,
+      requestProject: string,
+      current: Draft,
+      suggestion?: Suggestion,
+    ) => {
       const request = ++previewRequest.current;
-      const requestProject = projectId;
       const body =
         which === "draft"
           ? { config: configOf(current), language: forLanguage }
-          : { version: which, language: forLanguage };
+          : which === "suggestion"
+            ? { config: suggestion?.config ?? {}, language: forLanguage }
+            : { version: which, language: forLanguage };
       const response = await post(`/projects/${requestProject}/designs/preview`, body).catch(
         () => null,
       );
@@ -169,53 +249,165 @@ export function Designs({
           which,
           language: forLanguage,
           request,
+          ...(which === "suggestion" && suggestion ? { suggestionRunId: suggestion.runId } : {}),
         });
         setFailure(false);
       } else setFailure(true);
     },
-    [projectId],
+    [],
   );
+  const currentSuggestion = suggestions[projectId];
   useEffect(() => {
     if (!projectId || designs === null || designsProject !== projectId) return;
-    void render(shown, language, draftRef.current);
-    // The draft is previewed on request or on a language change, not on each keystroke.
-  }, [shown, language, designs, designsProject, render]);
-  async function sendTest(version: number) {
-    const request = ++testRequest.current;
+    if (shown === "suggestion") {
+      if (currentSuggestion)
+        void render("suggestion", language, projectId, draftRef.current, currentSuggestion);
+      return;
+    }
+    void render(shown, language, projectId, draftRef.current);
+  }, [shown, language, designs, designsProject, render, projectId, currentSuggestion]);
+
+  function setDraftForProject<K extends keyof Draft>(forProject: string, key: K, value: Draft[K]) {
+    setDrafts((current) => ({
+      ...current,
+      [forProject]: { ...(current[forProject] ?? emptyDraft), [key]: value },
+    }));
+  }
+  function setField<K extends keyof Draft>(key: K, value: Draft[K]) {
+    setDraftForProject(projectId, key, value);
+  }
+  function setPromptForProject(forProject: string, value: string) {
+    setPrompts((current) => ({ ...current, [forProject]: value }));
+  }
+  async function generate() {
     const requestProject = projectId;
-    setTestProject(requestProject);
-    setTest("queued");
-    setTestCode(null);
-    const response = await post(`/projects/${requestProject}/designs/test`, {
-      version,
-      language,
+    const request = (generationRequest.current[requestProject] ?? 0) + 1;
+    generationRequest.current[requestProject] = request;
+    const submittedPrompt = prompt;
+    const submittedConfig = drafts[requestProject]
+      ? emailDesignConfig.safeParse(configOf(draftRef.current))
+      : undefined;
+    setGenerationStatus((current) => ({
+      ...current,
+      [requestProject]: { running: true, error: null },
+    }));
+    setSuggestions((current) => omitProject(current, requestProject));
+    const response = await post(`/projects/${requestProject}/designs/generate`, {
+      prompt: submittedPrompt,
+      ...(submittedConfig?.success ? { current: submittedConfig.data } : {}),
     }).catch(() => null);
+    const body: unknown = (await response?.json().catch(() => null)) as unknown;
+    if (generationRequest.current[requestProject] !== request) return;
+    const parsed = response?.ok ? generatedSchema.safeParse(body) : null;
+    if (!parsed?.success) {
+      const bodyObject = (typeof body === "object" && body !== null ? body : {}) as Record<
+        string,
+        unknown
+      >;
+      const code = text(bodyObject.code) || text(bodyObject.error);
+      const error = generationErrors[code] ?? "designGenerateFailed";
+      setGenerationStatus((current) => ({
+        ...current,
+        [requestProject]: { running: false, error },
+      }));
+      return;
+    }
+    setSuggestions((current) => ({
+      ...current,
+      [requestProject]: { config: parsed.data.config, runId: parsed.data.runId },
+    }));
+    setGenerationStatus((current) => ({
+      ...current,
+      [requestProject]: { running: false, error: null },
+    }));
+  }
+  async function uploadLogo() {
+    const requestProject = projectId;
+    const svg = logoSvg[requestProject]?.trim() ?? "";
+    if (!svg) return;
+    const request = (logoRequest.current[requestProject] ?? 0) + 1;
+    logoRequest.current[requestProject] = request;
+    setLogoUploadStatus((current) => ({ ...current, [requestProject]: "uploading" }));
+    const response = await post(`/projects/${requestProject}/designs/logo`, { svg }).catch(
+      () => null,
+    );
+    const body: unknown = (await response?.json().catch(() => null)) as unknown;
+    if (logoRequest.current[requestProject] !== request) return;
+    const parsed = response?.ok ? logoSchema.safeParse(body) : null;
+    if (!parsed?.success) {
+      const status =
+        response?.status === 400 || response?.status === 415
+          ? "invalid"
+          : response?.status === 413
+            ? "tooLarge"
+            : "failed";
+      setLogoUploadStatus((current) => ({ ...current, [requestProject]: status }));
+      return;
+    }
+    setUploadedLogos((current) => {
+      const existing = current[requestProject] ?? [];
+      return {
+        ...current,
+        [requestProject]: [...existing.filter((logo) => logo.id !== parsed.data.id), parsed.data],
+      };
+    });
+    setLogoUploadStatus((current) => ({ ...current, [requestProject]: "idle" }));
+  }
+  async function sendTest(which: number | "draft", draftSnapshot?: Draft) {
+    const requestProject = projectId;
+    if (testRuns[requestProject]?.status === "queued") return;
+    const request = (testRequest.current[requestProject] ?? 0) + 1;
+    testRequest.current[requestProject] = request;
+    const forLanguage = language;
+    const body =
+      which === "draft"
+        ? { config: configOf({ ...(draftSnapshot ?? draftRef.current) }), language: forLanguage }
+        : { version: which, language: forLanguage };
+    setTestRuns((current) => ({ ...current, [requestProject]: { status: "queued", code: null } }));
+    const response = await post(`/projects/${requestProject}/designs/test`, body).catch(() => null);
     const id = response?.ok ? z.object({ id: z.string() }).safeParse(await response.json()) : null;
+    if (testRequest.current[requestProject] !== request) return;
     if (!id?.success) {
-      if (request !== testRequest.current || projectRef.current !== requestProject) return;
-      setTest("failed");
-      setTestCode(response?.status === 429 ? "rate_limited" : "request");
+      setTestRuns((current) => ({
+        ...current,
+        [requestProject]: {
+          status: "failed",
+          code: response?.status === 429 ? "rate_limited" : "request",
+        },
+      }));
       return;
     }
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      if (request !== testRequest.current || projectRef.current !== requestProject) return;
+      if (testRequest.current[requestProject] !== request) return;
       const status = await fetch(`/api/v1/test-mails/${id.data.id}`).catch(() => null);
       const parsed = status?.ok ? statusSchema.safeParse(await status.json()) : null;
-      if (request !== testRequest.current || projectRef.current !== requestProject) return;
+      if (testRequest.current[requestProject] !== request) return;
       if (parsed?.success && parsed.data.status === "succeeded") {
-        setTest("sent");
+        setTestRuns((current) => ({
+          ...current,
+          [requestProject]: { status: "sent", code: null },
+        }));
         return;
       }
       if (parsed?.success && parsed.data.status === "review") {
-        setTest("failed");
-        setTestCode(parsed.data.code ?? "unknown");
+        setTestRuns((current) => ({
+          ...current,
+          [requestProject]: {
+            status: "failed",
+            code: parsed.data.code ?? "unknown",
+          },
+        }));
         return;
       }
     }
-    setTest("failed");
-    setTestCode("timeout");
+    if (testRequest.current[requestProject] === request)
+      setTestRuns((current) => ({
+        ...current,
+        [requestProject]: { status: "failed", code: "timeout" },
+      }));
   }
+
   if (!projectId || !projects.some((project) => project.id === projectId)) return null;
   const date = (value: string) =>
     new Intl.DateTimeFormat(locale, { ...zone, dateStyle: "medium", timeStyle: "short" }).format(
@@ -223,14 +415,11 @@ export function Designs({
     );
   const label = (version: number) =>
     version === 0 ? t("designBuiltIn") : t("designVersion", { version });
-  const setField = <K extends keyof Draft>(key: K, value: Draft[K]) => {
-    setDrafts((current) => ({
-      ...current,
-      [projectId]: { ...(current[projectId] ?? emptyDraft), [key]: value },
-    }));
-  };
   const currentPreview =
-    preview?.projectId === projectId && preview.which === shown && preview.language === language
+    preview?.projectId === projectId &&
+    preview.which === shown &&
+    preview.language === language &&
+    (shown !== "suggestion" || preview.suggestionRunId === currentSuggestion?.runId)
       ? preview
       : null;
   const rows: { version: number; createdAt: string | null; config: Record<string, unknown> }[] = [
@@ -241,6 +430,29 @@ export function Designs({
     })),
     { version: 0, createdAt: null, config: {} },
   ];
+  const generation = generationStatus[projectId] ?? { running: false, error: null };
+  const logoStatus = logoUploadStatus[projectId] ?? "idle";
+  const projectTest = testRuns[projectId];
+  const chooseLogo = (logo: UploadedLogo) => {
+    setDrafts((current) => ({
+      ...current,
+      [projectId]: {
+        ...(current[projectId] ?? emptyDraft),
+        logoAssetId: logo.id,
+        logoUrl: "",
+      },
+    }));
+  };
+  const useSuggestion = () => {
+    if (!currentSuggestion || currentPreview?.which !== "suggestion") return;
+    setDrafts((current) => ({
+      ...current,
+      [projectId]: draftOf(currentSuggestion.config),
+    }));
+    setShown("draft");
+    draftHeading.current?.focus();
+  };
+
   return (
     <section className="designs" aria-labelledby={`${fieldId}-title`}>
       <h3 id={`${fieldId}-title`}>{t("designsTitle")}</h3>
@@ -275,10 +487,8 @@ export function Designs({
                 className="secondary"
                 aria-label={`${t("designCopy")}: ${label(row.version)}`}
                 onClick={() => {
-                  setDrafts((current) => ({
-                    ...current,
-                    [projectId]: draftOf(row.config),
-                  }));
+                  setDrafts((current) => ({ ...current, [projectId]: draftOf(row.config) }));
+                  setShown("draft");
                 }}
               >
                 {t("designCopy")}
@@ -306,10 +516,8 @@ export function Designs({
                 type="button"
                 className="secondary"
                 aria-label={`${t("designTest")}: ${label(row.version)}`}
-                disabled={test === "queued"}
-                onClick={() => {
-                  void sendTest(row.version);
-                }}
+                disabled={projectTest?.status === "queued"}
+                onClick={() => void sendTest(row.version)}
               >
                 {t("designTest")}
               </button>
@@ -317,18 +525,19 @@ export function Designs({
           ))}
         </ul>
       )}
-      {test !== "idle" && testProject === projectId && (
-        <p className={test === "failed" ? "error" : "muted"} role="status">
-          {test === "queued" && t("designTestQueued")}
-          {test === "sent" && t("designTestSent")}
-          {test === "failed" && t("designTestFailed", { code: testCode ?? "unknown" })}
+      {projectTest && (
+        <p className={projectTest.status === "failed" ? "error" : "muted"} role="status">
+          {projectTest.status === "queued" && t("designTestQueued")}
+          {projectTest.status === "sent" && t("designTestSent")}
+          {projectTest.status === "failed" &&
+            t("designTestFailed", { code: projectTest.code ?? "unknown" })}
         </p>
       )}
       <div className="design-preview">
-        <h3>
+        <h3 ref={previewHeading} tabIndex={-1}>
           {t("designPreview")}
           {currentPreview &&
-            `: ${shown === "draft" ? t("designDraft") : label(currentPreview.version)}`}
+            `: ${shown === "draft" ? t("designDraft") : shown === "suggestion" ? t("designSuggestion") : label(currentPreview.version)}`}
         </h3>
         <label htmlFor={`${fieldId}-language`}>{t("designLanguage")}</label>
         <select
@@ -346,7 +555,7 @@ export function Designs({
         </select>
         {currentPreview && (
           <>
-            {/* A new frame for each answer: a changed srcdoc on a frame that still loads can leave it blank. */}
+            {/* A new frame for each answer prevents a changed srcdoc leaving a loading frame blank. */}
             <iframe
               key={currentPreview.request}
               className="design-frame"
@@ -354,6 +563,11 @@ export function Designs({
               sandbox=""
               srcDoc={currentPreview.html}
             />
+            {shown === "suggestion" && (
+              <button type="button" className="primary" onClick={useSuggestion}>
+                {t("designUseSuggestion")}
+              </button>
+            )}
             <details>
               <summary>{t("designPlainText")}</summary>
               <pre>{currentPreview.text}</pre>
@@ -361,12 +575,78 @@ export function Designs({
           </>
         )}
       </div>
+
+      <section className="design-generator" aria-labelledby={`${fieldId}-generator-title`}>
+        <h3 id={`${fieldId}-generator-title`}>{t("designGeneratorTitle")}</h3>
+        <p className="muted">{t("designPromptHint")}</p>
+        <div className="design-presets" role="group" aria-label={t("designPromptPresets")}>
+          {presets.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setPromptForProject(projectId, t(`designPromptPreset_${preset}`));
+              }}
+            >
+              {t(`designPreset_${preset}`)}
+            </button>
+          ))}
+        </div>
+        <label htmlFor={`${fieldId}-prompt`}>{t("designPrompt")}</label>
+        <textarea
+          id={`${fieldId}-prompt`}
+          value={prompt}
+          rows={6}
+          onChange={(event) => {
+            setPromptForProject(projectId, event.target.value);
+          }}
+        />
+        <div className="design-generator-actions">
+          <button
+            type="button"
+            className="primary"
+            disabled={!prompt.trim() || generation.running}
+            onClick={() => void generate()}
+          >
+            {generation.running ? t("designGenerating") : t("designGenerate")}
+          </button>
+          {currentSuggestion && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setShown("suggestion");
+                previewHeading.current?.focus();
+              }}
+            >
+              {t("designPreviewSuggestion")}
+            </button>
+          )}
+        </div>
+        {generation.running && (
+          <p className="muted" role="status">
+            {t("designGenerating")}
+          </p>
+        )}
+        {generation.error && (
+          <p className="error" role="alert">
+            {t(generation.error)}
+          </p>
+        )}
+        {currentSuggestion && (
+          <p className="muted" role="status">
+            {t("designSuggestionReady")}
+          </p>
+        )}
+      </section>
+
       <form
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
           const requestProject = projectId;
-          const submitted = draft;
+          const submitted = { ...draft };
           void post(`/projects/${requestProject}/designs`, configOf(submitted))
             .then(async (response) => {
               if (!response.ok) {
@@ -379,7 +659,7 @@ export function Designs({
                   JSON.stringify(submitted)
                 )
                   return current;
-                return omitProjectDraft(current, requestProject);
+                return omitProject(current, requestProject);
               });
               if (projectRef.current !== requestProject) return;
               await load();
@@ -389,7 +669,9 @@ export function Designs({
             });
         }}
       >
-        <h3>{t("designNew")}</h3>
+        <h3 ref={draftHeading} tabIndex={-1}>
+          {t("designNew")}
+        </h3>
         <Group>
           <Row label={t("designAccent")}>
             {(props) => (
@@ -421,19 +703,24 @@ export function Designs({
               </select>
             )}
           </Row>
-          <Row label={t("designHeader")}>
-            {(props) => (
-              <input
-                {...props}
-                value={draft.headerText}
-                maxLength={100}
-                onChange={(event) => {
-                  setField("headerText", event.target.value);
-                }}
-              />
-            )}
-          </Row>
-          <Row label={t("designLogo")}>
+          {languages.map((entry) => (
+            <Row
+              key={entry}
+              label={t(entry === "en" ? "designHeaderEnglish" : "designHeaderGerman")}
+            >
+              {(props) => (
+                <input
+                  {...props}
+                  value={draft.headerTexts[entry]}
+                  maxLength={emailDesignLimits.header}
+                  onChange={(event) => {
+                    setField("headerTexts", { ...draft.headerTexts, [entry]: event.target.value });
+                  }}
+                />
+              )}
+            </Row>
+          ))}
+          <Row label={t("designLogoUrl")}>
             {(props) => (
               <input
                 {...props}
@@ -441,7 +728,14 @@ export function Designs({
                 value={draft.logoUrl}
                 placeholder="https://"
                 onChange={(event) => {
-                  setField("logoUrl", event.target.value);
+                  setDrafts((current) => ({
+                    ...current,
+                    [projectId]: {
+                      ...(current[projectId] ?? emptyDraft),
+                      logoAssetId: "",
+                      logoUrl: event.target.value,
+                    },
+                  }));
                 }}
               />
             )}
@@ -456,7 +750,7 @@ export function Designs({
                   <textarea
                     {...props}
                     value={draft.footer[entry]}
-                    maxLength={500}
+                    maxLength={emailDesignLimits.footer}
                     rows={2}
                     onChange={(event) => {
                       setField("footer", { ...draft.footer, [entry]: event.target.value });
@@ -472,7 +766,7 @@ export function Designs({
                   <textarea
                     {...props}
                     value={draft.signature[entry]}
-                    maxLength={1000}
+                    maxLength={emailDesignLimits.signature}
                     rows={3}
                     onChange={(event) => {
                       setField("signature", { ...draft.signature, [entry]: event.target.value });
@@ -483,16 +777,128 @@ export function Designs({
             </Fragment>
           ))}
         </Group>
+
+        <section className="design-logo-import" aria-labelledby={`${fieldId}-logo-title`}>
+          <h4 id={`${fieldId}-logo-title`}>{t("designLogoUploadTitle")}</h4>
+          <p className="muted">{t("designLogoUploadHint")}</p>
+          <label htmlFor={`${fieldId}-logo-svg`}>{t("designLogoSvg")}</label>
+          <textarea
+            id={`${fieldId}-logo-svg`}
+            value={logoSvg[projectId] ?? ""}
+            rows={5}
+            onChange={(event) => {
+              setLogoSvg((current) => ({ ...current, [projectId]: event.target.value }));
+            }}
+          />
+          <label htmlFor={`${fieldId}-logo-file`}>{t("designLogoFile")}</label>
+          <input
+            id={`${fieldId}-logo-file`}
+            type="file"
+            accept=".svg,image/svg+xml"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              void file
+                .text()
+                .then((value) => {
+                  setLogoSvg((current) => ({ ...current, [projectId]: value }));
+                })
+                .catch(() => {
+                  setLogoUploadStatus((current) => ({ ...current, [projectId]: "invalid" }));
+                });
+            }}
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!logoSvg[projectId]?.trim() || logoStatus === "uploading"}
+            onClick={() => void uploadLogo()}
+          >
+            {logoStatus === "uploading" ? t("designLogoUploading") : t("designLogoUpload")}
+          </button>
+          {logoStatus === "failed" && (
+            <p className="error" role="alert">
+              {t("designLogoUploadFailed")}
+            </p>
+          )}
+          {logoStatus === "invalid" && (
+            <p className="error" role="alert">
+              {t("designLogoInvalid")}
+            </p>
+          )}
+          {logoStatus === "tooLarge" && (
+            <p className="error" role="alert">
+              {t("designLogoTooLarge")}
+            </p>
+          )}
+          {draft.logoAssetId && (
+            <div className="design-selected-logo">
+              <span>{t("designLogoCurrent")}</span>
+              {uploadedLogos[projectId]?.find((logo) => logo.id === draft.logoAssetId) && (
+                <img
+                  src={
+                    uploadedLogos[projectId].find((logo) => logo.id === draft.logoAssetId)?.preview
+                  }
+                  alt={t("designLogoPreviewAlt")}
+                />
+              )}
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setDrafts((current) => ({
+                    ...current,
+                    [projectId]: {
+                      ...(current[projectId] ?? emptyDraft),
+                      logoAssetId: "",
+                      logoUrl: "",
+                    },
+                  }));
+                }}
+              >
+                {t("designLogoRemove")}
+              </button>
+            </div>
+          )}
+          {(uploadedLogos[projectId] ?? []).length > 0 && (
+            <ul className="design-logo-options">
+              {(uploadedLogos[projectId] ?? []).map((logo) => (
+                <li key={logo.id}>
+                  <img src={logo.preview} alt={t("designLogoPreviewAlt")} />
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-pressed={draft.logoAssetId === logo.id}
+                    onClick={() => {
+                      chooseLogo(logo);
+                    }}
+                  >
+                    {draft.logoAssetId === logo.id ? t("designLogoSelected") : t("designLogoUse")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
         <Actions>
           <button
             type="button"
             className="secondary"
             onClick={() => {
-              if (shown === "draft") void render("draft", language, draftRef.current);
+              if (shown === "draft") void render("draft", language, projectId, draftRef.current);
               else setShown("draft");
             }}
           >
             {t("designPreviewDraft")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={projectTest?.status === "queued"}
+            onClick={() => void sendTest("draft", { ...draft })}
+          >
+            {t("designTestDraft")}
           </button>
           <button className="primary" type="submit">
             {t("designCreate")}

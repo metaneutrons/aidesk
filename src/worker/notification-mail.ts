@@ -7,7 +7,7 @@ import { workspaceControls } from "../server/controls";
 import { db } from "../server/db";
 import { connections, notificationPreferences, projects, tickets, user } from "../server/db/schema";
 import { activeEmailDesign } from "../server/email-design";
-import { renderEmail } from "../server/email";
+import { renderProjectEmail } from "../server/render-project-email";
 import { env } from "../server/env";
 import { actionsOf } from "../server/grants";
 import { claimJob } from "./claim";
@@ -95,7 +95,8 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
       url: new URL(ticketUrl(ticket.id), env().APP_URL).toString(),
     };
     const design = await activeEmailDesign(project.id, project.settings);
-    const content = await renderEmail({
+    const content = await renderProjectEmail({
+      projectId: project.id,
       project: project.name,
       markdown: notificationMailMarkdown(language, wanted.kind, values),
       language,

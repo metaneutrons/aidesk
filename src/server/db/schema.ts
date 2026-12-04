@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   customType,
   index,
   integer,
@@ -20,6 +21,9 @@ const encryptedText = customType<{ data: string; driverData: string }>({
   dataType: () => "text",
   toDriver: (value) => sealSecret(value),
   fromDriver: (value) => unsealSecret(value),
+});
+const binary = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => "bytea",
 });
 const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -813,6 +817,32 @@ export const emailDesigns = pgTable(
     createdAt: created(),
   },
   (t) => [uniqueIndex("email_design_version_idx").on(t.projectId, t.version)],
+);
+// Validated, immutable PNGs used by outgoing email designs. The SVG source is
+// discarded after rasterization; colors are a small derived palette for
+// presets made from an existing logo.
+export const emailDesignLogos = pgTable(
+  "email_design_logo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    digest: text("digest").notNull(),
+    png: binary("png").notNull(),
+    bytes: integer("bytes").notNull(),
+    colors: jsonb("colors").$type<string[]>().notNull().default([]),
+    createdBy: text("created_by").notNull(),
+    createdAt: created(),
+  },
+  (t) => [
+    uniqueIndex("email_design_logo_project_digest_idx").on(t.projectId, t.digest),
+    check(
+      "email_design_logo_png_size_check",
+      sql.raw('"bytes" > 0 AND "bytes" <= 2097152 AND octet_length("png") = "bytes"'),
+    ),
+    check("email_design_logo_colors_size_check", sql.raw('jsonb_array_length("colors") <= 8')),
+  ],
 );
 export const translations = pgTable(
   "translation",

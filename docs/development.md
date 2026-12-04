@@ -1175,46 +1175,47 @@ views do not include translations.
 ## Email designs
 
 Each project can have versioned designs for its outgoing mail
-(`src/server/email-design.ts`). A design holds
-accent color, font family (sans, serif or mono), header text, an optional logo,
-a footer and a signature per language (English, German). It holds no raw HTML:
-texts are escaped, a signature is Markdown that goes through the same
-sanitizing as message content, and a logo is a public `https` address without
-credentials that recipients' mail programs load; private attachments are never a
-source for it. A footer or signature for a recipient language that is missing
-falls back to the project's default language, and then to nothing.
+(`src/server/email-design.ts`). A design contains an accent color, a font
+family (sans, serif or mono), a logo and independent English and German copies
+of the header, footer and signature. Missing translations fall back to the
+project's default language. The header then falls back to the legacy shared
+header or the project name. The footer and signature can be omitted. The
+renderer escapes headers and footers and sanitizes signature Markdown.
 
-A version never changes. People with `project.manage` add a new one and select
-it (version 0 is the built-in design a project has until then); both steps are
-audited. The worker renders every reply and acknowledgement with the version
-that is selected when it sends, through the same renderer for SMTP and the
-Cloudflare API, with the plain-text body derived from the same content. The
-snapshot of a sent message names the design version it was rendered with (0 for
-the built-in design), so a later selection does not change what is recorded.
-`previewEmail` renders a sample like a real send, with the selected version by
-default, a saved version, or, for managers, an unsaved draft. The HTML carries a
-dark variant for programs that follow the system appearance and scales to the
-screen width.
+Project managers can write a design manually or generate an editable draft in
+project settings. The generator uses the project's `email.design` AI profile,
+which is disabled until configured with a provider and model. The same budgets,
+timeouts and pause controls apply as for other AI tasks. The provider receives
+the operator's instruction and project presentation settings. A proposal must
+pass the bilingual design schema before it reaches the editor. Generation records
+the AI run ID in the project audit log. The operator previews HTML and plain text,
+can send a test, saves an immutable version and selects it for future mail.
+Version 0 selects the built-in design. Saving and selecting are audited.
 
-Project managers work with designs in Settings, section "Mail design": the
-saved versions with the one in use, a preview (saved version or unsaved draft, in
-English or German, with the plain text), a form that starts from any version and
-saves a new one, "Use" to select a version and "Send test mail". The REST
-routes under `/api/v1/projects/:id/designs` and `/api/v1/test-mails/:id` back
-it; there is no MCP tool, because an agent should not change how all outgoing
-mail looks.
+A manager can upload an SVG, paste it in the logo control or include it in the
+generator prompt. The server extracts the SVG before invoking the provider and
+renders the supported static subset to PNG. Only the derived color palette is
+shared with the model. The project keeps the deduplicated immutable PNG asset
+and its palette. HTML previews use the PNG data and the worker
+sends it inline through SMTP, Cloudflare Email Service or Mailjet using a CID.
+Plain text includes the localized header. Existing external HTTPS logos continue
+to work. Project exports include their stored PNG assets.
 
-`sendTestMail` sends a test mail of a design (the selected version, a chosen
-version or the built-in design, in English or German) to the address of the
-person who asks and to no one else; the recipient cannot be chosen. People with
-`project.manage` can do it, up to ten times an hour each, through the project's
-outgoing connection (SMTP, the Cloudflare API or the Mailjet API) and the same transport path as
-replies. The worker sends it as a `mail.test` job, rechecks the permission, the
-connection and the pause switch, and does not replay a dispatch whose lease ran
-out. It creates no ticket and no message; `getTestMail` shows the status and
-the failure code to the person who asked. Rendering in Gmail, Apple Mail and
-Outlook has still to be looked at in those programs; the test mail is the
-means, the browser preview does not replace it.
+The worker uses the selected design at dispatch time for replies,
+acknowledgements and operator notifications. The snapshot of a sent message
+records the design version. Test mails can use the selected design, a chosen
+version, the built-in design or an unsaved draft snapshot. They are sent to the
+requesting manager's address, at most ten times per person per hour, through
+the project's outgoing connection. The worker rechecks permission, connection
+and the pause switch before dispatch. A test creates no ticket and no message.
+Only the requesting manager can read its status. Use a test mail to check
+rendering in the recipient's mail client.
+
+The REST endpoints are under `/api/v1/projects/:id/designs` and
+`/api/v1/test-mails/:id`. The project AI profile catalog at
+`/api/v1/projects/:id/ai-profiles/catalog` lists the tasks available on the
+server. Task identifiers in the catalog can grow. Mail design configuration
+is an operator workflow.
 
 ## REST API definition
 

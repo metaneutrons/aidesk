@@ -379,6 +379,13 @@
       "when": 1796285382266,
       "tag": "0053_ticket_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796375259051,
+      "tag": "0054_email_design_logo",
+      "breakpoints": true
     }
   ]
 }

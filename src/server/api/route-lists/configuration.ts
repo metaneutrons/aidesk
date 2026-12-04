@@ -2,7 +2,7 @@ import { z } from "zod";
 import { translateTemplate, translateTemplateInput } from "../../translate-text";
 import { configDecision, configWrite } from "../../../domain/configuration";
 import { decideConfigChange, getConfig, listConfigChanges, putConfig } from "../../configuration";
-import { aiProfileWrite } from "../../../domain/ai";
+import { aiProfileWrite, initialAiTasks } from "../../../domain/ai";
 import { listAiProfiles, setAiProfile, testAiProfile } from "../../ai-profiles";
 import { listTextVersions, listTexts, setText, textWrite } from "../../texts";
 import {
@@ -96,9 +96,23 @@ export const ConfigurationRoutes: Route[] = [
     path: "/projects/{projectId}/ai-profiles",
     tag: "AI",
     summary:
-      "The profile of every task that asks a model: connection, model, limits, whether it is on, and the last explicit synthetic test. A task without a profile has version 0",
+      "The original set of AI task profiles. A task without a profile has version 0. Use the profile catalog to discover all tasks supported by this server.",
     access: "config.read",
     response: list(out.aiProfileEntry),
+    run: async ({ principal, params }) =>
+      (await listAiProfiles(principal, params.projectId ?? "")).filter(({ task }) =>
+        initialAiTasks.some((known) => known === task),
+      ),
+  },
+  {
+    id: "ai_profiles.catalog",
+    mcp: { not: "The compatibility listing remains available as ai_profiles_list" },
+    method: "GET",
+    path: "/projects/{projectId}/ai-profiles/catalog",
+    tag: "AI",
+    summary: "All AI task profiles supported by the server, including available tasks at version 0",
+    access: "config.read",
+    response: list(out.aiProfileCatalogEntry),
     run: ({ principal, params }) => listAiProfiles(principal, params.projectId ?? ""),
   },
   {

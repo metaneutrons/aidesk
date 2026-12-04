@@ -1,4 +1,5 @@
 import applePushCatalog from "../config/apple-push-catalog.json";
+import { aiTasks } from "../src/domain/ai";
 import { notificationKinds } from "../src/domain/notifications";
 import { validateCatalog } from "../src/domain/catalogs";
 import { actionKey, actions } from "../src/domain/permissions";
@@ -9,6 +10,12 @@ validateCatalog(english, german);
 for (const action of actions) {
   const key = actionKey(action);
   if (!Object.hasOwn(english, key)) throw new Error(`Missing permission label: ${key}`);
+}
+for (const task of aiTasks) {
+  const suffix = task.replace(".", "_");
+  for (const key of [`aiTask_${suffix}`, `aiContext_${suffix}`]) {
+    if (!Object.hasOwn(english, key)) throw new Error(`Missing AI task message: ${key}`);
+  }
 }
 const applePushKeys = [...notificationKinds, "customer_reply", "reminder_due"].map(
   (kind) => `aidesk.push.${kind}`,

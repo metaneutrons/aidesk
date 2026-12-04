@@ -6,12 +6,14 @@ import {
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
+import { emailDesignConfig } from "../domain/email-design";
 import { workspaceControls } from "../server/controls";
 import { db } from "../server/db";
 import { actionsOf } from "../server/grants";
 import { agents, connections, jobs, messages, projects, tickets, user } from "../server/db/schema";
 import { jobOfOpenProject } from "../server/archive";
-import { emailTemplateVersion, renderEmail } from "../server/email";
+import { emailTemplateVersion } from "../server/email";
+import { renderProjectEmail } from "../server/render-project-email";
 import { activeEmailDesign, designForVersion, sampleMarkdown } from "../server/email-design";
 import { portalLinkForMail, portalUrl } from "../server/portal";
 import { activeTexts } from "../server/texts";
@@ -235,7 +237,8 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
     // about the ticket, and a revoked grant yields none.
     const token = project.settings.portalLinks === true ? await portalLinkForMail(ticket.id) : null;
     const link = token ? await portalUrl(token, project.id) : null;
-    const content = await renderEmail({
+    const content = await renderProjectEmail({
+      projectId: project.id,
       project: project.name,
       markdown: message.markdown,
       language: message.language,
@@ -390,6 +393,7 @@ const testPayload = z.object({
   connectionId: z.uuid(),
   language: z.enum(["en", "de"]),
   version: z.number().int().min(0).optional(),
+  config: emailDesignConfig.optional(),
   // An invitation of an operator goes the same way: it names the person and the one who invited them.
   invitation: z.object({ name: z.string(), inviter: z.string() }).optional(),
 });
@@ -455,11 +459,18 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
       throw new Error("stale_or_paused_dispatch");
     const [operator] = await db().select().from(user).where(eq(user.id, payload.userId));
     const held = await actionsOf(payload.userId, job.projectId);
-    if (!operator?.active || !held?.includes("project.manage"))
+    if (
+      !operator?.active ||
+      !held?.includes("project.manage") ||
+      (!payload.invitation && operator.email !== payload.to)
+    )
       throw new Error("dispatch_grant_revoked");
     if (connection.status !== "ready") throw new Error("outbound_not_ready");
-    const chosen = await designForVersion(project.id, project.settings, payload.version);
-    const content = await renderEmail({
+    const chosen = payload.config
+      ? { config: payload.config, version: null }
+      : await designForVersion(project.id, project.settings, payload.version);
+    const content = await renderProjectEmail({
+      projectId: project.id,
       project: project.name,
       markdown: payload.invitation
         ? invitationMarkdown(payload.language, {
@@ -481,7 +492,13 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
       to: payload.to,
       subject: payload.invitation
         ? invitationSubject(payload.language, project.name)
-        : `[Test] ${project.name}, design version ${String(chosen.version)}`,
+        : `[Test] ${project.name}, ${
+            chosen.version === null
+              ? payload.language === "de"
+                ? "Designentwurf"
+                : "draft design"
+              : `design version ${String(chosen.version)}`
+          }`,
       thread: {},
       content,
       ticketId: job.id,

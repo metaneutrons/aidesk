@@ -42,6 +42,18 @@ function requestBody(config: MailjetOutboundConfig, mail: MailjetMail, sandbox: 
         Subject: mail.subject,
         HTMLPart: mail.html,
         TextPart: mail.text,
+        ...(mail.inlineLogo
+          ? {
+              InlinedAttachments: [
+                {
+                  ContentType: "image/png",
+                  Filename: "logo.png",
+                  ContentID: mail.inlineLogo.contentId,
+                  Base64Content: mail.inlineLogo.png.toString("base64"),
+                },
+              ],
+            }
+          : {}),
         Headers: headers,
         CustomID: mail.localId,
         TrackOpens: "disabled",

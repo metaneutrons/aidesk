@@ -10,6 +10,11 @@ import {
 // Recorded with every sent message, so a later change of the template is
 // recognisable next to the mail that was actually sent.
 export const emailTemplateVersion = 1;
+export interface EmailContent {
+  html: string;
+  text: string;
+  inlineLogo?: { contentId: string; png: Buffer };
+}
 const mono = "SFMono-Regular,Menlo,Consolas,monospace";
 // Mail clients drop or ignore style sheets, so code formatting is inlined.
 function mailHtml(markdown: string): string {
@@ -36,6 +41,7 @@ export async function renderEmail({
   fallbackLanguage = "en",
   portalUrl,
   portalLinkLine,
+  logoSrc,
 }: {
   project: string;
   markdown: string;
@@ -47,17 +53,21 @@ export async function renderEmail({
   portalUrl?: string;
   // The project's own wording of the line that leads to the link.
   portalLinkLine?: string;
+  logoSrc?: string;
 }): Promise<{ html: string; text: string }> {
   const requested = design.accent ?? color;
   const accent = /^#[0-9a-f]{6}$/i.test(requested) ? requested : "#5668e8";
   const signature = localized(design.signature, language, fallbackLanguage);
   const footer = localized(design.footer, language, fallbackLanguage);
+  const header =
+    localized(design.headerTexts ?? {}, language, fallbackLanguage) ?? design.headerText ?? project;
+  const logo = logoSrc ?? design.logoUrl;
   const body = signature ? `${markdown}\n\n---\n\n${signature}` : markdown;
   const html = await render(
     <html lang={language}>
       <head>
         <meta charSet="utf-8" />
-        <title>{design.headerText ?? project}</title>
+        <title>{header}</title>
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <meta name="color-scheme" content="light dark" />
         <meta name="supported-color-schemes" content="light dark" />
@@ -100,15 +110,21 @@ export async function renderEmail({
                           fontSize: 18,
                         }}
                       >
-                        {design.logoUrl ? (
+                        {logo ? (
                           <img
-                            src={design.logoUrl}
-                            alt={design.headerText ?? project}
+                            src={logo}
+                            alt={header}
                             height={40}
-                            style={{ display: "block", height: 40, border: 0 }}
+                            style={{
+                              display: "block",
+                              height: "auto",
+                              maxHeight: 40,
+                              maxWidth: "100%",
+                              border: 0,
+                            }}
                           />
                         ) : (
-                          (design.headerText ?? project)
+                          header
                         )}
                       </td>
                     </tr>
@@ -159,5 +175,6 @@ export async function renderEmail({
       </body>
     </html>,
   );
-  return { html, text: toPlainText(html) };
+  const text = toPlainText(html);
+  return { html, text: logo ? `${header}\n\n${text}` : text };
 }
