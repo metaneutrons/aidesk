@@ -4584,8 +4584,21 @@ section.notifications {
     .conversation .composer {
         margin-block-end: 12px;
     }
-    .conversation .composer textarea {
-        min-height: 5rem;
+    .composer .operator-draft-picker {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+    }
+    .composer .operator-draft-picker select {
+        flex: 1;
+    }
+    .conversation .composer:not(.operator-compose-focused) textarea {
+        block-size: 5rem;
+        min-block-size: 5rem;
+        padding-block: 10px;
+    }
+    .conversation .compose-footer {
+        padding-block: 6px;
     }
 }
 @media (max-width: 360px) {
