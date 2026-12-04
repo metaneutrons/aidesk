@@ -955,6 +955,20 @@ describe("test send of a design", () => {
       { version: 1, active: true, config: alpha },
     ]);
   });
+  it("holds the draft test when the requesting operator's address changes before dispatch", async () => {
+    const { entry, manager } = await managed();
+    const { id } = await sendTestMail(manager, entry.projectId, { config: beta });
+    await db()
+      .update(user)
+      .set({ email: `changed-${entry.operatorId}@example.test` })
+      .where(eq(user.id, entry.operatorId));
+    expect(await runTestSend({ projectId: entry.projectId })).toBe(true);
+    expect(smtp.messages).toHaveLength(0);
+    expect(await getTestMail(manager, id)).toMatchObject({
+      status: "review",
+      code: "dispatch_grant_revoked",
+    });
+  });
   it("uses a chosen version and language", async () => {
     const { entry, manager } = await managed();
     await createEmailDesign(manager, entry.projectId, beta);

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Principal } from "../src/domain/permissions";
 import type { Call } from "../src/server/ai-provider";
+import { handle } from "../src/server/api/router";
 import { seal } from "../src/server/crypto";
 import { db, sqlClient } from "../src/server/db";
 import {
@@ -22,6 +23,11 @@ import {
   selectEmailDesign,
   sendTestMail,
 } from "../src/server/email-design";
+import {
+  getEmailDesignLogo,
+  renderEmailDesignLogoSvg,
+  saveRenderedEmailDesignLogo,
+} from "../src/server/email-design-logo";
 import { env } from "../src/server/env";
 import { renderProjectEmail } from "../src/server/render-project-email";
 
@@ -86,6 +92,7 @@ it("extracts a single inline or fenced SVG and rejects stray XML", () => {
   for (const prompt of [
     logo + logo,
     "Style <svg",
+    "<svg width='10'>",
     "<!DOCTYPE svg>" + logo,
     "`".repeat(3) + "svg\n" + logo,
   ]) {
@@ -101,6 +108,31 @@ it("checks permissions and project profile before asking the provider", async ()
   await expect(
     generateEmailDesign(manager, projectId, { prompt: "Clean" }, { generate }),
   ).rejects.toMatchObject({ code: "ai_not_configured" });
+  await expect(
+    generateEmailDesign(
+      manager,
+      projectId,
+      { prompt: "Clean", current: { footer: { en: logo } } },
+      { generate },
+    ),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  await db().update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, projectId));
+  try {
+    await expect(
+      generateEmailDesign(manager, projectId, { prompt: "Clean" }, { generate }),
+    ).rejects.toMatchObject({ code: "project_archived" });
+  } finally {
+    await db().update(projects).set({ archivedAt: null }).where(eq(projects.id, projectId));
+  }
+  const missing = randomUUID();
+  await expect(
+    generateEmailDesign(
+      { ...manager, grants: [{ projectId: missing, actions: ["project.manage"] }] },
+      missing,
+      { prompt: "Clean" },
+      { generate },
+    ),
+  ).rejects.toMatchObject({ code: "not_found" });
   expect(generate).not.toHaveBeenCalled();
 });
 
@@ -137,13 +169,18 @@ it("validates the proposal, isolates raw SVG, and queues an unsaved design snaps
     }),
   );
   const prompt = `Design a formal brand. ${logo}`;
-  for (const answer of [
-    { ...draft, logoUrl: "https://example.test/other.png" },
-    { ...draft, signature: { de: "Besuchen Sie https://example.test/neuer-link", en: "" } },
-    { ...draft, headerTexts: { en: "Missing German" } },
+  for (const answerText of [
+    "I cannot create a design",
+    ...[
+      { ...draft, logoUrl: "https://example.test/other.png" },
+      { ...draft, signature: { de: "Besuchen Sie https://example.test/neuer-link", en: "" } },
+      { ...draft, headerTexts: { en: "Missing German" } },
+      { ...draft, headerTexts: { en: "Heading\nwith a second line", de: "Überschrift" } },
+      { ...draft, footer: { en: "<script>alert(1)</script>", de: "" } },
+    ].map((answer) => JSON.stringify(answer)),
   ]) {
     generate.mockResolvedValueOnce({
-      text: JSON.stringify(answer),
+      text: answerText,
       finishReason: "stop",
       usage: { totalTokens: 60 },
     });
@@ -216,4 +253,60 @@ it("validates the proposal, isolates raw SVG, and queues an unsaved design snaps
   );
   expect(generate.mock.lastCall?.[0].prompt).toContain('"logoColors":["#3344aa"]');
   expect(branded.config.logoAssetId).toBe(result.config.logoAssetId);
+
+  const allowedLink = "https://example.test/support";
+  generate.mockResolvedValueOnce({
+    text: `\`\`\`json\n${JSON.stringify({
+      ...draft,
+      signature: {
+        de: `[Kundendienst](${allowedLink})`,
+        en: `[Support](${allowedLink})`,
+      },
+    })}\n\`\`\``,
+    finishReason: "stop",
+    usage: { totalTokens: 60 },
+  });
+  const linked = await generateEmailDesign(
+    manager,
+    projectId,
+    { prompt: `Use this URL: ${allowedLink}` },
+    { generate },
+  );
+  expect(linked.config.signature.en).toContain(allowedLink);
+});
+
+it("preserves the original task response and advertises the design profile in the catalog", async () => {
+  const principal: Principal = {
+    ...manager,
+    grants: [{ projectId, actions: ["config.read"] }],
+  };
+  const getProfiles = async (suffix: string): Promise<unknown> => {
+    const response = await handle(
+      new Request(`http://localhost/api/v1/projects/${projectId}/ai-profiles${suffix}`),
+      principal,
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  expect(await getProfiles("")).not.toContainEqual(
+    expect.objectContaining({ task: "email.design" }),
+  );
+  expect(await getProfiles("/catalog")).toContainEqual(
+    expect.objectContaining({ task: "email.design" }),
+  );
+});
+
+it("stores only the rasterizer's bytes for a renderer-issued logo", async () => {
+  const rendered = renderEmailDesignLogoSvg(logo.replace("#3344aa", "#ff1199"));
+  const original = Buffer.from(rendered.png);
+  rendered.png.fill(0);
+  await expect(
+    saveRenderedEmailDesignLogo(manager, projectId, { ...rendered }),
+  ).rejects.toMatchObject({ code: "invalid_input" });
+  const saved = await saveRenderedEmailDesignLogo(manager, projectId, rendered);
+  expect(saved.preview).toBe(rendered.preview);
+  expect(await getEmailDesignLogo(projectId, saved.id)).toEqual({
+    png: original,
+    colors: ["#ff1199"],
+  });
 });

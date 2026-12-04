@@ -18,7 +18,6 @@ const MAX_ATTRIBUTES_PER_NODE = 20;
 const MAX_PATH_COMMANDS = 2_000;
 const MAX_TOTAL_PATH_COMMANDS = 6_000;
 const MAX_PATH_DATA_LENGTH = 16_384;
-const MAX_POINTS_LENGTH = 16_384;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -57,7 +56,8 @@ interface Reference {
   kind: "paint" | "clipPath" | "mask";
 }
 
-const rasterHashes = new WeakMap<Buffer, string>();
+// Persist the renderer's original bytes even if a caller mutates its PNG copy.
+const rasterBytes = new WeakMap<RenderedEmailDesignLogo, Buffer>();
 const namedColorHex: Record<string, string | null> = {
   aqua: "#00ffff",
   black: "#000000",
@@ -87,6 +87,21 @@ const transformText =
   /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\(\s*[+\-\d.eE,\s]+\)\s*)+$/;
 const localUrl = /^url\(#([A-Za-z_][A-Za-z0-9_.-]{0,63})\)$/;
 const validId = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+const unitValues = ["objectBoundingBox", "userSpaceOnUse"];
+const windingValues = ["nonzero", "evenodd"];
+const attributeValues = new Map([
+  ["fill-rule", windingValues],
+  ["clip-rule", windingValues],
+  ["stroke-linecap", ["butt", "round", "square"]],
+  ["stroke-linejoin", ["miter", "round", "bevel"]],
+  ["gradientUnits", unitValues],
+  ["clipPathUnits", unitValues],
+  ["maskUnits", unitValues],
+  ["maskContentUnits", unitValues],
+  ["spreadMethod", ["pad", "reflect", "repeat"]],
+]);
+const paintAttributes = new Set(["fill", "stroke"]);
+const colorAttributes = new Set([...paintAttributes, "stop-color", "color"]);
 const commonPaintAttributes = [
   "fill",
   "fill-rule",
@@ -197,7 +212,7 @@ function finiteNumber(value: string, allowPx = false): number {
 
 function numericList(value: string, allowPx = false): number[] {
   const parts = value.trim().split(/[\s,]+/);
-  if (parts.length === 0 || parts.some((part) => part.length === 0)) return invalidInput();
+  if (parts.some((part) => part.length === 0)) return invalidInput();
   return parts.map((part) => finiteNumber(part, allowPx));
 }
 
@@ -213,11 +228,9 @@ function escaped(value: string): string {
 }
 
 function canonicalHex(value: string): string | null {
-  if (!colorHex.test(value)) return null;
-  const hex = value.slice(1).toLowerCase();
-  if (hex.length === 3) return "#" + hex.replace(/([0-9a-f])/g, "$1$1");
-  if (hex.length === 4 || hex.length === 8) return null;
-  if (hex.length === 6) return "#" + hex;
+  const hex = value.toLowerCase();
+  if (/^#[0-9a-f]{3}$/.test(hex)) return "#" + hex.slice(1).replace(/([0-9a-f])/g, "$1$1");
+  if (/^#[0-9a-f]{6}$/.test(hex)) return hex;
   return null;
 }
 
@@ -261,14 +274,12 @@ function safeAttribute(
     return;
   }
   if (name === "d") {
-    if (element !== "path" || !pathAlphabet.test(value) || !/^\s*[Mm]/.test(value))
-      return invalidInput();
+    if (!pathAlphabet.test(value) || !/^\s*[Mm]/.test(value)) return invalidInput();
     const commands = value.match(/[MmZzLlHhVvCcSsQqTtAa]/g) ?? [];
     if (commands.length > MAX_PATH_COMMANDS) return tooLarge();
     return;
   }
   if (name === "points") {
-    if (value.length > MAX_POINTS_LENGTH) return tooLarge();
     const numbers = numericList(value);
     if (numbers.length < 4 || numbers.length % 2 !== 0 || numbers.length > 4_096)
       return invalidInput();
@@ -276,22 +287,15 @@ function safeAttribute(
     return;
   }
   if (name === "viewBox") {
-    if (element !== "svg") return invalidInput();
     const [x = Number.NaN, y = Number.NaN, width = Number.NaN, height = Number.NaN, ...rest] =
       numericList(value);
     if (
       rest.length !== 0 ||
       ![x, y, width, height].every(Number.isFinite) ||
-      Math.abs(x) > 1_000_000 ||
-      Math.abs(y) > 1_000_000 ||
-      width <= 0 ||
-      height <= 0 ||
-      width < 0.001 ||
-      height < 0.001 ||
-      width > 1_000_000 ||
-      height > 1_000_000 ||
-      width / height > 100 ||
-      height / width > 100
+      Math.max(Math.abs(x), Math.abs(y)) > 1_000_000 ||
+      Math.min(width, height) < 0.001 ||
+      Math.max(width, height) > 1_000_000 ||
+      Math.max(width, height) / Math.min(width, height) > 100
     )
       return invalidInput();
     return;
@@ -312,14 +316,8 @@ function safeAttribute(
     safeLength(value);
     return;
   }
-  if (name === "fill" || name === "stroke") {
-    safeColor(value, references, "paint");
-    const hex = paletteHex(value);
-    if (hex) colors.add(hex);
-    return;
-  }
-  if (name === "stop-color" || name === "color") {
-    safeColor(value, references, null);
+  if (colorAttributes.has(name)) {
+    safeColor(value, references, paintAttributes.has(name) ? "paint" : null);
     const hex = paletteHex(value);
     if (hex) colors.add(hex);
     return;
@@ -334,18 +332,6 @@ function safeAttribute(
   }
   if (name === "transform" || name === "gradientTransform") {
     safeTransform(value);
-    return;
-  }
-  if (name === "fill-rule" || name === "clip-rule") {
-    if (value !== "nonzero" && value !== "evenodd") return invalidInput();
-    return;
-  }
-  if (name === "stroke-linecap") {
-    if (!["butt", "round", "square"].includes(value)) return invalidInput();
-    return;
-  }
-  if (name === "stroke-linejoin") {
-    if (!["miter", "round", "bevel"].includes(value)) return invalidInput();
     return;
   }
   if (name === "stroke-width" || name === "stroke-miterlimit" || name === "stroke-dashoffset") {
@@ -378,19 +364,7 @@ function safeAttribute(
     if (number < 0 || number > (percent ? 100 : 1)) return invalidInput();
     return;
   }
-  if (name === "gradientUnits" || name === "clipPathUnits" || name === "maskUnits") {
-    if (value !== "objectBoundingBox" && value !== "userSpaceOnUse") return invalidInput();
-    return;
-  }
-  if (name === "maskContentUnits") {
-    if (value !== "objectBoundingBox" && value !== "userSpaceOnUse") return invalidInput();
-    return;
-  }
-  if (name === "spreadMethod") {
-    if (!["pad", "reflect", "repeat"].includes(value)) return invalidInput();
-    return;
-  }
-  invalidInput();
+  if (!attributeValues.get(name)?.includes(value)) invalidInput();
 }
 
 function attributesOf(
@@ -616,21 +590,8 @@ function hash(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function isRenderedEmailDesignLogo(value: unknown): value is RenderedEmailDesignLogo {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as { png?: unknown; preview?: unknown; colors?: unknown };
-  const colors = candidate.colors;
-  return (
-    Buffer.isBuffer(candidate.png) &&
-    typeof candidate.preview === "string" &&
-    Array.isArray(colors) &&
-    colors.every((color: unknown) => typeof color === "string")
-  );
-}
-
-function checkRenderedPng(png: Buffer, expectedHash?: string): Buffer {
+function checkRenderedPng(png: Buffer): void {
   if (
-    !Buffer.isBuffer(png) ||
     png.length < 33 ||
     png.length > MAX_EMAIL_DESIGN_LOGO_PNG_BYTES ||
     !png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
@@ -638,17 +599,8 @@ function checkRenderedPng(png: Buffer, expectedHash?: string): Buffer {
     return invalidInput();
   const width = png.readUInt32BE(16);
   const height = png.readUInt32BE(20);
-  if (
-    width < 1 ||
-    height < 1 ||
-    width > MAX_RENDER_SIDE ||
-    height > MAX_RENDER_SIDE ||
-    width * height > MAX_RENDER_SIDE * MAX_RENDER_SIDE
-  )
+  if (width < 1 || height < 1 || width > MAX_RENDER_SIDE || height > MAX_RENDER_SIDE)
     return invalidInput();
-  const copy = Buffer.from(png);
-  if (expectedHash && hash(copy) !== expectedHash) return invalidInput();
-  return copy;
 }
 
 // XML is reduced to a static SVG subset, then rasterized here. Callers receive
@@ -683,19 +635,20 @@ export function renderEmailDesignLogoSvg(svg: string): RenderedEmailDesignLogo {
       font: { loadSystemFonts: false },
       logLevel: "off",
     }).render();
-    if (
-      rendered.width > MAX_RENDER_SIDE ||
-      rendered.height > MAX_RENDER_SIDE ||
-      rendered.width * rendered.height > MAX_RENDER_SIDE * MAX_RENDER_SIDE
-    )
+    if (rendered.width > MAX_RENDER_SIDE || rendered.height > MAX_RENDER_SIDE)
       return invalidInput();
     png = rendered.asPng();
   } catch {
     return invalidInput();
   }
-  png = checkRenderedPng(png);
-  rasterHashes.set(png, hash(png));
-  return Object.freeze({ png, preview: dataUrl(png), colors: Object.freeze(parsed.colors) });
+  checkRenderedPng(png);
+  const result = Object.freeze({
+    png: Buffer.from(png),
+    preview: dataUrl(png),
+    colors: Object.freeze(parsed.colors),
+  });
+  rasterBytes.set(result, png);
+  return result;
 }
 
 async function assertWritableProject(principal: Principal, projectId: string): Promise<void> {
@@ -729,17 +682,12 @@ export async function saveEmailDesignLogo(
 export async function saveRenderedEmailDesignLogo(
   principal: Principal,
   rawProjectId: string,
-  renderedValue: unknown,
+  rendered: RenderedEmailDesignLogo,
 ): Promise<z.infer<typeof emailDesignLogoResponse>> {
   const projectId = uuid.parse(rawProjectId);
   await assertWritableProject(principal, projectId);
-  if (!isRenderedEmailDesignLogo(renderedValue)) return invalidInput();
-  const rendered = renderedValue;
-  const expectedHash = rasterHashes.get(rendered.png);
-  if (!expectedHash) return invalidInput();
-  if (rendered.colors.length > 8 || rendered.colors.some((color) => !/^#[0-9a-f]{6}$/.test(color)))
-    return invalidInput();
-  const png = checkRenderedPng(rendered.png, expectedHash);
+  const png = rasterBytes.get(rendered);
+  if (!png) return invalidInput();
   const digest = hash(png);
   return db().transaction(async (tx) => {
     const [project] = await tx
