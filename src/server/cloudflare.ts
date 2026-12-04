@@ -8,6 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db";
 import { connections } from "./db/schema";
+import type { EmailContent } from "./email";
 import {
   cloudflareInboundConfig,
   cloudflareInboundSecret,
@@ -108,12 +109,10 @@ export function parseCloudflareOutbound(config: unknown, secretCiphertext: strin
     secret: cloudflareOutboundSecret.parse(JSON.parse(unsealSecret(secretCiphertext))),
   };
 }
-export interface OutgoingMail {
+export interface OutgoingMail extends EmailContent {
   fromName: string;
   to: string;
   subject: string;
-  html: string;
-  text: string;
   inReplyTo?: string;
   references?: string;
   ticketId: string;
@@ -168,6 +167,19 @@ export async function sendViaCloudflare(
           subject: mail.subject,
           html: mail.html,
           text: mail.text,
+          ...(mail.inlineLogo
+            ? {
+                attachments: [
+                  {
+                    content: mail.inlineLogo.png.toString("base64"),
+                    disposition: "inline",
+                    filename: "logo.png",
+                    type: "image/png",
+                    content_id: mail.inlineLogo.contentId,
+                  },
+                ],
+              }
+            : {}),
           headers,
         }),
         signal: AbortSignal.timeout(30_000),

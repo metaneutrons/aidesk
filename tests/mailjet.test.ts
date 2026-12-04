@@ -72,6 +72,26 @@ describe("Mailjet outbound", () => {
       ],
     });
   });
+  it("maps an optional PNG logo to Mailjet's inline attachment fields", async () => {
+    const fetch = reply(200, accepted());
+    const png = Buffer.from("png bytes");
+    await sendViaMailjet(config, secret, {
+      ...mail,
+      html: '<img src="cid:brand-logo">',
+      inlineLogo: { contentId: "brand-logo", png },
+    });
+    expect(body(fetch).Messages[0]).toMatchObject({
+      HTMLPart: '<img src="cid:brand-logo">',
+      InlinedAttachments: [
+        {
+          ContentType: "image/png",
+          Filename: "logo.png",
+          ContentID: "brand-logo",
+          Base64Content: png.toString("base64"),
+        },
+      ],
+    });
+  });
   it("reads an id that is larger than a JSON number holds without a change", async () => {
     reply(201, accepted("9007199254740993"));
     expect((await sendViaMailjet(config, secret, mail)).providerId).toBe("9007199254740993");

@@ -75,6 +75,7 @@ const notCalled: Record<string, string> = {
     "needs an AI task that is set up and a model provider; covered by the draft tests",
   "connections.test": "makes a request to the host of the connection",
   "designs.test": "sends a mail; covered by the designs test",
+  "designs.generate": "needs an enabled AI profile; covered with a mocked provider",
   "designs.test_status": "needs a queued test mail",
   "messages.original": "needs a stored original of a message",
   "messages.original_preview": "needs a stored original of a message",
@@ -302,7 +303,11 @@ test("answers every documented route in the published shape, with real data", as
     data: { expectedVersion: renamedConnection.version },
   });
   await call("texts.list", { params: { projectId: project } });
-  await call("ai_profiles.list", { params: { projectId: project } });
+  const knownProfiles = await call("ai_profiles.list", { params: { projectId: project } });
+  const catalogProfiles = await call("ai_profiles.catalog", { params: { projectId: project } });
+  const profileTasks = z.array(z.object({ task: z.string() }));
+  expect(profileTasks.parse(knownProfiles).map(({ task }) => task)).not.toContain("email.design");
+  expect(profileTasks.parse(catalogProfiles).map(({ task }) => task)).toContain("email.design");
   await call("ai_profiles.test", { params: { projectId: project, task: "reply.draft" }, data: {} });
   await call("texts.versions", {
     params: { projectId: project, key: "acknowledgement", language: "en" },
@@ -403,8 +408,21 @@ test("answers every documented route in the published shape, with real data", as
   // Designs, on a project that no other spec uses for designs: the designs spec counts the versions of
   // alpha and finds the one that this selects.
   const designProject = desk.projects.gamma.id;
-  await call("designs.preview", { params: { projectId: designProject }, data: {} });
-  const design = await call("designs.create", { params: { projectId: designProject }, data: {} });
+  const logo = await call("designs.logo", {
+    params: { projectId: designProject },
+    data: {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#3344aa"/></svg>',
+    },
+  });
+  const designConfig = { logoAssetId: logo.id, headerTexts: { de: "Projekt", en: "Project" } };
+  await call("designs.preview", {
+    params: { projectId: designProject },
+    data: { config: designConfig },
+  });
+  const design = await call("designs.create", {
+    params: { projectId: designProject },
+    data: designConfig,
+  });
   await call("designs.select", {
     params: { projectId: designProject },
     data: { version: design.version },

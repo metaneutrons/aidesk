@@ -11,9 +11,8 @@ const config: NextConfig = {
   // The development indicator lies over the first tab of the menu on a phone and over controls in the tests; it has
   // no effect on a production build.
   devIndicators: false,
-  // The sandbox of the file extraction builds its code with esbuild at run time. A route that reaches
-  // it (the worker tick) must not have the compiler and its binary bundled.
-  serverExternalPackages: ["esbuild"],
+  // The file extractor and SVG renderer load platform binaries at runtime.
+  serverExternalPackages: ["esbuild", "@resvg/resvg-js"],
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   // A ticket has its own address, /tickets/<id>, but the desk is one page. Serving that address from the page of the
   // desk keeps the desk mounted when the client switches tickets with the history API and Next refreshes the page:

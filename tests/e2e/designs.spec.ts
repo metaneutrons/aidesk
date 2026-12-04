@@ -7,6 +7,154 @@ test.describe.configure({ mode: "serial" });
 const found = z.object({
   messages: z.array(z.object({ ID: z.string(), Subject: z.string() })),
 });
+test("keeps a generated suggestion in its project until it is previewed and explicitly used", async ({
+  page,
+  desk,
+  signIn,
+}) => {
+  const { alpha, gamma } = desk.projects;
+  await signIn();
+  await page.goto("/");
+  await openSettings(page, "Mail design", alpha.name);
+  const section = page.getByRole("region", { name: "Mail design" });
+  const topicList = page.getByRole("complementary", { name: "Topics" });
+  const projectChoice = topicList.getByRole("combobox", { name: "Project" });
+  const logoAssetId = "c0839c34-6650-4c35-8586-7dc5bcf2fa20";
+  let releaseGeneration!: () => void;
+  let generationPayload: { prompt: string; current?: Record<string, unknown> } | undefined;
+  let observeGeneration!: () => void;
+  const generationObserved = new Promise<void>((resolve) => {
+    observeGeneration = resolve;
+  });
+  const generationHeld = new Promise<void>((resolve) => {
+    releaseGeneration = resolve;
+  });
+  let releaseTestMail!: () => void;
+  let testMailPayload:
+    { config?: Record<string, unknown>; language: string; version?: number } | undefined;
+  let observeTestMail!: () => void;
+  let observeTestStatus!: () => void;
+  const testMailObserved = new Promise<void>((resolve) => {
+    observeTestMail = resolve;
+  });
+  const testMailHeld = new Promise<void>((resolve) => {
+    releaseTestMail = resolve;
+  });
+  const testStatusObserved = new Promise<void>((resolve) => {
+    observeTestStatus = resolve;
+  });
+  await page.route(`**/api/v1/projects/${alpha.id}/designs/generate`, async (route) => {
+    generationPayload = route.request().postDataJSON();
+    observeGeneration();
+    await generationHeld;
+    await route.fulfill({
+      json: {
+        runId: "cdd6f36c-8a11-4ba7-855c-af9f1952fe2d",
+        config: {
+          accent: "#224466",
+          fontFamily: "sans",
+          headerTexts: { en: "Generated English header", de: "Generierte deutsche Kopfzeile" },
+          logoAssetId,
+          footer: { en: "Generated footer" },
+        },
+      },
+    });
+  });
+  await page.route(`**/api/v1/projects/${alpha.id}/designs/preview`, async (route) => {
+    const body = route.request().postDataJSON() as {
+      config?: { headerTexts?: { en?: string }; logoAssetId?: string };
+      version?: number;
+    };
+    const header = body.config?.headerTexts?.en ?? (body.version ? "Saved design" : "Built-in");
+    const logo = body.config?.logoAssetId
+      ? `<img alt="Logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lfoAAAAASUVORK5CYII=" />`
+      : "";
+    await route.fulfill({
+      json: {
+        version: body.version ?? 0,
+        html: `<!doctype html><html><body>${logo}<h1>${header}</h1></body></html>`,
+        text: header,
+      },
+    });
+  });
+  await page.route(`**/api/v1/projects/${alpha.id}/designs/test`, async (route) => {
+    testMailPayload = route.request().postDataJSON();
+    observeTestMail();
+    await testMailHeld;
+    await route.fulfill({ json: { id: `job-${desk.run}` } });
+  });
+  await page.route(`**/api/v1/test-mails/job-${desk.run}`, async (route) => {
+    observeTestStatus();
+    await route.fulfill({ json: { status: "succeeded", code: null } });
+  });
+  let writes = 0;
+  await page.route(`**/api/v1/projects/${alpha.id}/designs`, async (route) => {
+    if (route.request().method() === "POST") writes += 1;
+    await route.continue();
+  });
+  await page.route(`**/api/v1/projects/${alpha.id}/designs/select`, async (route) => {
+    writes += 1;
+    await route.continue();
+  });
+
+  const form = section.locator("form");
+  await form.getByLabel("Accent color").fill("#aa3355");
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><circle cx=".5" cy=".5" r=".5"/></svg>';
+  const prompt = `Make this a calm mail design. Use this logo: ${svg}`;
+  await section.getByLabel("Instructions for the mail design").fill(prompt);
+  await section.getByRole("button", { name: "Generate suggestion" }).click();
+  await generationObserved;
+  await expect.poll(() => generationPayload?.prompt).toContain(svg);
+
+  await projectChoice.selectOption({ label: gamma.name });
+  await expect(section.locator("form").getByLabel("Accent color")).toBeVisible();
+  await section.locator("form").getByLabel("Accent color").fill("#44aa66");
+  releaseGeneration();
+  await expect(section.locator("form").getByLabel("Accent color")).toHaveValue("#44aa66");
+  await expect(
+    section.getByText("Suggestion ready. Open the preview to review and use it."),
+  ).toHaveCount(0);
+
+  await projectChoice.selectOption({ label: alpha.name });
+  await expect(form.getByLabel("Accent color")).toHaveValue("#aa3355");
+  await expect(
+    section.getByText("Suggestion ready. Open the preview to review and use it."),
+  ).toBeVisible();
+  await expect(section.getByRole("button", { name: "Use suggestion" })).toHaveCount(0);
+  await section.getByRole("button", { name: "Preview suggestion" }).click();
+  const frame = section.frameLocator("iframe");
+  await expect(frame.getByRole("img", { name: "Logo" })).toBeVisible();
+  await expect(frame.getByRole("heading", { name: "Generated English header" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Use suggestion" })).toBeVisible();
+  await expect(form.getByLabel("Accent color")).toHaveValue("#aa3355");
+
+  await section.getByRole("button", { name: "Use suggestion" }).click();
+  await expect(form.getByLabel("Accent color")).toHaveValue("#224466");
+  await expect(section.getByText("Logo selected for this draft")).toBeVisible();
+  await expect(section.getByRole("button", { name: "Remove logo" })).toBeVisible();
+  await expect.poll(() => writes).toBe(0);
+  await expect(section.getByRole("button", { name: "Use: Version 1" })).toHaveCount(0);
+
+  await section.getByLabel("Language of the preview").selectOption("de");
+  await expect(form.getByLabel("Accent color")).toHaveValue("#224466");
+  await form.getByRole("button", { name: "Send test mail of draft" }).click();
+  await testMailObserved;
+  await expect.poll(() => testMailPayload?.language).toBe("de");
+  expect(testMailPayload?.config).toMatchObject({
+    accent: "#224466",
+    logoAssetId,
+    headerTexts: { en: "Generated English header", de: "Generierte deutsche Kopfzeile" },
+  });
+  expect(testMailPayload?.version).toBeUndefined();
+  await projectChoice.selectOption({ label: gamma.name });
+  releaseTestMail();
+  await testStatusObserved;
+  await expect(section.getByText("Test mail sent to your address")).toHaveCount(0);
+  await projectChoice.selectOption({ label: alpha.name });
+  await expect(section.getByText("Test mail sent to your address")).toBeVisible();
+});
+
 test("previews a draft, saves a version, uses it and sends a test mail", async ({
   page,
   desk,
@@ -26,7 +174,7 @@ test("previews a draft, saves a version, uses it and sends a test mail", async (
   // A draft is previewed before it is saved.
   const form = section.locator("form");
   await form.getByLabel("Accent color").fill("#aa3355");
-  await form.getByLabel("Header text").fill(header);
+  await form.getByLabel("Header text (English)").fill(header);
   await form.getByLabel("Footer (English)").fill("E2E footer text");
   await form.getByRole("button", { name: "Preview draft" }).click();
   const frame = section.frameLocator("iframe");

@@ -10,6 +10,11 @@ const fonts = {
   mono: "SFMono-Regular,Menlo,Consolas,monospace",
 } as const;
 export const fontStacks = fonts;
+export const emailDesignLimits = {
+  header: 100,
+  footer: 500,
+  signature: 1000,
+} as const;
 const text = (max: number) => z.string().trim().max(max);
 // A logo is a public https address that recipients' mail programs load. It
 // carries no credentials, and private attachments are never a source for it.
@@ -27,12 +32,14 @@ export const emailDesignConfig = z
       .regex(/^#[0-9a-f]{6}$/i)
       .optional(),
     fontFamily: z.enum(["sans", "serif", "mono"]).default("sans"),
-    headerText: text(100).min(1).optional(),
+    headerText: text(emailDesignLimits.header).min(1).optional(),
+    headerTexts: z.partialRecord(z.enum(locales), text(emailDesignLimits.header)).optional(),
     logoUrl: logoUrl.optional(),
+    logoAssetId: z.uuid().optional(),
     // Per language of the recipient; a missing language uses the project's
     // default language, and then nothing.
-    footer: z.partialRecord(z.enum(locales), text(500)).default({}),
-    signature: z.partialRecord(z.enum(locales), text(1000)).default({}),
+    footer: z.partialRecord(z.enum(locales), text(emailDesignLimits.footer)).default({}),
+    signature: z.partialRecord(z.enum(locales), text(emailDesignLimits.signature)).default({}),
   })
   .strict();
 export type EmailDesignConfig = z.infer<typeof emailDesignConfig>;

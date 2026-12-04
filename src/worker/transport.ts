@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import type { connections, projects } from "../server/db/schema";
+import type { EmailContent } from "../server/email";
 import { classifySmtpFailure, smtpProgress } from "../domain/delivery";
 import { smtp2goSuppressed } from "../server/smtp2go";
 import { smtpConfig, smtpSecret } from "../domain/connections";
@@ -28,7 +29,7 @@ export interface Delivery {
   to: string;
   subject: string;
   thread: { inReplyTo?: string; references?: string };
-  content: { html: string; text: string };
+  content: EmailContent;
   ticketId: string;
   automatic: boolean;
   // Commit the handoff boundary against project archive before a provider can
@@ -43,6 +44,7 @@ export async function deliver(input: Delivery): Promise<{
   sender: { from: string; replyTo: string };
 }> {
   const { project, connection, to, subject, thread, content, report } = input;
+  const { inlineLogo, ...body } = content;
   const beginHandoff = async () => {
     if (!(await input.beginHandoff())) throw new Error("project_archived_before_handoff");
   };
@@ -56,7 +58,8 @@ export async function deliver(input: Delivery): Promise<{
         to,
         subject,
         ...thread,
-        ...content,
+        ...body,
+        ...(inlineLogo ? { inlineLogo } : {}),
         ticketId: input.ticketId,
         automatic: input.automatic,
         localId: input.localId,
@@ -85,7 +88,8 @@ export async function deliver(input: Delivery): Promise<{
         to,
         subject,
         ...thread,
-        ...content,
+        ...body,
+        ...(inlineLogo ? { inlineLogo } : {}),
         ticketId: input.ticketId,
         automatic: input.automatic,
       });
@@ -148,7 +152,19 @@ export async function deliver(input: Delivery): Promise<{
         "X-Aidesk-Ticket": input.ticketId,
         ...(input.automatic ? automaticHeaders : {}),
       },
-      ...content,
+      ...body,
+      ...(inlineLogo
+        ? {
+            attachments: [
+              {
+                filename: "logo.png",
+                content: inlineLogo.png,
+                contentType: "image/png",
+                cid: inlineLogo.contentId,
+              },
+            ],
+          }
+        : {}),
     })
     .catch((error: unknown) => {
       const failure = classifySmtpFailure(error, progress.dataSent);

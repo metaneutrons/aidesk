@@ -1,9 +1,10 @@
 import { z } from "zod";
 // The tasks of the product that ask a model, and the profile of one: which
 // connection and model run it, under which limits, and whether it may run. A
-// profile that is on sends ticket content to the provider of its connection, so
+// profile that is on sends project data to the provider of its connection, so
 // it is off by default (see src/server/ai-profiles.ts for who may switch it on).
-export const aiTasks = [
+// The original API and MCP listing published a closed set of task identifiers.
+export const initialAiTasks = [
   "reply.draft",
   "note.draft",
   "image.read",
@@ -13,6 +14,7 @@ export const aiTasks = [
   "message.translate",
   "template.translate",
 ] as const;
+export const aiTasks = [...initialAiTasks, "email.design"] as const;
 export type AiTask = (typeof aiTasks)[number];
 export const isAiTask = (value: string): value is AiTask => aiTasks.some((task) => task === value);
 export const aiDefaults = {

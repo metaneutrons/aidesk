@@ -318,9 +318,17 @@ export const capabilities = {
   "ai_profiles.list": {
     operation: "listAiProfiles",
     action: "config.read",
-    ui: "src/components/ai-profiles.tsx",
+    ui: null,
     api: "src/server/api/routes.ts",
     mcp: "src/server/mcp.ts",
+    difference: "docs/capabilities.md",
+  },
+  "ai_profiles.catalog": {
+    operation: "listAiProfiles",
+    action: "config.read",
+    ui: "src/components/ai-profiles.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
     difference: "docs/capabilities.md",
   },
   "ai_profiles.set": {
@@ -1748,6 +1756,22 @@ export const capabilities = {
   },
   "designs.create": {
     operation: "createEmailDesign",
+    action: "project.manage",
+    ui: "src/components/designs.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "designs.generate": {
+    operation: "generateEmailDesign",
+    action: "project.manage",
+    ui: "src/components/designs.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
+  "designs.logo": {
+    operation: "saveEmailDesignLogo",
     action: "project.manage",
     ui: "src/components/designs.tsx",
     api: "src/server/api/routes.ts",

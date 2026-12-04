@@ -4,14 +4,14 @@ import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
-import { aiTasks, type AiTask } from "../domain/ai";
+import { aiTasks, isAiTask, type AiTask } from "../domain/ai";
 import { operatorSettingsOutput } from "../domain/operator-project-settings";
 import { mergeFields } from "../domain/settings-merge";
 import { Disclosure, Group, Row, Switch } from "./form";
 import { SettingsLoadState, useSettingsResource } from "./settings-resource";
 import { useSettingsLeaveGuard } from "./settings-leave-guard";
 // The AI tasks of one project: which model provider and model each task uses, its
-// limits, and whether it may run. A task that is on sends ticket content to the
+// limits, and whether it may run. A task that is on sends project data to the
 // provider of its connection, so the switch says so, and switching on is applied
 // only by a person who may approve; for anyone else the button proposes it.
 const profileSchema = z.object({
@@ -38,7 +38,10 @@ const profileSchema = z.object({
     .nullable(),
 });
 type Profile = z.infer<typeof profileSchema>;
-const profilesSchema = z.array(profileSchema);
+const profilesSchema = z
+  .array(z.looseObject({ task: z.string() }))
+  .transform((entries) => entries.filter(({ task }) => isAiTask(task)))
+  .pipe(z.array(profileSchema));
 const connectionSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -148,7 +151,7 @@ export function AiProfiles({
   const router = useRouter();
   const titleId = useId();
   const profilesResource = useSettingsResource(
-    `/api/v1/projects/${projectId}/ai-profiles`,
+    `/api/v1/projects/${projectId}/ai-profiles/catalog`,
     profilesSchema,
   );
   const providersResource = useSettingsResource(
@@ -530,11 +533,16 @@ export function AiProfiles({
           feedback.profileModel === profile.model &&
           feedback.profileConnectionId === profile.connectionId;
         const taskContext = t(`aiContext_${id.replace(".", "_")}` as never);
+        const isMailDesign = profile.task === "email.design";
         return (
           <fieldset key={id} className="plain" disabled={!canWrite}>
             <Group
               title={t(taskLabel(profile.task))}
-              note={t(profile.task === "image.read" ? "aiModelHintImage" : "aiModelHintDraft")}
+              note={
+                isMailDesign
+                  ? taskContext
+                  : t(profile.task === "image.read" ? "aiModelHintImage" : "aiModelHintDraft")
+              }
             >
               <Switch
                 label={t("aiEnabled")}
@@ -667,7 +675,7 @@ export function AiProfiles({
               </Disclosure>
               <details className="ai-prompt-context">
                 <summary>{t("aiPromptContext")}</summary>
-                <p className="muted">{taskContext}</p>
+                {!isMailDesign && <p className="muted">{taskContext}</p>}
                 <p>
                   {t("aiProviderAndModel", {
                     provider:

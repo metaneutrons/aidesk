@@ -5,7 +5,8 @@ import { workspaceControls } from "./controls";
 import { db } from "./db";
 import { audit, emailDesigns, jobs, projects, user } from "./db/schema";
 import { DomainError } from "./errors";
-import { renderEmail } from "./email";
+import { getEmailDesignLogo } from "./email-design-logo";
+import { renderProjectEmail } from "./render-project-email";
 import { emailDesignConfig, type EmailDesignConfig } from "../domain/email-design";
 import { permits, type Principal } from "../domain/permissions";
 // Versioned designs of a project's outgoing mail. A version never changes; a
@@ -13,7 +14,7 @@ import { permits, type Principal } from "../domain/permissions";
 // project has until it selects one of its own.
 const id = z.uuid();
 const version = z.number().int().min(1);
-function manage(principal: Principal, projectId: string) {
+export function requireEmailDesignManager(principal: Principal, projectId: string) {
   if (principal.kind !== "human" || !permits(principal, projectId, "project.manage"))
     throw new DomainError("forbidden", 403);
 }
@@ -44,11 +45,19 @@ export async function listEmailDesigns(principal: Principal, projectId: string) 
 export async function createEmailDesign(principal: Principal, projectId: string, input: unknown) {
   const project = id.parse(projectId);
   readable(principal, project);
-  manage(principal, project);
+  requireEmailDesignManager(principal, project);
   const config = emailDesignConfig.parse(input);
+  if (config.logoAssetId) await getEmailDesignLogo(project, config.logoAssetId);
   return db().transaction(async (tx) => {
     // One writer per project, so versions are consecutive.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`design:${project}`}))`);
+    const [target] = await tx
+      .select({ archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(eq(projects.id, project))
+      .for("update");
+    if (!target) throw new DomainError("not_found", 404);
+    if (target.archivedAt) throw new DomainError("project_archived", 409);
     const [latest] = await tx
       .select({ version: emailDesigns.version })
       .from(emailDesigns)
@@ -79,9 +88,16 @@ export async function selectEmailDesign(
 ) {
   const project = id.parse(projectId);
   readable(principal, project);
-  manage(principal, project);
+  requireEmailDesignManager(principal, project);
   const target = selectInput.shape.version.parse(selected);
   return db().transaction(async (tx) => {
+    const [row] = await tx
+      .select({ archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(eq(projects.id, project))
+      .for("update");
+    if (!row) throw new DomainError("not_found", 404);
+    if (row.archivedAt) throw new DomainError("project_archived", 409);
     if (target > 0) {
       const [exists] = await tx
         .select({ id: emailDesigns.id })
@@ -140,13 +156,7 @@ export async function designForVersion(
 // A saved version (the selected one by default) may be previewed by anyone who
 // can read the project; a draft configuration needs the right to manage it.
 export const previewInput = z.object({
-  markdown: z
-    .string()
-    .min(1)
-    .max(20_000)
-    .default(
-      "Hello,\n\nthis is a preview of your design.\n\n`code` and [a link](https://example.test).",
-    ),
+  markdown: z.string().min(1).max(20_000).optional(),
   language: z.enum(["en", "de"]).default("en"),
   version: z.number().int().min(0).optional(),
   config: z.unknown().optional(),
@@ -167,18 +177,24 @@ export async function previewEmail(principal: Principal, projectId: string, inpu
   if (!row) throw new DomainError("not_found", 404);
   let shown: { version: number; config?: EmailDesignConfig };
   if (values.config !== undefined) {
-    manage(principal, project);
+    requireEmailDesignManager(principal, project);
     shown = { version: -1, config: emailDesignConfig.parse(values.config) };
   } else shown = await designForVersion(project, row.settings, values.version);
-  const rendered = await renderEmail({
+  const { html, text } = await renderProjectEmail({
+    projectId: project,
+    preview: true,
     project: row.name,
-    markdown: values.markdown,
+    markdown:
+      values.markdown ??
+      (values.language === "de"
+        ? "Guten Tag,\n\ndies ist eine Vorschau Ihrer Mailvorlage.\n\n`Code` und [ein Link](https://example.test)."
+        : "Hello,\n\nthis is a preview of your design.\n\n`code` and [a link](https://example.test)."),
     language: values.language,
     color: row.color,
     fallbackLanguage: row.defaultLanguage,
     ...(shown.config ? { design: shown.config } : {}),
   });
-  return { version: shown.version, ...rendered };
+  return { version: shown.version, html, text };
 }
 
 // The sample text of a test mail: a heading, formatting, a list, code and a
@@ -197,18 +213,24 @@ export const testMailInput = z
   .object({
     version: z.number().int().min(0).optional(),
     language: z.enum(["en", "de"]).default("en"),
+    config: emailDesignConfig.optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ config, version }) => config === undefined || version === undefined, {
+    path: ["config"],
+    error: "Provide either a saved version or a draft configuration",
+  });
 export async function sendTestMail(principal: Principal, projectId: string, input: unknown) {
   const project = id.parse(projectId);
   readable(principal, project);
-  manage(principal, project);
+  requireEmailDesignManager(principal, project);
   const values = testMailInput.parse(input ?? {});
   const [row] = await db()
-    .select({ settings: projects.settings })
+    .select({ settings: projects.settings, archivedAt: projects.archivedAt })
     .from(projects)
     .where(eq(projects.id, project));
   const connectionId = row?.settings.outboundConnectionId;
+  if (row?.archivedAt) throw new DomainError("project_archived", 409);
   if (
     !row ||
     typeof connectionId !== "string" ||
@@ -216,7 +238,9 @@ export async function sendTestMail(principal: Principal, projectId: string, inpu
     (await workspaceControls()).pauseOutgoing
   )
     throw new DomainError("conflict", 409);
-  await designForVersion(project, row.settings, values.version);
+  const config = values.config;
+  if (config?.logoAssetId) await getEmailDesignLogo(project, config.logoAssetId);
+  if (!config) await designForVersion(project, row.settings, values.version);
   const [operator] = await db().select().from(user).where(eq(user.id, principal.id));
   if (!operator?.active) throw new DomainError("forbidden", 403);
   return db().transaction(async (tx) => {
@@ -243,6 +267,7 @@ export async function sendTestMail(principal: Principal, projectId: string, inpu
           to: operator.email,
           connectionId,
           language: values.language,
+          ...(config ? { config } : {}),
           ...(values.version === undefined ? {} : { version: values.version }),
         },
       })
@@ -253,7 +278,7 @@ export async function sendTestMail(principal: Principal, projectId: string, inpu
       actorId: principal.id,
       action: "design.test_send",
       targetId: project,
-      detail: { version: values.version ?? null },
+      detail: config ? { draft: true } : { version: values.version ?? null },
     });
     return { id: job.id };
   });

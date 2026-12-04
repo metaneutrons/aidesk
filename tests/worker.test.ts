@@ -21,9 +21,11 @@ import { initializeStorage } from "../src/server/storage";
 import {
   createEmailDesign,
   getTestMail,
+  listEmailDesigns,
   selectEmailDesign,
   sendTestMail,
 } from "../src/server/email-design";
+import { saveEmailDesignLogo } from "../src/server/email-design-logo";
 import { controlsKey, useControlsKey } from "../src/server/controls";
 import { seal } from "../src/server/crypto";
 import { env } from "../src/server/env";
@@ -923,6 +925,35 @@ describe("test send of a design", () => {
     expect(await entry.job()).toMatchObject({ status: "succeeded", attempts: 1 });
     expect(await getTestMail(manager, id)).toMatchObject({ status: "succeeded", code: null });
     expect(smtp.messages).toHaveLength(2);
+  });
+  it("sends a bilingual draft snapshot with an inline logo and leaves the active design unchanged", async () => {
+    const { entry, manager, address } = await managed();
+    const logo = await saveEmailDesignLogo(manager, entry.projectId, {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#3344aa"/></svg>',
+    });
+    const config = {
+      ...beta,
+      headerTexts: { de: "Entwurf A", en: "Draft A" },
+      logoAssetId: logo.id,
+    };
+    const { id } = await sendTestMail(manager, entry.projectId, { config, language: "de" });
+    config.headerTexts.de = "Unsent edit";
+    expect(await runTestSend({ projectId: entry.projectId })).toBe(true);
+    const sent = await html();
+    expect(sent.parsed.to).toMatchObject({ value: [{ address }] });
+    expect(sent.parsed.subject).toBe("[Test] Worker, Designentwurf");
+    expect(sent.parsed.text).toContain("Entwurf A");
+    expect(sent.parsed.text).not.toContain("Unsent edit");
+    expect(sent.html).toContain(logo.preview);
+    expect(sent.parsed.attachments).toHaveLength(1);
+    expect(sent.parsed.attachments[0]).toMatchObject({
+      contentType: "image/png",
+      contentDisposition: "inline",
+    });
+    expect(await getTestMail(manager, id)).toMatchObject({ status: "succeeded", code: null });
+    expect(await listEmailDesigns(manager, entry.projectId)).toMatchObject([
+      { version: 1, active: true, config: alpha },
+    ]);
   });
   it("uses a chosen version and language", async () => {
     const { entry, manager } = await managed();

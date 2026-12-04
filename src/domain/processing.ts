@@ -49,6 +49,7 @@ export const taskContent: Record<AiTask, readonly ContentClass[]> = {
   "intake.junk": ["mail_text", "subject", "customer_address"],
   "message.translate": ["message_text"],
   "template.translate": ["template_text"],
+  "email.design": ["typed_text", "template_text"],
 };
 export const processingGroups = ["mail_out", "mail_in", "ai", "knowledge", "webhook"] as const;
 export type ProcessingGroup = (typeof processingGroups)[number];

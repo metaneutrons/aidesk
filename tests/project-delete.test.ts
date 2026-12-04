@@ -14,12 +14,14 @@ vi.mock("../src/server/storage", async (importOriginal) => {
 import { and, eq, getTableName, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { db } from "../src/server/db";
+import { saveEmailDesignLogo } from "../src/server/email-design-logo";
 import {
   agents,
   attachments,
   audit,
   configChanges,
   connections,
+  emailDesignLogos,
   ingress,
   jobs,
   memberships,
@@ -314,6 +316,10 @@ describe("the export of a project", () => {
         },
       });
     const owner = ownerPrincipal;
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#3344aa"/></svg>';
+    const logo = await saveEmailDesignLogo(owner, projectD, { svg });
+    const otherLogo = await saveEmailDesignLogo(owner, projectE, { svg });
     const made = await exportOf(owner);
     const files = unzipSync(
       new Uint8Array((await readProjectExport(owner, projectD, made.id)).content),
@@ -327,6 +333,7 @@ describe("the export of a project", () => {
         "messages.ndjson",
         "attachments.ndjson",
         "audit.ndjson",
+        `design-logos/${logo.id}.png`,
         `objects/${objects.rawD}`,
         `objects/${objects.fileD}`,
       ]),
@@ -337,6 +344,12 @@ describe("the export of a project", () => {
     expect(text("audit.ndjson")).toContain("[withheld]");
     expect(Buffer.from(files[`objects/${objects.rawD}`] ?? [])).toEqual(bytesOf.rawD);
     expect(Buffer.from(files[`objects/${objects.fileD}`] ?? [])).toEqual(bytesOf.fileD);
+    expect(
+      Buffer.from(files[`design-logos/${logo.id}.png`] ?? [])
+        .subarray(0, 8)
+        .toString("hex"),
+    ).toBe("89504e470d0a1a0a");
+    expect(files[`design-logos/${otherLogo.id}.png`]).toBeUndefined();
     const manifest = JSON.parse(text("manifest.json")) as {
       counts: Record<string, number>;
       files: { path: string; bytes: number; sha256: string }[];
@@ -611,6 +624,7 @@ describe("the deletion of a project", () => {
       portalDomains,
       configChanges,
       projectTexts,
+      emailDesignLogos,
     ] as const)
       expect(
         await db()

@@ -2517,7 +2517,7 @@
         "tags": [
           "AI"
         ],
-        "summary": "The profile of every task that asks a model: connection, model, limits, whether it is on, and the last explicit synthetic test. A task without a profile has version 0",
+        "summary": "The original set of AI task profiles. A task without a profile has version 0. Use the profile catalog to discover all tasks supported by this server.",
         "x-required-access": "config.read",
         "x-mcp-tool": "ai_profiles_list",
         "parameters": [
@@ -2607,7 +2607,216 @@
                       },
                       "enabled": {
                         "type": "boolean",
-                        "description": "When true, ticket content is sent to the provider of the connection"
+                        "description": "When true, the task may send project data to the provider of the connection"
+                      },
+                      "lastTest": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "succeeded",
+                                  "failed"
+                                ]
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "profileVersion": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "profileModel": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "profileConnectionId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "model": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "code",
+                              "createdAt",
+                              "profileVersion",
+                              "profileModel",
+                              "profileConnectionId",
+                              "model"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "task",
+                      "version",
+                      "connectionId",
+                      "model",
+                      "fallbackConnectionId",
+                      "fallbackModel",
+                      "timeoutSeconds",
+                      "maxOutputTokens",
+                      "dailyTokenBudget",
+                      "enabled",
+                      "lastTest"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/ai-profiles/catalog": {
+      "get": {
+        "operationId": "ai_profiles.catalog",
+        "tags": [
+          "AI"
+        ],
+        "summary": "All AI task profiles supported by the server, including available tasks at version 0",
+        "x-required-access": "config.read",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "task": {
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "reply.draft",
+                          "note.draft",
+                          "image.read",
+                          "agent.respond",
+                          "intake.extract",
+                          "intake.junk",
+                          "message.translate",
+                          "template.translate",
+                          "email.design"
+                        ],
+                        "description": "An AI task identifier. Clients should tolerate new task identifiers."
+                      },
+                      "version": {
+                        "type": "number",
+                        "description": "0 when the task has no profile yet; a write names this version"
+                      },
+                      "connectionId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "model": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "fallbackConnectionId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "A second connection, approved with the profile, tried once after a refusal that did nothing"
+                      },
+                      "fallbackModel": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "timeoutSeconds": {
+                        "type": "number"
+                      },
+                      "maxOutputTokens": {
+                        "type": "number"
+                      },
+                      "dailyTokenBudget": {
+                        "type": "number",
+                        "description": "Tokens per day, over input and output"
+                      },
+                      "enabled": {
+                        "type": "boolean",
+                        "description": "When true, the task may send project data to the provider of the connection"
                       },
                       "lastTest": {
                         "anyOf": [
@@ -7636,10 +7845,29 @@
                             "minLength": 1,
                             "maxLength": 100
                           },
+                          "headerTexts": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
                           "logoUrl": {
                             "type": "string",
                             "maxLength": 500,
                             "format": "uri"
+                          },
+                          "logoAssetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "footer": {
                             "default": {},
@@ -7764,10 +7992,29 @@
                     "minLength": 1,
                     "maxLength": 100
                   },
+                  "headerTexts": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "enum": [
+                        "en",
+                        "de"
+                      ]
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  },
                   "logoUrl": {
                     "type": "string",
                     "maxLength": 500,
                     "format": "uri"
+                  },
+                  "logoAssetId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "footer": {
                     "default": {},
@@ -7919,6 +8166,358 @@
         }
       }
     },
+    "/projects/{projectId}/designs/generate": {
+      "post": {
+        "operationId": "designs.generate",
+        "tags": [
+          "Email designs"
+        ],
+        "summary": "Generate an editable bilingual mail design draft using the project's AI profile",
+        "x-required-access": "project.manage",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 68536
+                  },
+                  "current": {
+                    "type": "object",
+                    "properties": {
+                      "accent": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-f]{6}$"
+                      },
+                      "fontFamily": {
+                        "default": "sans",
+                        "type": "string",
+                        "enum": [
+                          "sans",
+                          "serif",
+                          "mono"
+                        ]
+                      },
+                      "headerText": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "headerTexts": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "de"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 100
+                        }
+                      },
+                      "logoUrl": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "format": "uri"
+                      },
+                      "logoAssetId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "footer": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "de"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "signature": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "de"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "prompt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "config": {
+                      "type": "object",
+                      "properties": {
+                        "accent": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "fontFamily": {
+                          "default": "sans",
+                          "type": "string",
+                          "enum": [
+                            "sans",
+                            "serif",
+                            "mono"
+                          ]
+                        },
+                        "headerText": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "headerTexts": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 100
+                          }
+                        },
+                        "logoUrl": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "format": "uri"
+                        },
+                        "logoAssetId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "footer": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 500
+                          }
+                        },
+                        "signature": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 1000
+                          }
+                        }
+                      },
+                      "required": [
+                        "fontFamily",
+                        "footer",
+                        "signature"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "runId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": [
+                    "config",
+                    "runId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "description": "Too many attempts",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/designs/logo": {
+      "post": {
+        "operationId": "designs.logo",
+        "tags": [
+          "Email designs"
+        ],
+        "summary": "Import a static SVG logo as a project-scoped PNG asset",
+        "x-required-access": "project.manage",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "svg": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 65536
+                  }
+                },
+                "required": [
+                  "svg"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "preview": {
+                      "type": "string",
+                      "maxLength": 2796235,
+                      "pattern": "^data:image\\/png;base64,[A-Za-z0-9+/]+={0,2}$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "preview"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
     "/projects/{projectId}/designs/select": {
       "post": {
         "operationId": "designs.select",
@@ -8026,7 +8625,6 @@
                 "type": "object",
                 "properties": {
                   "markdown": {
-                    "default": "Hello,\n\nthis is a preview of your design.\n\n`code` and [a link](https://example.test).",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20000
@@ -8105,7 +8703,7 @@
         "tags": [
           "Email designs"
         ],
-        "summary": "Send a test mail of a design to the caller",
+        "summary": "Send a test mail of a saved version or draft design to the caller",
         "x-required-access": "project.manage",
         "parameters": [
           {
@@ -8137,6 +8735,84 @@
                       "en",
                       "de"
                     ]
+                  },
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "accent": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-f]{6}$"
+                      },
+                      "fontFamily": {
+                        "default": "sans",
+                        "type": "string",
+                        "enum": [
+                          "sans",
+                          "serif",
+                          "mono"
+                        ]
+                      },
+                      "headerText": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "headerTexts": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "de"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 100
+                        }
+                      },
+                      "logoUrl": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "format": "uri"
+                      },
+                      "logoAssetId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "footer": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "de"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 500
+                        }
+                      },
+                      "signature": {
+                        "default": {},
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "de"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -8180,6 +8856,24 @@
           },
           "409": {
             "$ref": "#/components/responses/Problem409"
+          },
+          "429": {
+            "description": "Too many attempts",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/Problem503"

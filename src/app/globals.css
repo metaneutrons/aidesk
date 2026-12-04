@@ -1989,6 +1989,73 @@ label {
     display: grid;
     gap: 6px;
 }
+.design-generator,
+.design-logo-import {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+}
+.design-generator textarea,
+.design-logo-import textarea {
+    width: 100%;
+    resize: vertical;
+}
+.design-generator > p,
+.design-logo-import > p {
+    margin: 0;
+}
+.design-presets,
+.design-generator-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.design-logo-import {
+    padding: 16px;
+    border: 1px solid var(--line, #e3e5ee);
+    border-radius: 8px;
+    background: var(--surface-alt, rgba(86, 104, 232, 0.04));
+}
+.design-logo-import h4 {
+    margin: 0;
+}
+.design-logo-import > label {
+    font-weight: 600;
+}
+.design-logo-import input[type="file"] {
+    max-width: 100%;
+}
+.design-selected-logo,
+.design-logo-options li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    min-width: 0;
+}
+.design-selected-logo img,
+.design-logo-options img {
+    width: auto;
+    max-width: 160px;
+    height: auto;
+    max-height: 72px;
+    object-fit: contain;
+    padding: 4px;
+    border: 1px solid var(--line, #e3e5ee);
+    border-radius: 4px;
+    background: #fff;
+}
+.design-logo-options {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.design-logo-options li {
+    padding-top: 8px;
+    border-top: 1px solid var(--line, #e3e5ee);
+}
 
 .ticket-row-snippet {
     display: block;

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { expect, openSettings, test } from "./fixtures";
 // AI task profiles: a connection to a model provider is defined through the API,
 // the settings page sets the profile of a task (model, limits, the switch that lets
-// ticket content leave the system), and the page never shows the key.
+// project data leave the system), and the page never shows the key.
 test.describe.configure({ mode: "serial" });
 const profileList = z.array(
   z.object({
@@ -51,6 +51,9 @@ test("sets the profile of a task on the settings page and switches it on and off
   await expect(
     section.getByRole("group", { name: "Read images and scanned PDF files for agents" }),
   ).toBeVisible();
+  await expect(
+    section.getByRole("group", { name: "Design a mail template" }).getByText(/current mail design/),
+  ).toBeVisible();
   await expect(task.getByLabel("Model provider")).toBeVisible();
   // What a person who chooses a model should know, for a draft and for a reading.
   await expect(task.getByText(/Smaller models follow them more often/)).toBeVisible();
@@ -90,12 +93,12 @@ test("sets the profile of a task on the settings page and switches it on and off
   // The owner may approve, so switching on is applied at once, and the switch says
   // what it does.
   await expect(section.getByText(/needs a person who may approve changes/).first()).toBeVisible();
-  await task.getByLabel("Allow this task to send ticket content to the provider").check();
+  await task.getByLabel("Allow this task to send project data to the provider").check();
   await task.getByRole("button", { name: "Save task" }).click();
   await expect(section.getByText("The task was saved.")).toBeVisible();
   expect(await read()).toMatchObject({ version: 2, enabled: true });
   // Switching off is a change like any other.
-  await task.getByLabel("Allow this task to send ticket content to the provider").uncheck();
+  await task.getByLabel("Allow this task to send project data to the provider").uncheck();
   await task.getByRole("button", { name: "Save task" }).click();
   await expect(section.getByText("The task was saved.")).toBeVisible();
   expect(await read()).toMatchObject({ version: 3, enabled: false });
