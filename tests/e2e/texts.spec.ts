@@ -30,12 +30,18 @@ test("sets the label of the reply button and resets it", async ({
     await entry.getByRole("button", { name: "Save English text" }).click();
     await expect(section.getByText("Saved.")).toBeVisible();
     await expect(field).toHaveValue(label);
-    const scan = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .exclude("[data-base-ui-focus-guard]")
-      .exclude(".design-frame")
-      .analyze();
-    expect(scan.violations.map((violation) => violation.id)).toEqual([]);
+    // After the save the desk refreshes the page, and Next puts the title back a moment later; in Firefox a scan
+    // could run in between and report a page without a title. The scan is repeated until the page has settled, so a
+    // violation that stays still fails the test.
+    const violations = async () =>
+      (
+        await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .exclude("[data-base-ui-focus-guard]")
+          .exclude(".design-frame")
+          .analyze()
+      ).violations.map((violation) => violation.id);
+    await expect.poll(violations, { timeout: 10_000 }).toEqual([]);
     // The customer page shows the project's wording.
     const link = z.object({ url: z.string() }).parse(
       await (
