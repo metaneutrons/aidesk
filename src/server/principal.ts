@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { auth } from "./auth";
 import { db } from "./db";
 import { pairedDevices } from "./db/device-schema";
+import { apiTokens } from "./db/api-token-schema";
 import { agents, projects, user } from "./db/schema";
 import { grantsOf } from "./grants";
 import { DomainError } from "./errors";
@@ -87,6 +88,44 @@ export async function identify(
         active: device.active,
         owner: device.owner,
         grants: await readOnlyWhenArchived(await grantsOf(device.userId)),
+      };
+    }
+    // A personal API token acts with the rights of its person, as long as it is neither expired nor revoked.
+    if (credential.startsWith("aidesk_pat_")) {
+      const now = new Date();
+      const [token] = await db()
+        .select({ id: apiTokens.id, userId: user.id, active: user.active, owner: user.owner })
+        .from(apiTokens)
+        .innerJoin(user, eq(apiTokens.userId, user.id))
+        .where(
+          and(
+            eq(apiTokens.tokenHash, tokenHash(credential)),
+            isNull(apiTokens.revokedAt),
+            gt(apiTokens.expiresAt, now),
+            eq(user.active, true),
+          ),
+        )
+        .limit(1);
+      if (!token) throw new DomainError("unauthenticated", 401);
+      await db()
+        .update(apiTokens)
+        .set({ lastUsedAt: now })
+        .where(
+          and(
+            eq(apiTokens.id, token.id),
+            or(
+              isNull(apiTokens.lastUsedAt),
+              lt(apiTokens.lastUsedAt, new Date(now.getTime() - 5 * 60_000)),
+            ),
+          ),
+        );
+      return {
+        id: token.userId,
+        tokenId: token.id,
+        kind: "human",
+        active: token.active,
+        owner: token.owner,
+        grants: await readOnlyWhenArchived(await grantsOf(token.userId)),
       };
     }
     const [agent] = await db()

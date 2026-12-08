@@ -48,6 +48,7 @@ import { SsoProviders } from "./sso-providers";
 import { GroupsPanel } from "./groups";
 import { CannedReplies } from "./canned-replies";
 import { KeyRotation } from "./key-rotation";
+import { ApiTokens } from "./api-tokens";
 import { EraseRequester } from "./erase-requester";
 import { TrashPolicy } from "./trash-policy";
 import { Processing } from "./processing";
@@ -402,6 +403,7 @@ export function Settings({
         return (
           <>
             <OperatorDevicePairing />
+            <ApiTokens scope="own" />
             <SignIn locale={locale} />
             {owner && <OwnerPasskeys locale={locale} />}
           </>
@@ -439,7 +441,12 @@ export function Settings({
       case "domains":
         return <PortalDomains projectId={null} name="" />;
       case "keys":
-        return <KeyRotation />;
+        return (
+          <>
+            <KeyRotation />
+            <ApiTokens scope="all" />
+          </>
+        );
       case "updates":
         return <UpdatesPanel locale={locale} />;
       case "workspace-audit":
