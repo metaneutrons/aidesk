@@ -14,6 +14,7 @@ import {
   Globe,
   KeyRound,
   KeySquare,
+  Smartphone,
   Lock,
   LogIn,
   MailPlus,
@@ -123,7 +124,14 @@ const label = (id: string) =>
 // person at the bottom of the menu; the others are the settings of the workspace and of the projects. `account` is the
 // address of the list of the account topics, as an empty value is the list of the other settings.
 export type SettingsArea = "account" | "workspace";
-const accountTopicIds = new Set(["profile", "notifications", "security", "api-tokens", "account"]);
+const accountTopicIds = new Set([
+  "profile",
+  "notifications",
+  "security",
+  "devices",
+  "api-tokens",
+  "account",
+]);
 export const areaOf = (topic: string | null): SettingsArea =>
   topic !== null && accountTopicIds.has(topic) ? "account" : "workspace";
 // The address of a topic: a path of its own (see settingsPath), served by the page of the desk.
@@ -259,6 +267,7 @@ export function Settings({
               topic$("profile", User),
               { id: "notifications", label: t("notifications"), icon: Bell },
               topic$("security", KeyRound),
+              topic$("devices", Smartphone),
               topic$("api-tokens", KeySquare),
             ],
           },
@@ -401,12 +410,13 @@ export function Settings({
             />
           </>
         );
+      case "devices":
+        return <OperatorDevicePairing />;
       case "api-tokens":
         return <ApiTokens scope="own" />;
       case "security":
         return (
           <>
-            <OperatorDevicePairing />
             <SignIn locale={locale} />
             {owner && <OwnerPasskeys locale={locale} />}
           </>
