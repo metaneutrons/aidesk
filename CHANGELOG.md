@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0](https://github.com/metaneutrons/aidesk/compare/v0.22.0...v0.23.0) (2026-12-08)
+
+
+### Features
+
+* **api:** personal API tokens so that all administration can go through the API ([#379](https://github.com/metaneutrons/aidesk/issues/379)) ([1eb8451](https://github.com/metaneutrons/aidesk/commit/1eb84518df0753964122c723d40db0107c3bfc38))
+* **desk:** paths for settings and account and sign-in in place, no queries in the address ([#380](https://github.com/metaneutrons/aidesk/issues/380)) ([08878db](https://github.com/metaneutrons/aidesk/commit/08878dbd8737fefac6e100934c5878df53542547))
+
 ## [0.22.0](https://github.com/metaneutrons/aidesk/compare/v0.21.0...v0.22.0) (2026-12-04)
 
 
