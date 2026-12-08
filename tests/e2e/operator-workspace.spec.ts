@@ -13,7 +13,7 @@ test("pairs an Apple device, cancels an unused code, and revokes a redeemed devi
   baseURL,
 }) => {
   await signIn();
-  await page.goto("/account/security");
+  await page.goto("/account/devices");
   const pair = page.getByRole("button", { name: "Pair another device" });
   await pair.click();
   const link = page.getByRole("link", { name: "Open in AIdesk for Mac" });
