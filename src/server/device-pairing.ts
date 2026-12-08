@@ -25,7 +25,8 @@ function requireHuman(principal: Principal): void {
 
 function requireBrowserHuman(principal: Principal): void {
   requireHuman(principal);
-  if (principal.deviceId) throw new DomainError("forbidden", 403);
+  // A code to pair a device is made in the browser: not by a paired device, not with an API token.
+  if (principal.deviceId || principal.tokenId) throw new DomainError("forbidden", 403);
 }
 
 function publicOrigin(): string {

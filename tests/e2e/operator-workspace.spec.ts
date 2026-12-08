@@ -13,10 +13,10 @@ test("pairs an Apple device, cancels an unused code, and revokes a redeemed devi
   baseURL,
 }) => {
   await signIn();
-  await page.goto("/?settings=security");
+  await page.goto("/account/devices");
   const pair = page.getByRole("button", { name: "Pair another device" });
   await pair.click();
-  const link = page.getByRole("link", { name: "Open in AIdesk for Mac" });
+  const link = page.getByRole("link", { name: "Open in aidesk for Mac" });
   await expect(link).toHaveAttribute("href", /^aidesk:\/\/pair\?server=/);
   const old = new URL((await link.getAttribute("href")) ?? "");
   await expect(page.getByRole("img", { name: "Device pairing QR code" })).toBeVisible();
@@ -193,7 +193,7 @@ test("updates project settings and previews a selected-text rewrite before sendi
   const projectId = project.id;
   const [ticketId, secondId] = project.tickets;
   const badge = `Desk ${randomUUID().slice(0, 5)}`;
-  await page.goto(`/?settings=general&project=${projectId}`);
+  await page.goto(`/settings/projects/${projectId}/general`);
   const settings = page.getByRole("region", { name: "Operator workspace" });
   await settings.getByRole("textbox", { name: "Project badge" }).fill(badge);
   await settings.getByRole("spinbutton", { name: /Flag drafts/ }).fill("18");
@@ -406,7 +406,7 @@ test("asks for browser push permission only on opt-in and revokes only this regi
     revoked += 1;
     await route.fulfill({ status: 204 });
   });
-  await page.goto("/?settings=notifications");
+  await page.goto("/account/notifications");
   const section = page.getByRole("region", { name: "Browser notifications" });
   await expect(section.getByRole("status")).toHaveText("Disabled for this browser.");
   expect(await page.evaluate(() => Notification.permission)).toBe("default");
@@ -470,7 +470,7 @@ test("keeps independently edited project prompts and requires a decision for a s
   await signIn();
   const id = desk.projects.gamma.id;
   const endpoint = `/api/v1/projects/${id}/operator-settings`;
-  await page.goto(`/?settings=general&project=${id}`);
+  await page.goto(`/settings/projects/${id}/general`);
   const section = page.getByRole("region", { name: "Operator workspace" });
   const prompt = section.getByRole("textbox", { name: "Reply prompt", exact: true });
   await prompt.fill("My reply instructions");

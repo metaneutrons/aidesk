@@ -173,7 +173,7 @@ test("asks before shortening retention and keeps a visible cancel action", async
     serverDays = change.days;
     await route.fulfill({ json: { days: serverDays } });
   });
-  await page.goto(`/?settings=data&project=${projectId}`);
+  await page.goto(`/settings/projects/${projectId}/data`);
   const policy = page.getByRole("region", { name: "Trash retention" });
   const days = policy.getByLabel("Days in Trash");
   await expect(days).toHaveValue("30");

@@ -1,4 +1,5 @@
 "use client";
+import { settingsFromPath, settingsPath } from "../domain/navigation";
 import { OperatorDevicePairing } from "./operator-device-pairing";
 import { OperatorBrowserPush } from "./operator-browser-push";
 import { OperatorProjectSettings } from "./operator-project-settings";
@@ -12,6 +13,8 @@ import {
   Database,
   Globe,
   KeyRound,
+  KeySquare,
+  Smartphone,
   Lock,
   LogIn,
   MailPlus,
@@ -47,6 +50,7 @@ import { SsoProviders } from "./sso-providers";
 import { GroupsPanel } from "./groups";
 import { CannedReplies } from "./canned-replies";
 import { KeyRotation } from "./key-rotation";
+import { ApiTokens } from "./api-tokens";
 import { EraseRequester } from "./erase-requester";
 import { TrashPolicy } from "./trash-policy";
 import { Processing } from "./processing";
@@ -120,24 +124,32 @@ const label = (id: string) =>
 // person at the bottom of the menu; the others are the settings of the workspace and of the projects. `account` is the
 // address of the list of the account topics, as an empty value is the list of the other settings.
 export type SettingsArea = "account" | "workspace";
-const accountTopicIds = new Set(["profile", "notifications", "security", "account"]);
+const accountTopicIds = new Set([
+  "profile",
+  "notifications",
+  "security",
+  "devices",
+  "api-tokens",
+  "account",
+]);
 export const areaOf = (topic: string | null): SettingsArea =>
   topic !== null && accountTopicIds.has(topic) ? "account" : "workspace";
-// The address of a topic: the settings are part of the desk, so the address is the desk's with the topic in the query.
+// The address of a topic: a path of its own (see settingsPath), served by the page of the desk.
 function address(topic: string | null, project: string | null, area: SettingsArea): string {
-  const query = new URLSearchParams({ settings: topic ?? (area === "account" ? "account" : "") });
-  if (topic && project && projectTopicIds.has(topic)) query.set("project", project);
-  return `/?${query.toString()}`;
+  return settingsPath(
+    topic ?? (area === "account" ? "account" : ""),
+    topic && project && projectTopicIds.has(topic) ? project : null,
+  );
 }
 // Let Next synchronize its route when settings changes the address. Reusing its
 // private history state makes refresh restore the route from before the change.
 // The topic and the project that the address names; the list of an area is no topic.
 export function fromLocation(): { topic: string | null; project: string | null } {
-  const query = new URLSearchParams(window.location.search);
-  const topic = query.get("settings");
+  const place = settingsFromPath(window.location.pathname);
+  const topic = place?.named ?? null;
   return {
     topic: topic === "" || topic === "account" ? null : topic,
-    project: query.get("project"),
+    project: place?.project ?? null,
   };
 }
 export function Settings({
@@ -255,6 +267,8 @@ export function Settings({
               topic$("profile", User),
               { id: "notifications", label: t("notifications"), icon: Bell },
               topic$("security", KeyRound),
+              topic$("devices", Smartphone),
+              topic$("api-tokens", KeySquare),
             ],
           },
         ]
@@ -342,7 +356,7 @@ export function Settings({
   useEffect(() => {
     locationRef.current = `${window.location.pathname}${window.location.search}`;
     const follow = () => {
-      if (!new URLSearchParams(window.location.search).has("settings")) return;
+      if (settingsFromPath(window.location.pathname) === null) return;
       const place = fromLocation();
       // An address of the other area is followed by the desk, which shows that area.
       if (areaOf(place.topic) !== area) return;
@@ -396,10 +410,13 @@ export function Settings({
             />
           </>
         );
+      case "devices":
+        return <OperatorDevicePairing />;
+      case "api-tokens":
+        return <ApiTokens scope="own" />;
       case "security":
         return (
           <>
-            <OperatorDevicePairing />
             <SignIn locale={locale} />
             {owner && <OwnerPasskeys locale={locale} />}
           </>
@@ -437,7 +454,12 @@ export function Settings({
       case "domains":
         return <PortalDomains projectId={null} name="" />;
       case "keys":
-        return <KeyRotation />;
+        return (
+          <>
+            <KeyRotation />
+            <ApiTokens scope="all" />
+          </>
+        );
       case "updates":
         return <UpdatesPanel locale={locale} />;
       case "workspace-audit":

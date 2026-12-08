@@ -100,7 +100,8 @@ test("rejects an IdP user without an aidesk account and does not create one", as
   desk,
 }) => {
   await ssoSignIn(page, desk.sso.stranger, desk.idpPassword);
-  await expect(page).toHaveURL(/\/login\?sso=failed/);
+  // The failure comes back to the page that was asked for, without a query in the address.
+  await expect(page).toHaveURL("http://localhost:3000/");
   await expect(page.getByRole("alert").filter({ hasText: "SSO sign-in failed" })).toBeVisible();
   expect((await page.request.get("/api/v1/projects")).status()).toBe(401);
   expect(JSON.parse(fixture("user-count", desk.sso.stranger))).toEqual({ count: 0 });
@@ -112,7 +113,8 @@ test("creates an operator without project access for a person of the domain once
   // The provider is shared by the browsers of a run, and one of them changes it.
   test.skip(testInfo.project.name !== "chromium", "Runs once.");
   await ssoSignIn(page, desk.sso.newcomer, desk.idpPassword);
-  await expect(page).toHaveURL(/\/login\?sso=failed/);
+  await expect(page.getByRole("alert").filter({ hasText: "SSO sign-in failed" })).toBeVisible();
+  await expect(page).toHaveURL("http://localhost:3000/");
   expect(JSON.parse(fixture("user-count", desk.sso.newcomer))).toEqual({ count: 0 });
   fixture("sso-provisioning", "keycloak-saml", "on");
   try {
@@ -162,5 +164,5 @@ test("ends access when the operator is disabled", async ({ page, desk }) => {
   fixture("disable", desk.sso.oidc);
   expect((await page.request.get("/api/v1/projects")).status()).toBe(401);
   await page.goto("/");
-  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Sign in to aidesk" })).toBeVisible();
 });

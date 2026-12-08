@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { identify } from "../server/principal";
 import { ticketAttention } from "../server/desk-attention";
@@ -18,7 +17,8 @@ import { DomainError } from "../server/errors";
 import { effectiveLocale } from "../domain/locale";
 import { outboundMailActions } from "../domain/outbound-mail";
 import { allowedProjectIds, permits } from "../domain/permissions";
-import { pathWithSearch, ticketUrl } from "../domain/navigation";
+import { settingsPath, ticketUrl } from "../domain/navigation";
+import { renderLogin } from "./login/render-login";
 import { Desk } from "../components/desk";
 import english from "../i18n/en.json";
 import german from "../i18n/de.json";
@@ -31,11 +31,26 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
   try {
     principal = await identify(requestHeaders);
   } catch (error) {
+    // Without a session the page is the sign-in, at the same address; after it, the same address is loaded again.
     if (error instanceof DomainError && error.code === "unauthenticated") {
-      const destination = ticketId
-        ? ticketUrl(ticketId, parameters)
-        : pathWithSearch("/", parameters);
-      redirect(`/login?next=${encodeURIComponent(destination)}`);
+      const named = Array.isArray(parameters.settings)
+        ? parameters.settings[0]
+        : parameters.settings;
+      const project = Array.isArray(parameters.project)
+        ? parameters.project[0]
+        : parameters.project;
+      // Other query state of a ticket address (for instance of a native client) is kept, as ticketUrl does.
+      const kept = Object.fromEntries(
+        Object.entries(parameters).filter(
+          ([key]) => !["settings", "project", "error", "error_description"].includes(key),
+        ),
+      );
+      const returnTo = ticketId
+        ? ticketUrl(ticketId, kept)
+        : named !== undefined
+          ? settingsPath(named, project ?? null)
+          : "/";
+      return renderLogin({ returnTo, ssoFailed: parameters.error !== undefined });
     }
     throw error;
   }
@@ -79,6 +94,9 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
       messages={locale === "de" ? german : english}
       timeZone={operator.timeZone ?? "UTC"}
     >
+      {/* The desk keeps its own title in the head. The title of the metadata is taken out while the desk refreshes
+          after a save and put back a moment later; this one stays mounted, so the page always has a title. */}
+      <title>aidesk</title>
       <TimeZone zone={operator.timeZone}>
         <Desk
           workspaceEnabled={workspaceEnabled}

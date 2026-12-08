@@ -13,7 +13,7 @@ test("distinguishes an unavailable passkey list from an empty one and a rejected
       : route.fulfill({ status: 503 }),
   );
   await page.route("**/api/auth/passkey/delete-passkey", (route) => route.fulfill({ status: 503 }));
-  await page.goto("/?settings=security");
+  await page.goto("/account/security");
   const section = page.getByRole("region", { name: "Passkeys", exact: true });
   await expect(section.getByRole("alert")).toBeVisible();
   await expect(section.getByText("No passkey yet.")).toHaveCount(0);
@@ -52,7 +52,7 @@ test("reviews and revokes push on another installation from the account", async 
     revokedAt = now;
     await route.fulfill({ json: { revoked: true } });
   });
-  await page.goto("/?settings=notifications");
+  await page.goto("/account/notifications");
   const section = page.getByRole("region", { name: "Push installations", exact: true });
   await section.getByRole("button", { name: "Revoke notifications" }).click();
   await expect(section.getByText("Revoke push notifications for Office browser?")).toBeVisible();
@@ -86,7 +86,7 @@ test("keeps the confirmed channel when an earlier change to the same event fails
     expect(body).toEqual({ preferences: [{ kind: "overdue", mail: false }] });
     await route.fulfill({ json: reply(false) });
   });
-  await page.goto("/?settings=notifications");
+  await page.goto("/account/notifications");
   const section = page.locator("section.notification-preferences");
   const desk = section.getByRole("checkbox").nth(0);
   const mail = section.getByRole("checkbox").nth(1);

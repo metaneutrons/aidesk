@@ -44,6 +44,8 @@ export interface Principal {
   id: string;
   kind: "human" | "agent";
   deviceId?: string;
+  /** Set when the request was made with a personal API token. */
+  tokenId?: string;
   active: boolean;
   owner: boolean;
   grants: readonly Grant[];

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.24.0](https://github.com/metaneutrons/aidesk/compare/v0.23.0...v0.24.0) (2026-12-08)
+
+
+### Features
+
+* **settings:** API tokens as an account topic of their own, in the layout of the settings forms ([#384](https://github.com/metaneutrons/aidesk/issues/384)) ([cb8e17c](https://github.com/metaneutrons/aidesk/commit/cb8e17c970f3f672c4bebd7e6bc50d11cdbadb06))
+* **settings:** paired devices as an account topic of their own ([#386](https://github.com/metaneutrons/aidesk/issues/386)) ([e7b6bd7](https://github.com/metaneutrons/aidesk/commit/e7b6bd7b691a94781e2f0f325531185c1cc6aec8))
+
+
+### Bug Fixes
+
+* **desk:** keep a page title while the desk refreshes after a save ([#382](https://github.com/metaneutrons/aidesk/issues/382)) ([f4793fa](https://github.com/metaneutrons/aidesk/commit/f4793fa993ad909dd675c6e09c9f8683e2544b60))
+* spell the product name aidesk in the web texts and in push notifications ([#387](https://github.com/metaneutrons/aidesk/issues/387)) ([f6079fe](https://github.com/metaneutrons/aidesk/commit/f6079fe42967751e3f83402d4e8ad342077435f8))
+
+## [0.23.0](https://github.com/metaneutrons/aidesk/compare/v0.22.0...v0.23.0) (2026-12-08)
+
+
+### Features
+
+* **api:** personal API tokens so that all administration can go through the API ([#379](https://github.com/metaneutrons/aidesk/issues/379)) ([1eb8451](https://github.com/metaneutrons/aidesk/commit/1eb84518df0753964122c723d40db0107c3bfc38))
+* **desk:** paths for settings and account and sign-in in place, no queries in the address ([#380](https://github.com/metaneutrons/aidesk/issues/380)) ([08878db](https://github.com/metaneutrons/aidesk/commit/08878dbd8737fefac6e100934c5878df53542547))
+
 ## [0.22.0](https://github.com/metaneutrons/aidesk/compare/v0.21.0...v0.22.0) (2026-12-04)
 
 

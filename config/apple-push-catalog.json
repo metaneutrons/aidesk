@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "title": "AIdesk",
+  "title": "aidesk",
   "messages": {
     "aidesk.push.new_ticket": {
       "de": "Ein neues Ticket ist eingegangen.",
