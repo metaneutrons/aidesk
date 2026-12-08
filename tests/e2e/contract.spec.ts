@@ -263,6 +263,21 @@ test("answers every documented route in the published shape, with real data", as
   await call("operator.push_devices_owner_revoke", { params: { operatorId, deviceId: pushId } });
   await call("device_pairing.revoke", { params: { deviceId } });
 
+  // Personal API tokens: made in the browser session, then used without cookies.
+  const apiToken = await call("api_tokens.create", {
+    data: { name: "Contract token", expiresInDays: 1 },
+  });
+  const tokenAuth = { client: request, bearer: String(apiToken.token) };
+  await call("projects.list", tokenAuth);
+  await call("api_tokens.list", tokenAuth);
+  await call("api_tokens.list_all");
+  const spare = await call("api_tokens.create", {
+    data: { name: "Spare token", expiresInDays: 1 },
+  });
+  await call("api_tokens.revoke_any", { params: { tokenId: String(spare.id) } });
+  await call("api_tokens.revoke", { ...tokenAuth, params: { tokenId: String(apiToken.id) } });
+  await call("projects.list", { ...tokenAuth, status: [401] });
+
   // Reads.
   await call("projects.list");
   await call("projects.list", { query: { archived: "include" } });

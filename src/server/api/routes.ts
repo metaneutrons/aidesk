@@ -1,6 +1,7 @@
 import type { Route } from "./route-types";
 export type { Access, BinaryRoute, JsonRoute, McpOffer, Route, RouteContext } from "./route-types";
 import { AgentsRoutes } from "./route-lists/agents";
+import { ApiTokenRoutes } from "./route-lists/api-tokens";
 import { ClientCapabilityRoutes } from "./route-lists/client-capabilities";
 import { AuditRoutes } from "./route-lists/audit";
 import { ConfigurationRoutes } from "./route-lists/configuration";
@@ -30,6 +31,7 @@ import { WorkHealthRoutes } from "./route-lists/work-health";
 // all consume this registry, so they share the same constraints and handlers.
 export const routes: Route[] = [
   ...AgentsRoutes,
+  ...ApiTokenRoutes,
   ...AuditRoutes,
   ...ClientCapabilityRoutes,
   ...ConfigurationRoutes,

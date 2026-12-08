@@ -65,7 +65,16 @@ curl https://desk.example.test/api/v1/openapi.json
 
 # An agent token is scoped to one project and to the actions it was issued with
 curl -H "Authorization: Bearer $TOKEN" https://desk.example.test/api/v1/overview
+
+# A personal API token acts with the rights of the person who made it, the owner's included
+curl -H "Authorization: Bearer $AIDESK_PAT" -X POST https://desk.example.test/api/v1/projects \
+  -H "Content-Type: application/json" -d '{"name": "Support", "slug": "support"}'
 ```
+
+A person makes personal API tokens (`aidesk_pat_…`) in the account under Security. A token is shown once, stored
+only as a digest, always expires (one year at most) and can be revoked at any time, by its person or by the owner
+(Workspace › Keys lists the tokens of everyone). It is made in a signed-in browser session only: neither a token nor a
+paired device can make another one or start a device pairing.
 
 - **One list of what can be done.** A route table names every route, the action it needs, its input and its response. The router, the API definition and the MCP tools are generated from it, and tests fail when they drift apart.
 - **Agents are guests, not owners.** A token carries explicit actions for one project, never the right to issue tokens or to decide on proposals, and its secrets stay write-only.
