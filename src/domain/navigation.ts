@@ -59,10 +59,10 @@ export function ticketIdFromPath(pathname: string): string | null {
 //   /settings/<topic>                         a topic of the workspace
 //   /settings/projects/<project>/<topic>      a topic of one project
 //   /account                                  the list of the account topics
-//   /account/<topic>                          a topic of the account (profile, notifications, security)
+//   /account/<topic>                          a topic of the account (profile, notifications, security, api-tokens)
 // `named` is what the desk calls the place: "" for the list of the workspace, "account" for the list of the account,
 // otherwise the topic.
-const accountTopics = new Set(["profile", "notifications", "security"]);
+const accountTopics = new Set(["profile", "notifications", "security", "api-tokens"]);
 const segment = (value: string) => encodeURIComponent(value);
 
 export function settingsPath(named: string, project: string | null = null): string {
