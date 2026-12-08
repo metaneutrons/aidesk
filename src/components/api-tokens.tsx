@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { z } from "zod";
+import { Actions, Group, Row } from "./form";
 
 const tokenSchema = z.object({
   id: z.uuid(),
@@ -35,8 +36,6 @@ export function ApiTokens({ scope }: { scope: "own" | "all" }) {
   const t = useTranslations();
   const locale = useLocale();
   const titleId = useId();
-  const nameId = useId();
-  const lifetimeId = useId();
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState("");
@@ -46,20 +45,20 @@ export function ApiTokens({ scope }: { scope: "own" | "all" }) {
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const list = scope === "own" ? "/api/v1/me/api-tokens" : "/api/v1/api-tokens";
+  const listPath = scope === "own" ? "/api/v1/me/api-tokens" : "/api/v1/api-tokens";
   const format = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }),
     [locale],
   );
 
   const load = useCallback(async () => {
-    const response = await fetch(list, { credentials: "same-origin", cache: "no-store" }).catch(
+    const response = await fetch(listPath, { credentials: "same-origin", cache: "no-store" }).catch(
       () => null,
     );
     const parsed = await readJson(response, z.array(tokenSchema));
     setTokens(parsed);
     setFailed(parsed === null);
-  }, [list]);
+  }, [listPath]);
 
   useEffect(() => {
     void load();
@@ -110,28 +109,113 @@ export function ApiTokens({ scope }: { scope: "own" | "all" }) {
         ? "apiTokenExpired"
         : "apiTokenActive";
 
+  const list =
+    tokens === null && !failed ? (
+      <p className="muted">{t("apiTokensLoading")}</p>
+    ) : failed ? (
+      <p className="error" role="alert">
+        {t("apiTokensLoadError")}
+      </p>
+    ) : tokens?.length === 0 ? (
+      <p className="muted">{t("apiTokensEmpty")}</p>
+    ) : (
+      <ul className="token-list">
+        {tokens?.map((token) => (
+          <li key={token.id}>
+            <strong>{token.name}</strong>
+            <code>aidesk_pat_{token.hint}…</code>
+            {token.userName && (
+              <span>
+                {token.userName} · {token.userEmail}
+              </span>
+            )}
+            <span>{t(state(token))}</span>
+            <span>{t("apiTokenExpires", { date: format.format(new Date(token.expiresAt)) })}</span>
+            <span>
+              {token.lastUsedAt
+                ? t("operatorDeviceLastUsed", { date: format.format(new Date(token.lastUsedAt)) })
+                : t("operatorDeviceNeverUsed")}
+            </span>
+            {state(token) === "apiTokenActive" && (
+              <button
+                className="secondary"
+                type="button"
+                aria-label={`${t("apiTokenRevoke")}: ${token.name}`}
+                disabled={revoking !== null}
+                onClick={() => void revoke(token)}
+              >
+                {t(revoking === token.id ? "apiTokenRevoking" : "apiTokenRevoke")}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    );
+
   return (
-    <section className="connections operator-device-pairing" aria-labelledby={titleId}>
-      <header className="operator-pairing-heading">
-        <div>
-          <h3 id={titleId}>{t(scope === "own" ? "apiTokensTitle" : "apiTokensAllTitle")}</h3>
-          <p className="muted">{t(scope === "own" ? "apiTokensHint" : "apiTokensAllHint")}</p>
-        </div>
-      </header>
+    <section className="connections tokens" aria-labelledby={titleId}>
+      {/* In the account the topic itself is called API tokens; on the page of the keys it is one section of several. */}
+      <h3 id={titleId} className={scope === "own" ? "visually-hidden" : undefined}>
+        {t(scope === "own" ? "apiTokensTitle" : "apiTokensAllTitle")}
+      </h3>
+      <p className="muted">{t(scope === "own" ? "apiTokensHint" : "apiTokensAllHint")}</p>
       {error && (
         <p className="error" role="alert">
           {t(error)}
         </p>
       )}
+      {list}
       {scope === "own" && (
-        <div className="operator-pairing-flow">
-          {created ? (
-            <div className="operator-pairing-challenge" role="status">
-              <p>
-                <strong>{t("apiTokenShownOnce")}</strong>
-              </p>
-              <p className="operator-pairing-code">
-                <code>{created}</code>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <Group title={t("apiTokenCreate")}>
+            <Row label={t("apiTokenName")}>
+              {(props) => (
+                <input
+                  {...props}
+                  value={name}
+                  maxLength={100}
+                  required
+                  onChange={(event) => {
+                    setName(event.target.value);
+                  }}
+                />
+              )}
+            </Row>
+            <Row label={t("apiTokenLifetime")}>
+              {(props) => (
+                <select
+                  {...props}
+                  value={days}
+                  onChange={(event) => {
+                    const chosen = lifetimes.find((value) => String(value) === event.target.value);
+                    if (chosen) setDays(chosen);
+                  }}
+                >
+                  {lifetimes.map((value) => (
+                    <option key={value} value={value}>
+                      {t("apiTokenDays", { days: value })}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Row>
+          </Group>
+          <Actions>
+            <button className="primary" type="submit" disabled={creating || !name.trim()}>
+              {t(creating ? "apiTokenCreating" : "apiTokenCreate")}
+            </button>
+          </Actions>
+          {created && (
+            <div className="issued-token" role="status">
+              <p>{t("apiTokenShownOnce")}</p>
+              <code>{created}</code>
+              <div className="issued-token-actions">
                 <button
                   type="button"
                   className="secondary"
@@ -143,114 +227,20 @@ export function ApiTokens({ scope }: { scope: "own" | "all" }) {
                 >
                   {t(copied ? "apiTokenCopied" : "apiTokenCopy")}
                 </button>
-              </p>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setCreated(null);
-                }}
-              >
-                {t("apiTokenDone")}
-              </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setCreated(null);
+                  }}
+                >
+                  {t("apiTokenDone")}
+                </button>
+              </div>
             </div>
-          ) : (
-            <form
-              className="api-token-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void create();
-              }}
-            >
-              <label htmlFor={nameId}>{t("apiTokenName")}</label>
-              <input
-                id={nameId}
-                value={name}
-                maxLength={100}
-                required
-                onChange={(event) => {
-                  setName(event.target.value);
-                }}
-              />
-              <label htmlFor={lifetimeId}>{t("apiTokenLifetime")}</label>
-              <select
-                id={lifetimeId}
-                value={days}
-                onChange={(event) => {
-                  const chosen = lifetimes.find((value) => String(value) === event.target.value);
-                  if (chosen) setDays(chosen);
-                }}
-              >
-                {lifetimes.map((value) => (
-                  <option key={value} value={value}>
-                    {t("apiTokenDays", { days: value })}
-                  </option>
-                ))}
-              </select>
-              <button className="primary" type="submit" disabled={creating || !name.trim()}>
-                {t(creating ? "apiTokenCreating" : "apiTokenCreate")}
-              </button>
-            </form>
           )}
-        </div>
+        </form>
       )}
-      <div className="operator-paired-devices">
-        {tokens === null && !failed && <p className="muted">{t("apiTokensLoading")}</p>}
-        {failed && (
-          <p className="error" role="alert">
-            {t("apiTokensLoadError")}
-          </p>
-        )}
-        {tokens?.length === 0 && <p className="muted">{t("apiTokensEmpty")}</p>}
-        {tokens && tokens.length > 0 && (
-          <ul className="operator-paired-device-list">
-            {tokens.map((token) => (
-              <li key={token.id}>
-                <div className="operator-paired-device-info">
-                  <strong>
-                    {token.name} <code>aidesk_pat_{token.hint}…</code>
-                  </strong>
-                  {token.userName && (
-                    <span>
-                      {token.userName} · {token.userEmail}
-                    </span>
-                  )}
-                  <span
-                    className={
-                      state(token) === "apiTokenActive"
-                        ? "operator-device-active"
-                        : "operator-device-revoked"
-                    }
-                  >
-                    {t(state(token))}
-                  </span>
-                  <span>
-                    {t("apiTokenExpires", { date: format.format(new Date(token.expiresAt)) })}
-                  </span>
-                  <span>
-                    {token.lastUsedAt
-                      ? t("operatorDeviceLastUsed", {
-                          date: format.format(new Date(token.lastUsedAt)),
-                        })
-                      : t("operatorDeviceNeverUsed")}
-                  </span>
-                </div>
-                {state(token) === "apiTokenActive" && (
-                  <button
-                    className="secondary"
-                    type="button"
-                    aria-label={`${t("apiTokenRevoke")}: ${token.name}`}
-                    disabled={revoking !== null}
-                    onClick={() => void revoke(token)}
-                  >
-                    {t(revoking === token.id ? "apiTokenRevoking" : "apiTokenRevoke")}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </section>
   );
 }
