@@ -308,7 +308,7 @@ describe("the APNs transport", () => {
       { number: 42, subject: `  Test\n${"😊".repeat(250)}  ` },
     );
     expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
-      aps: { alert: { title: "AIdesk", body: `#42 · Test ${"😊".repeat(175)}` } },
+      aps: { alert: { title: "aidesk", body: `#42 · Test ${"😊".repeat(175)}` } },
     });
   });
   it("uses the sender address as a subtitle only when supplied", async () => {
@@ -329,7 +329,7 @@ describe("the APNs transport", () => {
     );
     expect(JSON.parse(provider.captured.sentBody ?? "")).toEqual({
       aps: {
-        alert: { title: "AIdesk", subtitle: "sender@example.test", body: "#42 · Support request" },
+        alert: { title: "aidesk", subtitle: "sender@example.test", body: "#42 · Support request" },
       },
     });
   });
@@ -387,7 +387,7 @@ describe("the APNs transport", () => {
       "apns-collapse-id": "refresh",
     });
     expect(JSON.parse(captured.body ?? "")).toEqual({
-      aps: { alert: { title: "AIdesk", "loc-key": "aidesk.push.new_ticket" } },
+      aps: { alert: { title: "aidesk", "loc-key": "aidesk.push.new_ticket" } },
     });
 
     const rawAuthorization = captured.headers?.authorization;
