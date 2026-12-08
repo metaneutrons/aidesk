@@ -254,8 +254,10 @@ Workspace settings contain SSO, people/roles and instance-wide administration;
 project settings contain identities, portal, design, integrations and automation.
 The settings are a list of topics (groups Workspace and Project) beside one topic at
 a time, as in the system settings of a Mac; on a narrow screen the list and the topic
-follow each other. A topic has an address (`/?settings=<topic>`, with `&project=<id>`
-for a project topic), so it can be linked and the back button works. The project is
+follow each other. A topic has an address of its own, a path without a query
+(`/settings/<topic>`, `/settings/projects/<id>/<topic>` for a project topic, `/settings` for the
+list), so it can be linked and the back button works. Addresses of the old form
+(`/?settings=<topic>&project=<id>`) are redirected to the path. The project is
 chosen once for all topics of the group Project instead of repeating every section for
 every project. A project is made by the owner in the topic Projects (a project is made
 rarely, and the settings are where projects are managed), not by a button in the header
@@ -267,9 +269,9 @@ shown to them.
 The account of the person (Profile, Notifications, Sign-in and security) is not part of
 the settings: it is behind the name at the bottom of the menu (in the panel of the last
 tab on a narrow screen) and is the same kind of view, a list of three topics beside one
-topic. Its topics keep their addresses (`/?settings=profile`, `notifications`,
-`security`), and `/?settings=account` is its list; the settings of the workspace have
-the empty value (`/?settings=`) for theirs. An address of the settings of the workspace
+topic. Its topics have the addresses `/account/profile`, `/account/notifications` and
+`/account/security`, and `/account` is its list. A page that needs a sign-in shows the
+sign-in at its own address and comes back to it, so no address carries `?next=`. An address of the settings of the workspace
 shows the account to a person who has none of them. The browser's back and forward
 buttons lead from one area to the other, because the area is taken from the address.
 Permissions have project and function granularity. Role presets start simple,

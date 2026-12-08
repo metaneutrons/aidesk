@@ -24,7 +24,7 @@ test("opens operational status from a legacy work health settings link", async (
   signIn,
 }) => {
   await signIn();
-  await page.goto("/?settings=work");
+  await page.goto("/settings/work");
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Operational status" })).toBeVisible();
   await expect(page).toHaveURL("/");

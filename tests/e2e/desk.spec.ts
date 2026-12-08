@@ -14,7 +14,9 @@ test("rejects a wrong password and opens a deep-linked ticket after sign-in", as
 }) => {
   const ticket = desk.projects.alpha.tickets[0];
   await page.goto(`/?ticket=${ticket}`);
-  await expect(page).toHaveURL(/\/login\?next=/);
+  // The old address moves to the path of the ticket, which shows the sign-in in place.
+  await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}$`));
+  await expect(page.getByRole("heading", { name: "Sign in to aidesk" })).toBeVisible();
   await openPasswordSignIn(page);
   await page.getByLabel("Email address").fill(desk.email);
   await page.getByLabel("Password").fill("wrong-password-for-e2e");
