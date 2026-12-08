@@ -1113,6 +1113,7 @@ export const operatorDrafts = pgTable(
 );
 
 export { devicePairingAttempts, devicePairingChallenges, pairedDevices } from "./device-schema";
+export { apiTokens } from "./api-token-schema";
 
 export const operatorSuggestions = pgTable("operator_suggestion", {
   ticketId: uuid("ticket_id")
