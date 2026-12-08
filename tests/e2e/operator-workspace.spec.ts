@@ -16,7 +16,7 @@ test("pairs an Apple device, cancels an unused code, and revokes a redeemed devi
   await page.goto("/account/devices");
   const pair = page.getByRole("button", { name: "Pair another device" });
   await pair.click();
-  const link = page.getByRole("link", { name: "Open in AIdesk for Mac" });
+  const link = page.getByRole("link", { name: "Open in aidesk for Mac" });
   await expect(link).toHaveAttribute("href", /^aidesk:\/\/pair\?server=/);
   const old = new URL((await link.getAttribute("href")) ?? "");
   await expect(page.getByRole("img", { name: "Device pairing QR code" })).toBeVisible();
