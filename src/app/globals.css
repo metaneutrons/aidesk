@@ -1679,6 +1679,12 @@ label {
     border-radius: 8px;
     overflow-wrap: anywhere;
 }
+.issued-token-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
 .visually-hidden {
     position: absolute;
     width: 1px;
