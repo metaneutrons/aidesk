@@ -72,7 +72,7 @@ test.describe("workspace push setup on mobile", () => {
       await route.fulfill({ status: 200, json: current });
     });
 
-    await page.goto("/?settings=workspace");
+    await page.goto("/settings/workspace");
     const section = page.getByRole("region", { name: "Apple push delivery" });
     await expect(section).toBeVisible();
     await expect(section.getByRole("radio", { name: "Off" })).toBeChecked();
@@ -152,7 +152,7 @@ test("registers the hosted relay again only after an owner clicks", async ({ pag
     await route.fulfill({ status: 200, json: state });
   });
 
-  await page.goto("/?settings=workspace");
+  await page.goto("/settings/workspace");
   const section = page.getByRole("region", { name: "Apple push delivery" });
   await expect(section.getByRole("radio", { name: /Free hosted service/ })).toBeChecked();
   const reregister = section.getByRole("button", { name: "Register hosted relay again" });
@@ -199,7 +199,7 @@ test("detects a concurrent change and reloads the current push settings", async 
     await route.fulfill({ status: 409, json: { error: "conflict" } });
   });
 
-  await page.goto("/?settings=workspace");
+  await page.goto("/settings/workspace");
   const section = page.getByRole("region", { name: "Apple push delivery" });
   await expect(section.getByRole("radio", { name: "Off" })).toBeChecked();
   await section.getByRole("radio", { name: /Free hosted service/ }).check();
@@ -243,7 +243,7 @@ test("retries a failed configuration load and a failed save", async ({ page, sig
     await route.fulfill({ status: 200, json: state });
   });
 
-  await page.goto("/?settings=workspace");
+  await page.goto("/settings/workspace");
   const loadFailure = page.getByRole("region", { name: "Apple push delivery" });
   await expect(loadFailure.getByRole("alert")).toBeVisible();
   const failedGetAttempts = getAttempts;

@@ -53,3 +53,48 @@ export function ticketIdFromPath(pathname: string): string | null {
     return null;
   }
 }
+
+// The settings and the account have addresses of their own, without a query:
+//   /settings                                 the list of the workspace settings
+//   /settings/<topic>                         a topic of the workspace
+//   /settings/projects/<project>/<topic>      a topic of one project
+//   /account                                  the list of the account topics
+//   /account/<topic>                          a topic of the account (profile, notifications, security)
+// `named` is what the desk calls the place: "" for the list of the workspace, "account" for the list of the account,
+// otherwise the topic.
+const accountTopics = new Set(["profile", "notifications", "security"]);
+const segment = (value: string) => encodeURIComponent(value);
+
+export function settingsPath(named: string, project: string | null = null): string {
+  if (named === "") return "/settings";
+  if (named === "account") return "/account";
+  if (accountTopics.has(named)) return `/account/${segment(named)}`;
+  if (project) return `/settings/projects/${segment(project)}/${segment(named)}`;
+  return `/settings/${segment(named)}`;
+}
+
+export function settingsFromPath(
+  pathname: string,
+): { named: string; project: string | null } | null {
+  const parts = pathname.replace(/\/+$/, "").split("/").slice(1);
+  let decoded: string[];
+  try {
+    decoded = parts.map((part) => decodeURIComponent(part));
+  } catch {
+    return null;
+  }
+  if (decoded.some((part) => part === "" || /[\\/?#]/.test(part))) return null;
+  const [area, first, second, third] = decoded;
+  if (area === "account") {
+    if (first === undefined) return { named: "account", project: null };
+    return decoded.length === 2 && accountTopics.has(first)
+      ? { named: first, project: null }
+      : null;
+  }
+  if (area !== "settings") return null;
+  if (first === undefined) return { named: "", project: null };
+  if (decoded.length === 2) return { named: first, project: null };
+  if (first === "projects" && second && third && decoded.length === 4)
+    return { named: third, project: second };
+  return null;
+}

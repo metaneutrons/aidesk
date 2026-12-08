@@ -33,6 +33,18 @@ export function Login({
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     setHydrated(true);
+    // What the sign-in plugin (error) or an old link (next, sso) appended is taken off the address.
+    const search = new URLSearchParams(window.location.search);
+    const appended = ["next", "sso", "error", "error_description"].filter((key) => search.has(key));
+    if (appended.length > 0) {
+      for (const key of appended) search.delete(key);
+      const rest = search.toString();
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash,
+      );
+    }
   }, []);
   async function post(path: string, body: object): Promise<Response> {
     return fetch(`/api/auth${path}`, {
@@ -50,7 +62,8 @@ export function Login({
         const response = await post("/sign-in/sso", {
           ...(providerId === undefined ? { email } : { providerId }),
           callbackURL: returnTo,
-          errorCallbackURL: `/login?sso=failed&next=${encodeURIComponent(returnTo)}`,
+          // A failure comes back to the same page, where the sign-in is shown with its message.
+          errorCallbackURL: returnTo,
         });
         if (!response.ok) throw new Error("sign_in_failed");
         const data: unknown = await response.json();

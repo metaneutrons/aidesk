@@ -37,7 +37,13 @@ import { useInbox } from "./use-inbox";
 import { calendarOf } from "../domain/business-hours";
 import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
-import { pathWithSearch, ticketIdFromPath, ticketUrl } from "../domain/navigation";
+import {
+  pathWithSearch,
+  ticketIdFromPath,
+  ticketUrl,
+  settingsFromPath,
+  settingsPath,
+} from "../domain/navigation";
 import { actions, type Grant } from "../domain/permissions";
 import { latestIncomingLanguage } from "../domain/translation";
 import { Assignment } from "./assignment";
@@ -316,12 +322,8 @@ export function Desk({
   const [entry, setEntry] = useState(initialSettings);
   const settingsAddress = useRef(
     initialSettings
-      ? (() => {
-          const query = new URLSearchParams({ settings: initialSettings.topic ?? "" });
-          if (initialSettings.project) query.set("project", initialSettings.project);
-          return `/?${query.toString()}`;
-        })()
-      : "/?settings=",
+      ? settingsPath(initialSettings.topic ?? "", initialSettings.project)
+      : settingsPath(""),
   );
   useEffect(() => {
     const updateAddress = (event: Event) => {
@@ -365,7 +367,7 @@ export function Desk({
   // The settings and the account have their own address (see settings.tsx).
   useEffect(() => {
     const search = new URLSearchParams(window.location.search);
-    const named = search.get("settings");
+    const named = settingsFromPath(window.location.pathname)?.named ?? null;
     const wanted = view === "account" ? "account" : view === "settings" ? "workspace" : null;
     const here = named === null ? null : areaOf(named === "" ? null : named);
     if (!keepsTicketAddress && ticketIdFromPath(window.location.pathname)) {
@@ -373,22 +375,18 @@ export function Desk({
       const destination =
         wanted === null
           ? pathWithSearch("/", search)
-          : wanted === "account"
-            ? "/?settings=account"
-            : "/?settings=";
+          : settingsPath(wanted === "account" ? "account" : "");
       window.history.pushState(null, "", destination);
       return;
     }
     if (wanted !== null && here !== wanted) {
-      const destination = wanted === "account" ? "/?settings=account" : "/?settings=";
+      const destination = settingsPath(wanted === "account" ? "account" : "");
       window.history.replaceState(null, "", destination);
       settingsAddress.current = destination;
     }
     if (wanted === null && here !== null) {
       const location = window.location;
       const ticketId = ticketIdFromPath(location.pathname);
-      search.delete("settings");
-      search.delete("project");
       const destination = ticketId ? ticketUrl(ticketId, search) : pathWithSearch("/", search);
       window.history.replaceState(null, "", destination);
     }
@@ -399,7 +397,7 @@ export function Desk({
   useEffect(() => {
     const follow = () => {
       const ticketId = ticketIdFromPath(window.location.pathname);
-      const named = new URLSearchParams(window.location.search).get("settings");
+      const named = settingsFromPath(window.location.pathname)?.named ?? null;
       const current = viewRef.current;
       const next = ticketId
         ? "inbox"
@@ -1220,7 +1218,7 @@ export function Desk({
                     {t(operator.owner ? "noProjectsOwner" : "noProjectsOther")}
                   </p>
                   {operator.owner && (
-                    <a className="primary" href="/?settings=projects">
+                    <a className="primary" href={settingsPath("projects")}>
                       {t("noProjectsAction")}
                     </a>
                   )}

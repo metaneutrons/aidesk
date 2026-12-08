@@ -1,4 +1,5 @@
 "use client";
+import { settingsPath } from "../domain/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -716,18 +717,12 @@ export function AiProfiles({
                   </div>
                 )}
                 <nav aria-label={t("aiPromptSettingsLinks")}>
-                  <a href={`/?settings=texts&project=${encodeURIComponent(projectId)}`}>
-                    {t("aiOpenTexts")}
-                  </a>
+                  <a href={settingsPath("texts", projectId)}>{t("aiOpenTexts")}</a>
                   {workspaceEnabled && (
-                    <a href={`/?settings=general&project=${encodeURIComponent(projectId)}`}>
-                      {t("aiOpenGeneral")}
-                    </a>
+                    <a href={settingsPath("general", projectId)}>{t("aiOpenGeneral")}</a>
                   )}
                   {canManageConnections && (
-                    <a href={`/?settings=connections&project=${encodeURIComponent(projectId)}`}>
-                      {t("aiOpenConnections")}
-                    </a>
+                    <a href={settingsPath("connections", projectId)}>{t("aiOpenConnections")}</a>
                   )}
                 </nav>
               </details>

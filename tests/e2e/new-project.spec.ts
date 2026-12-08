@@ -159,7 +159,7 @@ test("tells a person without any project that the owner creates them, and offers
     await expect(operator.getByRole("link", { name: "Create the first project" })).toHaveCount(0);
     await expect(operator.getByRole("button", { name: "New project" })).toHaveCount(0);
     expect((await scan(operator)).violations.map((violation) => violation.id)).toEqual([]);
-    await operator.goto("/?settings=projects");
+    await operator.goto("/settings/projects");
     await expect(operator.getByRole("button", { name: "New project" })).toHaveCount(0);
     await context.close();
   } finally {

@@ -19,7 +19,19 @@ const config: NextConfig = {
   // a page of its own would be a different route, and the refresh would mount the whole desk anew.
   rewrites() {
     return Promise.resolve({
-      beforeFiles: [{ source: "/tickets/:ticketId", destination: "/?deskTicket=:ticketId" }],
+      // The settings and the account are paths of the desk too (see settingsPath in src/domain/navigation.ts); the
+      // marker deskRouted tells the page that the address already is a path, so that an old query is redirected.
+      beforeFiles: [
+        { source: "/tickets/:ticketId", destination: "/?deskTicket=:ticketId" },
+        { source: "/settings", destination: "/?settings=&deskRouted=1" },
+        {
+          source: "/settings/projects/:project/:topic",
+          destination: "/?settings=:topic&project=:project&deskRouted=1",
+        },
+        { source: "/settings/:topic", destination: "/?settings=:topic&deskRouted=1" },
+        { source: "/account", destination: "/?settings=account&deskRouted=1" },
+        { source: "/account/:topic", destination: "/?settings=:topic&deskRouted=1" },
+      ],
       afterFiles: [],
       fallback: [],
     });

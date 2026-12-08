@@ -27,10 +27,10 @@ test("opens the account from the name at the bottom of the menu and keeps it out
   // Nothing of the settings of the workspace is in this list.
   await expect(list.getByRole("link", { name: "People" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
-  await expect(page).toHaveURL(/\/\?settings=account$/);
+  await expect(page).toHaveURL(/\/account$/);
   await list.getByRole("link", { name: "Notifications" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
-  await expect(page).toHaveURL(/\/\?settings=notifications$/);
+  await expect(page).toHaveURL(/\/account\/notifications$/);
   expect((await scan(page)).violations.map((violation) => violation.id)).toEqual([]);
   // The settings do not hold the account any more.
   await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();
@@ -45,12 +45,12 @@ test("keeps the addresses of the topics, and the back button leads from one area
   signIn,
 }) => {
   await signIn();
-  await page.goto("/?settings=security");
+  await page.goto("/account/security");
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Sign-in and security" })).toBeVisible();
-  await page.goto("/?settings=notifications");
+  await page.goto("/account/notifications");
   await expect(page.getByRole("heading", { level: 2, name: "Notifications" })).toBeVisible();
-  await page.goto("/?settings=people");
+  await page.goto("/settings/people");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "People" })).toBeVisible();
   // From the settings to the account and back with the browser's buttons.
@@ -59,22 +59,22 @@ test("keeps the addresses of the topics, and the back button leads from one area
   await page.getByRole("link", { name: "Sign-in and security" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Sign-in and security" })).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/\?settings=account$/);
+  await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   // Back from the account over the border of the areas: the settings topic that was open before is the entry that is left.
-  await page.goto("/?settings=");
+  await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await page.getByRole("link", { name: "Limits and controls", exact: true }).click();
-  await expect(page).toHaveURL(/\/\?settings=workspace$/);
+  await expect(page).toHaveURL(/\/settings\/workspace$/);
   await openAccount(page);
-  await expect(page).toHaveURL(/\/\?settings=account$/);
+  await expect(page).toHaveURL(/\/account$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/\?settings=$/);
+  await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   // The list of the area is not a topic of the other.
-  await page.goto("/?settings=account");
+  await page.goto("/account");
   await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
@@ -113,7 +113,7 @@ test.describe("on a narrow screen", () => {
     await back.click();
     await expect(list).toBeVisible();
     // The address of the list shows the list, not a topic, and a reload keeps it so.
-    await page.goto("/?settings=account");
+    await page.goto("/account");
     await expect(list).toBeVisible();
     await expect(page.locator(".settings-detail")).toBeHidden();
     await page.getByRole("button", { name: "Show folders" }).click();

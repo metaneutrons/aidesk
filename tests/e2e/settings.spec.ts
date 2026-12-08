@@ -17,7 +17,7 @@ test("keeps the person form after the server rejects an operator", async ({ page
     }
     await route.continue();
   });
-  await page.goto("/?settings=people");
+  await page.goto("/settings/people");
   const form = page
     .locator("form")
     .filter({ has: page.getByRole("heading", { name: "Add operator" }) });
@@ -45,7 +45,7 @@ test("shows a retry when the operator directory cannot be loaded", async ({ page
     }
     await route.continue();
   });
-  await page.goto("/?settings=people");
+  await page.goto("/settings/people");
   await expect(page.locator(".settings-detail-body").getByRole("alert")).toContainText(
     "This section could not be loaded.",
   );
@@ -60,7 +60,7 @@ test("requires a deliberate project choice for an invalid settings link", async 
   signIn,
 }) => {
   await signIn();
-  await page.goto(`/?settings=general&project=${randomUUID()}`);
+  await page.goto(`/settings/projects/${randomUUID()}/general`);
   await expect(page.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
   const projectRequired = page.locator(".settings-project-required");
   await expect(projectRequired.getByRole("alert")).toHaveText(
@@ -68,7 +68,7 @@ test("requires a deliberate project choice for an invalid settings link", async 
   );
   await expect(projectRequired).toBeVisible();
   await projectRequired.getByLabel("Project").selectOption(desk.projects.alpha.id);
-  await expect(page).toHaveURL(new RegExp(`project=${desk.projects.alpha.id}`));
+  await expect(page).toHaveURL(new RegExp(`/settings/projects/${desk.projects.alpha.id}/general$`));
   await expect(page.locator(".settings-project-required")).toHaveCount(0);
   await expect(
     page.locator(".settings-detail-head").getByText(desk.projects.alpha.name, { exact: true }),
@@ -81,7 +81,7 @@ test("does not fall back when a readable project lacks the requested settings to
   signIn,
 }) => {
   await signIn();
-  await page.goto(`/?settings=general&project=${desk.projects.beta.id}`);
+  await page.goto(`/settings/projects/${desk.projects.beta.id}/general`);
   await expect(page.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
   const projectRequired = page.locator(".settings-project-required");
   await expect(projectRequired.getByRole("alert")).toHaveText(
@@ -89,7 +89,7 @@ test("does not fall back when a readable project lacks the requested settings to
   );
   await expect(page.getByLabel("Project badge")).toHaveCount(0);
   await projectRequired.getByLabel("Project").selectOption(desk.projects.alpha.id);
-  await expect(page).toHaveURL(new RegExp(`settings=general&project=${desk.projects.alpha.id}`));
+  await expect(page).toHaveURL(new RegExp(`/settings/projects/${desk.projects.alpha.id}/general$`));
   await expect(page.getByLabel("Project badge")).toBeVisible();
 });
 
@@ -142,7 +142,7 @@ test("keeps mail design drafts and previews scoped to the selected project and v
     .getByRole("link", { name: "General", exact: true })
     .click();
   expect(promptTypes).toEqual(["confirm"]);
-  await expect(page).toHaveURL(new RegExp(`settings=design&project=${desk.projects.alpha.id}`));
+  await expect(page).toHaveURL(new RegExp(`/settings/projects/${desk.projects.alpha.id}/design$`));
   await expect(section).toBeVisible();
   await expect(form.getByLabel("Header text (English)", { exact: true })).toHaveValue(alphaHeader);
 });
@@ -210,7 +210,7 @@ test.describe("people on a phone", () => {
     signIn,
   }) => {
     await signIn();
-    await page.goto("/?settings=");
+    await page.goto("/settings");
     const list = page.getByRole("complementary", { name: "Topics" });
     const people = list.getByRole("link", { name: "People" });
     await people.click();
@@ -281,9 +281,9 @@ test("an operator added in settings signs in through SSO with the granted access
     await expect(menu.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
     await operator.getByRole("button", { name: `Account of Invited ${desk.run}` }).click();
     await expect(operator.getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
-    await operator.goto("/?settings=people");
+    await operator.goto("/settings/people");
     await expect(operator.getByRole("heading", { level: 2, name: "Profile" })).toBeVisible();
-    await expect(operator).toHaveURL(/\/\?settings=account$/);
+    await expect(operator).toHaveURL(/\/account$/);
     await context.close();
   } finally {
     await deleteIdpUser(email);

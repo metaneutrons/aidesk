@@ -24,7 +24,13 @@ import { DomainError } from "../src/server/errors";
 import english from "../src/i18n/en.json";
 import german from "../src/i18n/de.json";
 import { validateCatalog } from "../src/domain/catalogs";
-import { safeReturnTo, ticketIdFromPath, ticketUrl } from "../src/domain/navigation";
+import {
+  safeReturnTo,
+  settingsFromPath,
+  settingsPath,
+  ticketIdFromPath,
+  ticketUrl,
+} from "../src/domain/navigation";
 describe("login destinations", () => {
   it("preserves local ticket links and rejects external, malformed or non-string targets", () => {
     expect(safeReturnTo("/?ticket=123#reply")).toBe("/?ticket=123#reply");
@@ -71,6 +77,42 @@ describe("login destinations", () => {
       expect(ticketIdFromPath(path)).toBeNull();
   });
 });
+describe("settings addresses", () => {
+  it("gives every place of the settings and the account a path without a query, and reads it back", () => {
+    const places: [string, string | null, string][] = [
+      ["", null, "/settings"],
+      ["keys", null, "/settings/keys"],
+      ["projects", null, "/settings/projects"],
+      ["general", "p-1", "/settings/projects/p-1/general"],
+      ["account", null, "/account"],
+      ["security", null, "/account/security"],
+      ["notifications", "p-1", "/account/notifications"],
+    ];
+    for (const [named, project, path] of places) {
+      expect(settingsPath(named, project)).toBe(path);
+      expect(settingsFromPath(path)).toEqual({
+        named,
+        project: path.startsWith("/settings/projects/") ? project : null,
+      });
+    }
+    expect(settingsFromPath("/settings/")).toEqual({ named: "", project: null });
+    expect(settingsPath("a b")).toBe("/settings/a%20b");
+  });
+
+  it("is not a settings place for other paths or ones that do not fit", () => {
+    for (const path of [
+      "/",
+      "/tickets/1",
+      "/settings/a/b",
+      "/settings/projects/p/general/x",
+      "/account/keys",
+      "/account/security/x",
+      "/settings/%E0%A4%A",
+    ])
+      expect(settingsFromPath(path)).toBeNull();
+  });
+});
+
 describe("project authorization", () => {
   const owner: Principal = {
     id: "owner",
