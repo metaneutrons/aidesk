@@ -42,10 +42,13 @@ updates:
       # dependencies and the gitrepo standard accept (docs/development.md).
       - dependency-name: typescript
         versions: ['>=6.1']
-      # Firefox 159 in Playwright 1.65 crashes during accessibility scans.
+      # Firefox 159 in Playwright 1.65 crashes the page as soon as a script reads
+      # ariaLabelledByElements, which axe does in every accessibility scan
+      # (Mozilla bug 2090055). Listing single patch releases let 1.65.2 through,
+      # so the whole minor line stays out until a release ships a fixed Firefox.
       # https://github.com/microsoft/playwright/issues/43967
       - dependency-name: "@playwright/test"
-        versions: ['1.65.0', '1.65.1']
+        versions: ['1.65.x']
 
   # Not in the template: the Dockerfile and Compose files pin base and service
   # images by digest. Only default-days is set, because an unsupported cooldown
