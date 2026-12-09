@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { Check, Trash2 } from "lucide-react";
+import { Check, RotateCcw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 interface Ticket {
@@ -101,6 +101,69 @@ function CloseTicket({
   );
 }
 
+// Opening a resolved ticket again asks nothing: it can be resolved again at
+// once, and no message goes out. A ticket that changed meanwhile is reloaded.
+function ReopenTicket({
+  ticket,
+  compact,
+  onChanged,
+}: {
+  ticket: Ticket;
+  compact: boolean;
+  onChanged: () => void;
+}) {
+  const t = useTranslations();
+  const [problem, setProblem] = useState<"stale" | "error" | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const label = t("reopenTicketButton");
+
+  async function reopen() {
+    if (submitting) return;
+    setSubmitting(true);
+    setProblem(null);
+    try {
+      const response = await fetch(`/api/v1/tickets/${ticket.id}/status`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "open", expectedRevision: ticket.revision }),
+      });
+      if (response.ok) {
+        onChanged();
+      } else if (response.status === 409) {
+        setProblem("stale");
+        onChanged();
+      } else {
+        setProblem("error");
+      }
+    } catch {
+      setProblem("error");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={compact ? "icon-button" : "secondary"}
+        aria-label={compact ? t("reopenTicketNamed", { subject: ticket.subject }) : undefined}
+        title={compact ? label : undefined}
+        disabled={submitting}
+        onClick={() => void reopen()}
+      >
+        <RotateCcw size={16} aria-hidden="true" />
+        {!compact && <span className="ticket-action-label">{label}</span>}
+      </button>
+      {problem && (
+        <span className="error" role="alert">
+          {t(problem === "stale" ? "reopenTicketStale" : "error")}
+        </span>
+      )}
+    </>
+  );
+}
+
 function MoveTicketToTrash({
   ticket,
   compact,
@@ -192,6 +255,7 @@ function MoveTicketToTrash({
 export function TicketQuickActions({
   ticket,
   canClose,
+  canReopen = false,
   canTrash,
   compact = false,
   onClosed,
@@ -199,15 +263,18 @@ export function TicketQuickActions({
 }: {
   ticket: Ticket;
   canClose: boolean;
+  /** The ticket is resolved and the operator may open it again. */
+  canReopen?: boolean;
   canTrash: boolean;
   compact?: boolean;
   onClosed: () => void;
   onTrashed: () => void;
 }) {
-  if (!canClose && !canTrash) return null;
+  if (!canClose && !canReopen && !canTrash) return null;
   return (
     <div className={compact ? "ticket-quick-actions compact" : "ticket-quick-actions"}>
       {canClose && <CloseTicket ticket={ticket} compact={compact} onChanged={onClosed} />}
+      {canReopen && <ReopenTicket ticket={ticket} compact={compact} onChanged={onClosed} />}
       {canTrash && <MoveTicketToTrash ticket={ticket} compact={compact} onTrashed={onTrashed} />}
     </div>
   );

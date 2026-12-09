@@ -1609,6 +1609,10 @@ export function Desk({
                                   ticket.status !== "resolved" &&
                                   closableProjectIds.includes(ticket.projectId)
                                 }
+                                canReopen={
+                                  ticket.status === "resolved" &&
+                                  closableProjectIds.includes(ticket.projectId)
+                                }
                                 canTrash={erasableProjectIds.includes(ticket.projectId)}
                                 onClosed={() => {
                                   refreshTicket(ticket.id);
@@ -1709,6 +1713,11 @@ export function Desk({
                         ticket={conversation.ticket}
                         canClose={
                           conversation.ticket.status !== "resolved" &&
+                          !conversation.ticket.junkAt &&
+                          conversation.actions.includes("ticket.resolve")
+                        }
+                        canReopen={
+                          conversation.ticket.status === "resolved" &&
                           !conversation.ticket.junkAt &&
                           conversation.actions.includes("ticket.resolve")
                         }
