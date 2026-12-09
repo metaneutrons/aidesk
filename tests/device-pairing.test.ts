@@ -340,7 +340,7 @@ describe("human device pairing", () => {
   });
 
   describe("demonstration code", () => {
-    const code = "demo_" + run + "_".repeat(24);
+    const code = "demo_" + run + "_".repeat(9);
     const saved = {
       code: process.env.DEMO_PAIRING_CODE,
       email: process.env.DEMO_OPERATOR_EMAIL,
@@ -405,6 +405,15 @@ describe("human device pairing", () => {
       configure({ code, isolated: "true" });
       try {
         expect(() => env()).toThrow(/set together/);
+      } finally {
+        restore();
+      }
+    });
+
+    it("refuses a demonstration code that the native app would not accept", () => {
+      configure({ code: code + "x".repeat(26), email: "pairing-" + run + "@example.test", isolated: "true" });
+      try {
+        expect(() => env()).toThrow(/DEMO_PAIRING_CODE/);
       } finally {
         restore();
       }

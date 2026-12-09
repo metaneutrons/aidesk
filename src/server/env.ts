@@ -16,11 +16,13 @@ const schema = z
     // A demonstration installation, for a review of the native app: a pairing code that does not expire and can be
     // redeemed again and again, for the operator DEMO_OPERATOR_EMAIL. It is accepted only together with ISOLATED=true
     // (checked below), so that an installation that sends mail or calls a model never has a door without a one-use code.
+    // Same form as a one-use code (22 base64url characters), because the native app rejects any other form before
+    // it asks the server.
     DEMO_PAIRING_CODE: z.preprocess(
       (value) => (value === "" ? undefined : value),
       z
         .string()
-        .regex(/^[A-Za-z0-9_-]{32,64}$/)
+        .regex(/^[A-Za-z0-9_-]{22}$/)
         .optional(),
     ),
     DEMO_OPERATOR_EMAIL: z.preprocess(
