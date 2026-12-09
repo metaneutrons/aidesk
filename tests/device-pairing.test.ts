@@ -411,7 +411,11 @@ describe("human device pairing", () => {
     });
 
     it("refuses a demonstration code that the native app would not accept", () => {
-      configure({ code: code + "x".repeat(26), email: "pairing-" + run + "@example.test", isolated: "true" });
+      configure({
+        code: code + "x".repeat(26),
+        email: "pairing-" + run + "@example.test",
+        isolated: "true",
+      });
       try {
         expect(() => env()).toThrow(/DEMO_PAIRING_CODE/);
       } finally {
