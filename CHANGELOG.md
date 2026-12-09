@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.25.0](https://github.com/metaneutrons/aidesk/compare/v0.24.0...v0.25.0) (2026-12-09)
+
+
+### Features
+
+* **api:** count the tickets that need a reply in the overview ([#392](https://github.com/metaneutrons/aidesk/issues/392)) ([a81347d](https://github.com/metaneutrons/aidesk/commit/a81347d31f90a3329a1bd0d500898cb5e32d5a02))
+* **desk:** reopen resolved tickets ([#390](https://github.com/metaneutrons/aidesk/issues/390)) ([2deca34](https://github.com/metaneutrons/aidesk/commit/2deca349364f13c98743245e1457a39f6e63dc96))
+* **pairing:** a demonstration installation for the review of the native app ([#393](https://github.com/metaneutrons/aidesk/issues/393)) ([b9b85c5](https://github.com/metaneutrons/aidesk/commit/b9b85c5b32b0940bdbade03c4aee9ae5f8a84800))
+
 ## [0.24.0](https://github.com/metaneutrons/aidesk/compare/v0.23.0...v0.24.0) (2026-12-08)
 
 
