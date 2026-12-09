@@ -24914,6 +24914,10 @@
                           },
                           "waiting": {
                             "type": "number"
+                          },
+                          "needsReply": {
+                            "type": "number",
+                            "description": "Tickets with a customer message that waits for an answer of the team"
                           }
                         },
                         "required": [
@@ -24922,7 +24926,8 @@
                           "overdue",
                           "unassigned",
                           "remindersDue",
-                          "waiting"
+                          "waiting",
+                          "needsReply"
                         ],
                         "additionalProperties": false
                       }

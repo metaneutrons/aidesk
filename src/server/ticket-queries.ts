@@ -116,6 +116,8 @@ export async function getOverview(
         unassigned: counted(unassigned),
         remindersDue: counted(dueReminder(now)),
         waiting: counted(waiting),
+        // A customer message is waiting for an answer of the team.
+        needsReply: counted(isNotNull(tickets.pendingSince)),
       })
       .from(tickets)
       .innerJoin(projects, eq(projects.id, tickets.projectId))
