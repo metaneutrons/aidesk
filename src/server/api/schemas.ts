@@ -167,6 +167,9 @@ export const overview = z.object({
       unassigned: z.number(),
       remindersDue: z.number(),
       waiting: z.number(),
+      needsReply: z
+        .number()
+        .describe("Tickets with a customer message that waits for an answer of the team"),
     }),
   ),
   oldest: z.array(ticketRow),

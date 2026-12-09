@@ -101,6 +101,7 @@ describe("overview", () => {
       unassigned: 4,
       remindersDue: 2,
       waiting: 1,
+      needsReply: 3,
     });
     const b = overview.projects.find((entry) => entry.projectId === otherProject);
     expect(b).toMatchObject({ total: 10, overdue: 0, unassigned: 10 });
