@@ -1623,6 +1623,10 @@
                         "composerContext": {
                           "type": "boolean"
                         },
+                        "draftAssist": {
+                          "description": "Drafts and rewrites by a model; false while the installation is isolated",
+                          "type": "boolean"
+                        },
                         "firstEmailAssist": {
                           "type": "boolean"
                         },

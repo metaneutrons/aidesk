@@ -2,7 +2,7 @@ import { nativeProtocol, nativeProtocolRange, serverVersion } from "../native-pr
 import { operatorPushConfig } from "../../operator-push-config";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { env, operatorWorkspaceEnabled } from "../../env";
+import { env, isolated, operatorWorkspaceEnabled } from "../../env";
 import type { Route } from "../route-types";
 
 export function operatorInstance() {
@@ -37,6 +37,10 @@ export const ClientCapabilityRoutes: Route[] = [
         draftRecovery: z.boolean(),
         sendReceipts: z.boolean().optional(),
         composerContext: z.boolean(),
+        draftAssist: z
+          .boolean()
+          .optional()
+          .describe("Drafts and rewrites by a model; false while the installation is isolated"),
         firstEmailAssist: z.boolean(),
         rewrite: z.boolean(),
         inboundSuggestions: z.boolean(),
@@ -48,6 +52,8 @@ export const ClientCapabilityRoutes: Route[] = [
     headers: { "Cache-Control": "no-store" },
     run: async () => {
       const enabled = operatorWorkspaceEnabled();
+      // An isolated installation calls no model: the features that need one are not offered.
+      const models = enabled && !isolated();
       const push = await operatorPushConfig();
       return {
         instance: operatorInstance(),
@@ -59,15 +65,16 @@ export const ClientCapabilityRoutes: Route[] = [
           inboxViews: true,
           queue: enabled,
           queueSort: enabled,
-          messageTranslations: enabled,
+          messageTranslations: models,
           trash: true,
           drafts: enabled,
           draftRecovery: enabled,
           sendReceipts: enabled,
           composerContext: enabled,
-          firstEmailAssist: enabled,
-          rewrite: enabled,
-          inboundSuggestions: enabled,
+          draftAssist: models,
+          firstEmailAssist: models,
+          rewrite: models,
+          inboundSuggestions: models,
           webPush: Boolean(push.webPush),
           apns: Boolean(push.apns),
         },

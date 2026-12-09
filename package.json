@@ -28,6 +28,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "dev:seed": "tsx scripts/seed.ts",
+    "demo:reset": "tsx scripts/demo-reset.ts",
     "worker": "tsx src/worker/index.ts",
     "dev:docker": "sh scripts/dev.sh up",
     "dev:stop": "sh scripts/dev.sh down",
