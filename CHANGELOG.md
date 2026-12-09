@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/metaneutrons/aidesk/compare/v0.25.0...v0.25.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **pairing:** give the demonstration code the form the native app accepts ([#394](https://github.com/metaneutrons/aidesk/issues/394)) ([f42f05b](https://github.com/metaneutrons/aidesk/commit/f42f05b5fc05e19b41379ef22e3251dc548c981d))
+
 ## [0.25.0](https://github.com/metaneutrons/aidesk/compare/v0.24.0...v0.25.0) (2026-12-09)
 
 
