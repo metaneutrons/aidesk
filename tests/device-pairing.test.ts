@@ -28,7 +28,7 @@ import {
   revokePairedDevice,
 } from "../src/server/device-pairing";
 import { identify } from "../src/server/principal";
-import { resetEnv } from "../src/server/env";
+import { env, resetEnv } from "../src/server/env";
 import { dispatch } from "../src/server/api/router";
 import { deleteObjects, initializeStorage, objectExists, putObject } from "../src/server/storage";
 
@@ -337,6 +337,116 @@ describe("human device pairing", () => {
       process.env.APP_URL = original;
       resetEnv();
     }
+  });
+
+  describe("demonstration code", () => {
+    const code = "demo_" + run + "_".repeat(24);
+    const saved = {
+      code: process.env.DEMO_PAIRING_CODE,
+      email: process.env.DEMO_OPERATOR_EMAIL,
+      isolated: process.env.ISOLATED,
+    };
+    const configure = (values: {
+      code?: string | undefined;
+      email?: string | undefined;
+      isolated?: string | undefined;
+    }) => {
+      for (const [key, value] of [
+        ["DEMO_PAIRING_CODE", values.code],
+        ["DEMO_OPERATOR_EMAIL", values.email],
+        ["ISOLATED", values.isolated],
+      ] as const) {
+        // An empty setting counts as unset; ISOLATED has no empty value.
+        process.env[key] = value ?? (key === "ISOLATED" ? "false" : "");
+      }
+      resetEnv();
+    };
+    const restore = () => {
+      configure(saved);
+    };
+
+    it("pairs any number of devices with the demonstration operator on an isolated installation", async () => {
+      configure({ code, email: "pairing-" + run + "@example.test", isolated: "true" });
+      try {
+        const first = await redeem(code, "Review iPhone", "pairing-test-" + run + "-demo");
+        const second = await redeem(code, "Review iPad", "pairing-test-" + run + "-demo");
+        expect(first.operator.id).toBe(operatorId);
+        expect(second.operator.id).toBe(operatorId);
+        expect(first.token).not.toBe(second.token);
+        const devices = await db()
+          .select()
+          .from(pairedDevices)
+          .where(inArray(pairedDevices.id, [first.device.id, second.device.id]));
+        expect(devices.map((device) => device.tokenHash).sort()).toEqual(
+          [rawHash(first.token), rawHash(second.token)].sort(),
+        );
+        const [entry] = await db()
+          .select()
+          .from(audit)
+          .where(
+            and(eq(audit.targetId, first.device.id), eq(audit.action, "device_pairing.redeem")),
+          );
+        expect(entry?.detail).toMatchObject({ demonstration: true });
+        await expect(
+          redeem(code.slice(0, -1) + "x", "Wrong code", "pairing-test-" + run + "-demo"),
+        ).rejects.toMatchObject({ code: "unauthenticated" });
+      } finally {
+        restore();
+      }
+    });
+
+    it("refuses to start with a demonstration code unless the installation is isolated", () => {
+      configure({ code, email: "pairing-" + run + "@example.test", isolated: "false" });
+      try {
+        expect(() => env()).toThrow(/ISOLATED=true/);
+      } finally {
+        restore();
+      }
+      configure({ code, isolated: "true" });
+      try {
+        expect(() => env()).toThrow(/set together/);
+      } finally {
+        restore();
+      }
+    });
+
+    it("ignores the code where no demonstration is configured", async () => {
+      restore();
+      await expect(
+        redeem(code, "No demo", "pairing-test-" + run + "-nodemo"),
+      ).rejects.toMatchObject({ code: "unauthenticated" });
+    });
+
+    it("offers no model features while the installation is isolated", async () => {
+      const capabilities = async () =>
+        (await (
+          await dispatch(new Request("https://aidesk.example/api/v1/client-capabilities"))
+        ).json()) as { features: Record<string, boolean> };
+      const workspace = process.env.OPERATOR_WORKSPACE_ENABLED;
+      process.env.OPERATOR_WORKSPACE_ENABLED = "true";
+      configure({ isolated: "false" });
+      try {
+        expect((await capabilities()).features).toMatchObject({
+          draftAssist: true,
+          rewrite: true,
+          messageTranslations: true,
+        });
+        configure({ isolated: "true" });
+        expect((await capabilities()).features).toMatchObject({
+          pairing: true,
+          drafts: true,
+          draftAssist: false,
+          firstEmailAssist: false,
+          rewrite: false,
+          inboundSuggestions: false,
+          messageTranslations: false,
+        });
+      } finally {
+        if (workspace === undefined) delete process.env.OPERATOR_WORKSPACE_ENABLED;
+        else process.env.OPERATOR_WORKSPACE_ENABLED = workspace;
+        restore();
+      }
+    });
   });
 
   it("dispatches public redemption without session authority and limits device bearers to native routes", async () => {

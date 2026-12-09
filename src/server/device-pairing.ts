@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
@@ -6,7 +6,7 @@ import { db } from "./db";
 import { devicePairingAttempts, devicePairingChallenges, pairedDevices } from "./db/device-schema";
 import { audit, user } from "./db/schema";
 import { DomainError } from "./errors";
-import { env } from "./env";
+import { demoPairing, env } from "./env";
 
 const challengeLifetimeMs = 5 * 60_000;
 const attemptWindowMs = 10 * 60_000;
@@ -128,6 +128,51 @@ async function countRedeemAttempt(request: Request, now: Date): Promise<void> {
   }
 }
 
+function sameCode(given: string, expected: string): boolean {
+  return timingSafeEqual(Buffer.from(hash(given), "hex"), Buffer.from(hash(expected), "hex"));
+}
+
+// The demonstration code pairs any number of devices with one operator and is never used up. Only an isolated
+// installation accepts it (see DEMO_PAIRING_CODE in env.ts).
+async function redeemDemoPairing(email: string, deviceName: string) {
+  const token = `aidesk_device_${randomBytes(32).toString("base64url")}`;
+  const redeemed = await db().transaction(async (tx) => {
+    const [operator] = await tx
+      .select({ id: user.id, name: user.name, email: user.email, active: user.active })
+      .from(user)
+      .where(eq(user.email, email))
+      .for("update");
+    if (!operator?.active) return null;
+    const [device] = await tx
+      .insert(pairedDevices)
+      .values({ userId: operator.id, name: deviceName, tokenHash: hash(token) })
+      .returning({
+        id: pairedDevices.id,
+        name: pairedDevices.name,
+        createdAt: pairedDevices.createdAt,
+      });
+    if (!device) throw new DomainError("conflict", 409);
+    await tx.insert(audit).values({
+      actorId: operator.id,
+      action: "device_pairing.redeem",
+      targetId: device.id,
+      detail: { demonstration: true, deviceName: device.name },
+    });
+    return { device, operator };
+  });
+  if (!redeemed) throw new DomainError("unauthenticated", 401);
+  return {
+    device: redeemed.device,
+    serverOrigin: publicOrigin(),
+    operator: {
+      id: redeemed.operator.id,
+      name: redeemed.operator.name,
+      email: redeemed.operator.email,
+    },
+    token,
+  };
+}
+
 export async function redeemDevicePairing(input: unknown, request: Request) {
   if (request.headers.has("cookie") || request.headers.has("authorization"))
     throw new DomainError("forbidden", 403);
@@ -135,6 +180,9 @@ export async function redeemDevicePairing(input: unknown, request: Request) {
   const values = redeemInput.parse(input);
   const now = new Date();
   await countRedeemAttempt(request, now);
+  const demo = demoPairing();
+  if (demo && sameCode(values.code, demo.code))
+    return redeemDemoPairing(demo.email, values.deviceName);
   if (!codePattern.test(values.code)) throw new DomainError("unauthenticated", 401);
 
   const token = `aidesk_device_${randomBytes(32).toString("base64url")}`;
