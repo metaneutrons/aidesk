@@ -442,7 +442,8 @@ describe("human device pairing", () => {
           messageTranslations: false,
         });
       } finally {
-        process.env.OPERATOR_WORKSPACE_ENABLED = workspace;
+        if (workspace === undefined) delete process.env.OPERATOR_WORKSPACE_ENABLED;
+        else process.env.OPERATOR_WORKSPACE_ENABLED = workspace;
         restore();
       }
     });
