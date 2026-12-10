@@ -214,6 +214,12 @@ test("answers every documented route in the published shape, with real data", as
     data: { expectedTrashedAt: new Date().toISOString() },
     status: [404, 409],
   });
+  // Emptying with the same outdated entry keeps the restored ticket and counts it as skipped.
+  const emptied = await call("trash.empty", {
+    ...native,
+    data: { entries: [{ ticketId: ticket, expectedTrashedAt: new Date().toISOString() }] },
+  });
+  expect(emptied).toEqual({ erased: 0, skipped: 1 });
 
   const savedDraftId = randomUUID();
   const draftParams = { draftId: savedDraftId };
