@@ -6,6 +6,8 @@ import {
   moveTicketToTrash,
   restoreTrashedTicket,
   purgeTrashedTicket,
+  emptyTrash,
+  emptyTrashInput,
   getTrashPolicy,
   setTrashPolicy,
   getProjectTrashPolicy,
@@ -67,6 +69,19 @@ export const TrashRoutes: Route[] = [
         params.ticketId ?? "",
         trashPurgeInput.parse(input).expectedTrashedAt,
       ),
+  },
+  {
+    id: "trash.empty",
+    method: "POST",
+    path: "/trash/empty",
+    tag: "Trash",
+    summary:
+      "Permanently erase the listed tickets of the recycle bin, each only if it is still there as listed",
+    access: "data.erase",
+    mcp: { not: "Recycle-bin management belongs to the operator interface" },
+    body: emptyTrashInput,
+    response: z.object({ erased: z.number().int().min(0), skipped: z.number().int().min(0) }),
+    run: ({ principal, input }) => emptyTrash(principal, input),
   },
   {
     id: "trash.project_policy_get",

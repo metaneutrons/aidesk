@@ -55,6 +55,7 @@ export const nativeOperations = new Set([
   "tickets.trash",
   "trash.restore",
   "trash.erase",
+  "trash.empty",
   "junk.list",
   "junk.get",
   "junk.restore",

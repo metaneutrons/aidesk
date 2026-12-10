@@ -37,6 +37,10 @@ export const ClientCapabilityRoutes: Route[] = [
           .describe("GET /folders/counts reports the number of entries of each folder"),
         messageTranslations: z.boolean(),
         trash: z.boolean().optional(),
+        trashEmpty: z
+          .boolean()
+          .optional()
+          .describe("POST /trash/empty erases the listed tickets of the recycle bin at once"),
         drafts: z.boolean(),
         draftRecovery: z.boolean(),
         sendReceipts: z.boolean().optional(),
@@ -72,6 +76,7 @@ export const ClientCapabilityRoutes: Route[] = [
           folderCounts: true,
           messageTranslations: models,
           trash: true,
+          trashEmpty: true,
           drafts: enabled,
           draftRecovery: enabled,
           sendReceipts: enabled,

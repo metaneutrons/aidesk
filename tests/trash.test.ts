@@ -18,6 +18,7 @@ import {
 import { getTicket } from "../src/server/operations";
 import { listTickets, searchTickets } from "../src/server/ticket-queries";
 import {
+  emptyTrash,
   getProjectTrashPolicy,
   getTrashPolicy,
   listTrash,
@@ -245,6 +246,47 @@ describe("ticket trash lifecycle", () => {
     await expect(purgeTrashedTicket(operator, ticket.id, entry.trashedAt)).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+
+  it("empties the trash as listed and keeps what changed or is out of reach", async () => {
+    const first = await freshTicket({ subject: "Empty one" });
+    const second = await freshTicket({ subject: "Empty two" });
+    const moved = await freshTicket({ subject: "Moved again" });
+    const foreign = await freshTicket({ projectId: otherProjectId, subject: "Elsewhere" });
+    const elsewhere: Principal = {
+      ...operator,
+      id: `trash-elsewhere-${run}`,
+      grants: [
+        { projectId: otherProjectId, actions: ["project.read", "ticket.read", "data.erase"] },
+      ],
+    };
+    for (const ticket of [first, second, moved]) await moveTicketToTrash(operator, ticket.id);
+    await moveTicketToTrash(elsewhere, foreign.id);
+    const listed = [
+      ...(await listTrash(operator, [projectId])),
+      ...(await listTrash(elsewhere, [otherProjectId])),
+    ];
+    const entryOf = (ticketId: string) => {
+      const entry = listed.find((candidate) => candidate.id === ticketId);
+      if (!entry) throw new Error("trash_entry_missing");
+      return { ticketId, expectedTrashedAt: entry.trashedAt };
+    };
+    const entries = [first, second, moved, foreign].map((ticket) => entryOf(ticket.id));
+    // Restored and moved to the bin again after the list was read: the listed time no longer matches.
+    await restoreTrashedTicket(operator, moved.id);
+    await moveTicketToTrash(operator, moved.id);
+
+    await expect(emptyTrash(reader, { entries })).resolves.toEqual({ erased: 0, skipped: 4 });
+    await expect(emptyTrash({ ...operator, kind: "agent" }, { entries })).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(emptyTrash(operator, { entries: [] })).rejects.toThrow();
+    await expect(emptyTrash(operator, { entries })).resolves.toEqual({ erased: 2, skipped: 2 });
+    const left = await db()
+      .select({ id: tickets.id })
+      .from(tickets)
+      .where(inArray(tickets.id, [first.id, second.id, moved.id, foreign.id]));
+    expect(left.map((row) => row.id).sort()).toEqual([moved.id, foreign.id].sort());
   });
 
   it("refuses an outbound handoff for a trashed ticket or a stale revision", async () => {
