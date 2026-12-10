@@ -38,6 +38,7 @@ export const nativeOperations = new Set([
   "messages.original_text",
   "messages.original_preview",
   "overview.get",
+  "folders.counts",
   "operator.profile_get",
   "notifications.list",
   "notifications.read",

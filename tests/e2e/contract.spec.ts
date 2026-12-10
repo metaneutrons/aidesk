@@ -205,6 +205,8 @@ test("answers every documented route in the published shape, with real data", as
     data: { days: projectPolicy.days, expectedDays: projectPolicy.days },
   });
   await call("trash.list", { ...native, query: { project } });
+  const folders = await call("folders.counts", { ...native, query: { project } });
+  expect(folders.projects).toEqual([expect.objectContaining({ projectId: project })]);
   // Round-trip a live fixture and verify an outdated purge cannot erase the restored ticket.
   const trashTicket = { ...native, params: { ticketId: ticket } };
   await call("tickets.trash", trashTicket);

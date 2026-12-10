@@ -13,6 +13,7 @@
       "device_pairing.revoke",
       "erasure.ticket",
       "erasure.ticket_preview",
+      "folders.counts",
       "junk.erase",
       "junk.get",
       "junk.list",
@@ -1604,6 +1605,10 @@
                           "type": "boolean"
                         },
                         "queueSort": {
+                          "type": "boolean"
+                        },
+                        "folderCounts": {
+                          "description": "GET /folders/counts reports the number of entries of each folder",
                           "type": "boolean"
                         },
                         "messageTranslations": {
@@ -24951,6 +24956,112 @@
                   "required": [
                     "projects",
                     "oldest"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/folders/counts": {
+      "get": {
+        "operationId": "folders.counts",
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "How many entries each folder holds per project: inbox, reminders, resolved, junk and recycle bin",
+        "x-required-access": "ticket.read",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "description": "Limit to these projects",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "projectId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "inbox": {
+                            "type": "number",
+                            "description": "Tickets that are not resolved"
+                          },
+                          "reminders": {
+                            "type": "number",
+                            "description": "Tickets with a reminder that are not resolved"
+                          },
+                          "resolved": {
+                            "type": "number"
+                          },
+                          "spam": {
+                            "type": "number",
+                            "description": "Tickets marked as junk and held junk mail"
+                          },
+                          "trash": {
+                            "type": "number",
+                            "description": "Tickets in the recycle bin"
+                          }
+                        },
+                        "required": [
+                          "projectId",
+                          "inbox",
+                          "reminders",
+                          "resolved",
+                          "spam",
+                          "trash"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "projects"
                   ],
                   "additionalProperties": false
                 }
