@@ -31,6 +31,10 @@ export const ClientCapabilityRoutes: Route[] = [
         inboxViews: z.boolean(),
         queue: z.boolean(),
         queueSort: z.boolean(),
+        folderCounts: z
+          .boolean()
+          .optional()
+          .describe("GET /folders/counts reports the number of entries of each folder"),
         messageTranslations: z.boolean(),
         trash: z.boolean().optional(),
         drafts: z.boolean(),
@@ -65,6 +69,7 @@ export const ClientCapabilityRoutes: Route[] = [
           inboxViews: true,
           queue: enabled,
           queueSort: enabled,
+          folderCounts: true,
           messageTranslations: models,
           trash: true,
           drafts: enabled,

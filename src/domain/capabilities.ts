@@ -253,6 +253,14 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "folders.counts": {
+    operation: "getFolderCounts",
+    action: "ticket.read",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "overview.get": {
     operation: "getOverview",
     action: "ticket.read",

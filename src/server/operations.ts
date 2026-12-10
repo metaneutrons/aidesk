@@ -185,7 +185,7 @@ export async function setProjectSettings(principal: Principal, projectId: string
     return values;
   });
 }
-export { getOverview, listTickets, searchTickets } from "./ticket-queries";
+export { getFolderCounts, getOverview, listTickets, searchTickets } from "./ticket-queries";
 // A reminder is a time at which the team wants to see a ticket again. It is
 // private to the team, does not change the conversation (so the revision that
 // protects replies stays as it is), and stays until it is changed or cleared.

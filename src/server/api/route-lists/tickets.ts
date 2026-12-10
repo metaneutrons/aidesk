@@ -13,6 +13,7 @@ import {
   getJunkMail,
   getOriginal,
   getOriginalPreview,
+  getFolderCounts,
   getOverview,
   getTicket,
   listAssignees,
@@ -272,6 +273,19 @@ export const TicketsRoutes: Route[] = [
     query: projectQuery,
     response: out.overview,
     run: ({ principal, query }) => getOverview(principal, query.getAll("project")),
+  },
+  {
+    id: "folders.counts",
+    mcp: { not: "The number of entries per folder serves the client's navigation" },
+    method: "GET",
+    path: "/folders/counts",
+    tag: "Tickets",
+    summary:
+      "How many entries each folder holds per project: inbox, reminders, resolved, junk and recycle bin",
+    access: "ticket.read",
+    query: projectQuery,
+    response: out.folderCounts,
+    run: ({ principal, query }) => getFolderCounts(principal, query.getAll("project")),
   },
   {
     id: "senders.list",

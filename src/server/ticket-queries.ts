@@ -7,7 +7,7 @@ import { priorities, priorityOf } from "../domain/triage";
 import { clampLimit, listStep } from "../domain/paging";
 import { activeProjectIds } from "./archive";
 import { db } from "./db";
-import { messages, projects, tickets } from "./db/schema";
+import { ingress, messages, projects, tickets } from "./db/schema";
 import { overdueLimit } from "./response-clock";
 import { type InboxQueryInput } from "../domain/inbox";
 
@@ -377,5 +377,54 @@ export async function readInbox(principal: Principal, query: InboxQueryInput, no
     cursor: rows.length > size ? (page.at(-1)?.after ?? null) : null,
     tags,
     categories: categories.flatMap(({ category }) => (category === null ? [] : [category])),
+  };
+}
+
+// How many entries each folder of the desk holds, per project, counted with the
+// conditions of the lists themselves: the inbox and resolved views, the active
+// reminders, junk (tickets and held mail) and the recycle bin. Drafts belong to
+// one person and are counted by the client that syncs them.
+export async function getFolderCounts(principal: Principal, requested: string[] = []) {
+  const filtered = await activeProjectIds(
+    principal,
+    "ticket.read",
+    requested.length ? requested.map((value) => id.parse(value)) : undefined,
+  );
+  if (filtered.length === 0) return { projects: [] };
+  const counted = (condition: ReturnType<typeof and>) =>
+    sql<number>`(count(*) filter (where ${condition}))::int`;
+  const [ticketRows, heldMail] = await Promise.all([
+    db()
+      .select({
+        projectId: tickets.projectId,
+        inbox: counted(and(visibleTicket, ne(tickets.status, "resolved"))),
+        reminders: counted(and(visibleTicket, activeReminder)),
+        resolved: counted(and(visibleTicket, eq(tickets.status, "resolved"))),
+        junk: counted(and(isNotNull(tickets.junkAt), isNull(tickets.trashedAt))),
+        trash: counted(isNotNull(tickets.trashedAt)),
+      })
+      .from(tickets)
+      .where(inArray(tickets.projectId, filtered))
+      .groupBy(tickets.projectId),
+    db()
+      .select({ projectId: ingress.projectId, count: sql<number>`count(*)::int` })
+      .from(ingress)
+      .where(and(inArray(ingress.projectId, filtered), eq(ingress.state, "junk")))
+      .groupBy(ingress.projectId),
+  ]);
+  const byProject = new Map(ticketRows.map((row) => [row.projectId, row]));
+  const held = new Map(heldMail.map((row) => [row.projectId, row.count]));
+  return {
+    projects: filtered.map((projectId) => {
+      const row = byProject.get(projectId);
+      return {
+        projectId,
+        inbox: row?.inbox ?? 0,
+        reminders: row?.reminders ?? 0,
+        resolved: row?.resolved ?? 0,
+        spam: (row?.junk ?? 0) + (held.get(projectId) ?? 0),
+        trash: row?.trash ?? 0,
+      };
+    }),
   };
 }
