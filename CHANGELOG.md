@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.0](https://github.com/metaneutrons/aidesk/compare/v0.25.1...v0.26.0) (2026-12-10)
+
+
+### Features
+
+* **api:** count the entries of each folder per project ([#396](https://github.com/metaneutrons/aidesk/issues/396)) ([186a922](https://github.com/metaneutrons/aidesk/commit/186a922750dd47977d3c25f65f99479bac2a4bb0))
+* **trash:** empty the recycle bin at once ([#397](https://github.com/metaneutrons/aidesk/issues/397)) ([f5e56e3](https://github.com/metaneutrons/aidesk/commit/f5e56e3568b6504a4ea480fe4ad90c5220de4c27))
+
 ## [0.25.1](https://github.com/metaneutrons/aidesk/compare/v0.25.0...v0.25.1) (2026-12-09)
 
 
