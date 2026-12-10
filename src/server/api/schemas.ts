@@ -174,6 +174,18 @@ export const overview = z.object({
   ),
   oldest: z.array(ticketRow),
 });
+export const folderCounts = z.object({
+  projects: z.array(
+    z.object({
+      projectId: z.uuid(),
+      inbox: z.number().describe("Tickets that are not resolved"),
+      reminders: z.number().describe("Tickets with a reminder that are not resolved"),
+      resolved: z.number(),
+      spam: z.number().describe("Tickets marked as junk and held junk mail"),
+      trash: z.number().describe("Tickets in the recycle bin"),
+    }),
+  ),
+});
 export const originalPreview = z.object({
   subject: z.string(),
   from: z.string(),
