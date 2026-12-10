@@ -40,6 +40,8 @@ export function Trash({
   const busyRef = useRef<string | null>(null);
   const [eraseTarget, setEraseTarget] = useState<Item | null>(null);
   const [eraseProblem, setEraseProblem] = useState<"error" | null>(null);
+  const [emptyOpen, setEmptyOpen] = useState(false);
+  const [emptyProblem, setEmptyProblem] = useState<"error" | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const request = useRef(0);
   const filterKey = JSON.stringify([projectFilter, linkedTicket]);
@@ -141,10 +143,49 @@ export function Trash({
     }
   }
 
+  // Erases what the list shows and the person may erase, each only if it is still in the bin as shown.
+  async function emptyAll(erasable: Item[]) {
+    if (!erasable.length || busyRef.current) return;
+    busyRef.current = "empty";
+    setBusy("empty");
+    setEmptyProblem(null);
+    setStale(false);
+    try {
+      const response = await fetch("/api/v1/trash/empty", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          entries: erasable.map((item) => ({
+            ticketId: item.id,
+            expectedTrashedAt: item.trashedAt,
+          })),
+        }),
+      });
+      const parsed = response.ok
+        ? z.object({ erased: z.number(), skipped: z.number() }).safeParse(await response.json())
+        : null;
+      if (!parsed?.success) {
+        setEmptyProblem("error");
+        return;
+      }
+      setEmptyOpen(false);
+      if (parsed.data.skipped > 0) setStale(true);
+      await load();
+      const erased = erasable.map((item) => item.id);
+      onChanged(linkedTicket && erased.includes(linkedTicket) ? linkedTicket : (erased[0] ?? ""));
+    } catch {
+      setEmptyProblem("error");
+    } finally {
+      busyRef.current = null;
+      setBusy(null);
+    }
+  }
+
   const projectName = (id: string) => projects.find((project) => project.id === id)?.name ?? "";
   const busyAction = busy !== null;
   const shownItems = itemsFor === filterKey ? items : null;
   const shownFailure = itemsFor === filterKey && failed;
+  const erasable = (shownItems ?? []).filter((item) => item.canErase);
   useEffect(() => {
     if (linkedTicket && shownItems?.some((item) => item.id === linkedTicket))
       document.getElementById(`trashed-${linkedTicket}`)?.scrollIntoView({ block: "nearest" });
@@ -168,6 +209,22 @@ export function Trash({
             </p>
           )}
           <p className="muted">{t("trashHint")}</p>
+          {erasable.length > 0 && (
+            <p>
+              <button
+                type="button"
+                className="secondary danger"
+                disabled={busyAction}
+                onClick={() => {
+                  setEmptyProblem(null);
+                  setEmptyOpen(true);
+                }}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                {t("trashEmptyButton")}
+              </button>
+            </p>
+          )}
           {shownItems === null ? (
             !shownFailure && <p className="muted">{t("trashLoading")}</p>
           ) : shownItems.length === 0 ? (
@@ -268,6 +325,44 @@ export function Trash({
                 onClick={() => void erase()}
               >
                 {t(busyAction ? "trashErasing" : "trashEraseConfirm")}
+              </button>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+      <AlertDialog.Root
+        open={emptyOpen}
+        onOpenChange={(open) => {
+          if (busyRef.current === "empty") return;
+          if (!open) {
+            setEmptyOpen(false);
+            setEmptyProblem(null);
+          }
+        }}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop className="modal-backdrop" />
+          <AlertDialog.Popup className="modal ticket-confirmation-modal" initialFocus={cancel}>
+            <AlertDialog.Title render={<h2 />}>{t("trashEmptyTitle")}</AlertDialog.Title>
+            <AlertDialog.Description>
+              {t("trashEmptyDescription", { count: erasable.length })}
+            </AlertDialog.Description>
+            {emptyProblem && (
+              <p className="error" role="alert">
+                {t("trashError")}
+              </p>
+            )}
+            <div className="modal-actions">
+              <AlertDialog.Close ref={cancel} className="secondary" disabled={busyAction}>
+                {t("cancel")}
+              </AlertDialog.Close>
+              <button
+                type="button"
+                className="secondary danger"
+                disabled={busyAction}
+                onClick={() => void emptyAll(erasable)}
+              >
+                {t(busyAction ? "trashErasing" : "trashEmptyConfirm")}
               </button>
             </div>
           </AlertDialog.Popup>

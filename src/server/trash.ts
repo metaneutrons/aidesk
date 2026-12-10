@@ -216,6 +216,35 @@ export async function purgeTrashedTicket(
   return eraseTrashedTicket(principal, ticketId, expectedTrashedAt);
 }
 
+export const emptyTrashInput = z.strictObject({
+  entries: z
+    .array(z.strictObject({ ticketId: z.uuid(), expectedTrashedAt: z.iso.datetime() }))
+    .min(1)
+    .max(500),
+});
+
+// Empties the recycle bin as the person saw it: every listed ticket is erased with
+// the same check as a single erasure, so a ticket that was restored, moved to the
+// bin again or is out of the person's reach in the meantime stays and is counted
+// as skipped.
+export async function emptyTrash(principal: Principal, input: unknown) {
+  if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
+  const { entries } = emptyTrashInput.parse(input);
+  let erased = 0;
+  let skipped = 0;
+  for (const entry of entries) {
+    try {
+      await eraseTrashedTicket(principal, entry.ticketId, entry.expectedTrashedAt);
+      erased += 1;
+    } catch (error) {
+      if (!(error instanceof DomainError) || !["conflict", "not_found"].includes(error.code))
+        throw error;
+      skipped += 1;
+    }
+  }
+  return { erased, skipped };
+}
+
 export async function getTrashPolicy(principal: Principal) {
   human(principal);
   if (!principal.owner) throw new DomainError("forbidden", 403);

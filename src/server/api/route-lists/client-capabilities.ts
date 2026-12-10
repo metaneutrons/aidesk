@@ -33,6 +33,10 @@ export const ClientCapabilityRoutes: Route[] = [
         queueSort: z.boolean(),
         messageTranslations: z.boolean(),
         trash: z.boolean().optional(),
+        trashEmpty: z
+          .boolean()
+          .optional()
+          .describe("POST /trash/empty erases the listed tickets of the recycle bin at once"),
         drafts: z.boolean(),
         draftRecovery: z.boolean(),
         sendReceipts: z.boolean().optional(),
@@ -67,6 +71,7 @@ export const ClientCapabilityRoutes: Route[] = [
           queueSort: enabled,
           messageTranslations: models,
           trash: true,
+          trashEmpty: true,
           drafts: enabled,
           draftRecovery: enabled,
           sendReceipts: enabled,
