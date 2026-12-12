@@ -1422,13 +1422,13 @@ export function Desk({
                         }}
                         options={[
                           { value: "inbox", label: t("inboxActionable") },
+                          { value: "waiting", label: t("waiting") },
                           {
                             value: "overdue",
                             label: t("overdue"),
                             tone: "overdue",
                             count: sum("overdue"),
                           },
-                          { value: "waiting", label: t("waiting") },
                         ]}
                       />
                     )}
