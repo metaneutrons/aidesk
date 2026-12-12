@@ -43,6 +43,7 @@ import { permits, type Principal } from "../domain/permissions";
 import type { ConfigDiffEntry } from "../domain/configuration";
 import { db } from "./db";
 import { audit, connections, projects } from "./db/schema";
+import { defaultProtection, isInboundKind } from "../domain/inbound-protection";
 import { submitChange } from "./changes";
 import { DomainError } from "./errors";
 import { sealSecret, unsealSecret } from "./secrets";
@@ -254,13 +255,18 @@ export async function applyConnectionPayload(
     return { connectionId: created.id, version: created.version };
   }
   if (!target) throw new DomainError("conflict", 409);
+  // A changed definition has to pass a test before it is used again. A change of the protection alone
+  // changes how mail is judged, not how it is reached, so the connection stays in use.
+  // The diff names only what differs (an unchanged name sent along is not in it); a new secret is.
+  const protectionOnly =
+    diff.length > 0 &&
+    diff.every((entry) => entry.pointer === "/config/protection") &&
+    payload.secret === undefined;
   const set: Partial<typeof connections.$inferInsert> =
     kind === "connection.disable"
       ? { status: "disabled" }
       : {
-          // A changed definition has to pass a test before it is used again.
-          status: "draft",
-          lastErrorCode: null,
+          ...(protectionOnly ? {} : { status: "draft", lastErrorCode: null }),
           ...(typeof payload.name === "string" ? { name: payload.name } : {}),
           ...(payload.config ? { config: payload.config as Record<string, unknown> } : {}),
           ...(typeof payload.secret === "string" ? { secretCiphertext: payload.secret } : {}),
@@ -338,7 +344,14 @@ export async function createConnection(
   const request = parseConnectionCreate(input);
   const key = typeKey(request.kind, request.direction);
   if (!key) throw new DomainError("invalid_input", 400);
-  const config = await parseConfig(key, request.config);
+  const parsed = await parseConfig(key, request.config);
+  // A new inbound connection that names no protection starts with the defaults of its kind.
+  const config =
+    request.direction === "inbound" &&
+    isInboundKind(request.kind) &&
+    parsed.protection === undefined
+      ? { ...parsed, protection: defaultProtection(request.kind) }
+      : parsed;
   const secret = request.secret === undefined ? null : parseSecret(key, request.secret);
   return submit(
     principal,

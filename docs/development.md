@@ -748,6 +748,47 @@ Not yet implemented: translation. GreenMail is a
 real IMAP server but not a provider mailbox; real provider qualification is still
 open.
 
+### Checks of the sender's authentication
+
+Every inbound connection can check SPF, DKIM, DMARC and ARC (`src/domain/inbound-protection.ts`,
+`src/server/inbound-checks.ts`). The settings are part of the connection's configuration under `protection`, so
+they are changed, audited and proposed like every other field of a connection. A change of `protection` alone keeps
+the connection in use; any other change sends it back to `draft` as before.
+
+- **Where the results come from** (`authentication.source`). `aidesk`: the server checks the message itself with the
+  library `mailauth` and DNS lookups (three seconds, two tries). `upstream`: the server takes over the
+  `Authentication-Results` header of a trusted host (`authservIds`); only the topmost header of such a host counts,
+  because a sender can write a header with any name into the mail, while the trusted host adds its own above what it
+  received.
+- **The delivering address for SPF.** The SMTP receiver stores the connecting address, the HELO name and the TLS state
+  in `ingress.origin` (`remoteAddress`, `helo`, `tls`). Other channels do not see the delivery: there the topmost
+  `Received` header written by one of the hosts in `receivedBy` gives the address (Cloudflare writes it as
+  `from host (192.0.2.1) by cloudflare-email.net`). Without an address, SPF has no result (`no_address`), while DKIM
+  and DMARC still work. A receiver behind a proxy without the PROXY protocol sees the proxy's address and must have
+  SPF off.
+- **Modes.** Each method is `off`, `record` or `enforce`. Only an enforced method changes what happens to the mail; a
+  recorded one is stored and shown.
+- **Verdicts.** Each check yields `pass`, `neutral`, `suspect`, `spam` or `reject`, and the worst counts. DMARC follows
+  the policy that the sender's domain publishes: a failure with `p=reject` is `reject`, with `p=quarantine` `spam`,
+  with `p=none` `suspect`. A failed SPF is `spam`, a soft fail `suspect`, a broken DKIM signature `suspect`. With ARC
+  enforced, a valid ARC seal of a domain in `trustedForwarders` turns these failures into `neutral`
+  (reason `arc_trusted`). A check that could not run (DNS timeout, no trusted header) is `neutral` with a `failure`.
+- **What a verdict does.** `reject` keeps the mail out like junk, also a reply to a ticket. `spam` keeps out a mail
+  that would start a ticket; a reply stays in its ticket, marked. `suspect` leaves the mail in the inbox, marked. The
+  reason of the junk entry is the first reason of the decisive check (`dmarc_reject`, `spf_fail`), with
+  `source: checks`. A mail that a check marked, or that a check could not judge, gets no acknowledgement. A mail kept
+  out by a check is not shown to the junk model.
+- **What does not change.** A blocked sender is kept out before any check, an allowed sender is never checked, and a
+  mail that a person restored from junk is not checked again. A connection that has no `protection` stored runs no
+  check, as before; a new inbound connection gets the defaults of its kind (`imap`: DKIM and DMARC recorded;
+  `cloudflare`: the results of `mx.cloudflare.net` taken over and enforced; `push`: DKIM and DMARC recorded; `smtp`:
+  everything checked and enforced).
+- **Stored and shown.** The results are stored with the mail (`ingress.classification.checks`) before processing
+  decides, so a retry neither repeats the lookups nor decides differently, and with its message
+  (`source.checks`). The API returns them as `checks` on a message (verdict, reasons, whether a check failed, and the
+  result of each method); the desk shows a line when a check marked the mail, recorded a failure or could not run,
+  and the result of each method on request.
+
 ### AI at intake
 
 Two steps of the intake can ask a model, each switched on by the profile of its own task
@@ -1249,6 +1290,22 @@ and commit the changed `docs/api/openapi.json`; a test fails when the committed
 copy differs from the generated one. The document is public because it describes
 the API, not data; a caller still needs a session or an agent token for every
 route.
+
+### Compatibility exceptions
+
+The workflow `api-compatibility.yml` compares the definition with the one of the
+target branch (`oasdiff breaking`) and fails on every error. oasdiff matches the
+branches of an `anyOf` by their content, so a branch that only gained an optional
+property counts as removed although every old request is still accepted. Such a
+finding, once checked by hand, goes into
+[api/compatibility-exceptions.txt](api/compatibility-exceptions.txt) as the line
+that oasdiff prints, in the pull request that causes it. oasdiff matches the line
+by its text, so it would also hide a real removal later with the same wording:
+the next pull request that touches the API removes it again.
+
+- `POST /projects/{projectId}/connections`, `subschema #1` to `#4`: the four
+  inbound connection configurations gained the optional `protection` (checks of
+  the sender's authentication).
 
 ### Guide for agents
 

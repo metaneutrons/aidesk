@@ -398,6 +398,68 @@ describe("changing and disabling", () => {
       updateConnection(elsewhere, otherProject, id, { expectedVersion: 2, name: "x" }),
     ).rejects.toMatchObject({ code: "not_found" });
   });
+  it("gives a new inbound connection the protection of its kind, and a change of it alone keeps the status", async () => {
+    await reset();
+    const id = (await createConnection(manager, projectId, imap())).connectionId ?? "";
+    const [created] = await db().select().from(connections).where(eq(connections.id, id));
+    expect(created?.config).toMatchObject({
+      protection: {
+        authentication: {
+          source: "aidesk",
+          spf: "off",
+          dkim: "record",
+          dmarc: "record",
+          arc: "off",
+        },
+      },
+    });
+    await db().update(connections).set({ status: "ready" }).where(eq(connections.id, id));
+    const config = created?.config ?? {};
+    const enforced = {
+      ...config,
+      protection: {
+        authentication: {
+          source: "upstream",
+          spf: "enforce",
+          dkim: "enforce",
+          dmarc: "enforce",
+          arc: "off",
+          trustedForwarders: [],
+          authservIds: ["mx.example.test"],
+          receivedBy: [],
+        },
+      },
+    };
+    const changed = await updateConnection(manager, projectId, id, {
+      expectedVersion: 1,
+      name: "Support mailbox",
+      config: enforced,
+    });
+    expect(changed.diff.map((entry) => entry.pointer)).toEqual(["/config/protection"]);
+    const [kept] = await db().select().from(connections).where(eq(connections.id, id));
+    expect(kept).toMatchObject({ status: "ready", version: 2 });
+    await updateConnection(manager, projectId, id, {
+      expectedVersion: 2,
+      config: { ...enforced, mailbox: "Support" },
+    });
+    const [moved] = await db().select().from(connections).where(eq(connections.id, id));
+    expect(moved).toMatchObject({ status: "draft", version: 3 });
+    const outgoing = (await createConnection(manager, projectId, smtp())).connectionId ?? "";
+    const [smtpRow] = await db().select().from(connections).where(eq(connections.id, outgoing));
+    expect(smtpRow?.config).not.toHaveProperty("protection");
+  });
+  it("keeps an inbound connection from before the checks without protection", async () => {
+    await reset();
+    const id = (await createConnection(manager, projectId, imap())).connectionId ?? "";
+    const [row] = await db().select().from(connections).where(eq(connections.id, id));
+    const legacy = Object.fromEntries(
+      Object.entries(row?.config ?? {}).filter(([key]) => key !== "protection"),
+    );
+    await db().update(connections).set({ config: legacy }).where(eq(connections.id, id));
+    await updateConnection(manager, projectId, id, { expectedVersion: 1, name: "Renamed" });
+    const [after] = await db().select().from(connections).where(eq(connections.id, id));
+    expect(after?.config).not.toHaveProperty("protection");
+  });
   it("disables, and a disabled connection is not tested", async () => {
     await reset();
     const id = (await createConnection(manager, projectId, smtp())).connectionId ?? "";

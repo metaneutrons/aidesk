@@ -18,6 +18,13 @@ dispatches by connection kind. The two directions are independent: inbound and
 outbound connections are separate records, and the registry admits a transport
 only in the direction it was built for.
 
+An inbound adapter also passes what it knows about the delivery in the
+`origin` of the ingress record (the SMTP receiver: connecting address, HELO
+name, TLS), because the checks of the sender's authentication that the
+connection runs depend on it. What can be checked therefore differs per
+channel, and the checks are configured per connection, not per project
+(see "Checks of the sender's authentication" in `development.md`).
+
 ## Boundaries that are tested
 
 - The same external key in two projects (or from two accounts) is two ingress

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inboundProtection } from "./inbound-protection";
 // The connections a project can have and what each one needs. The same schemas
 // serve the adapters that use a connection and the API that defines one, so a
 // connection that can be saved is one that can be used. The secret of a
@@ -12,6 +13,9 @@ export const imapConfig = z.object({
   // Folder for junk; when absent, the server's \\Junk folder is used.
   junkMailbox: z.string().min(1).optional(),
   developmentOnly: z.boolean().default(false),
+  // The checks against spam that the connection runs (domain/inbound-protection.ts). Absent: none, as
+  // before checks existed; a new connection gets the defaults of its kind.
+  protection: inboundProtection.optional(),
 });
 export const imapSecret = z.object({ pass: z.string().min(1) });
 export const cloudflareInboundConfig = z.object({
@@ -20,6 +24,7 @@ export const cloudflareInboundConfig = z.object({
   address: z.email(),
   region: z.string().min(1).default("auto"),
   developmentOnly: z.boolean().default(false),
+  protection: inboundProtection.optional(),
 });
 export const cloudflareInboundSecret = z.object({
   accessKeyId: z.string().min(1),
@@ -42,6 +47,7 @@ export const pushInboundConfig = z.object({
   addresses: z.array(z.email()).min(1).max(20),
   // Empty means every source; otherwise the request has to come from one of the ranges.
   allowedSources: z.array(sourceRange).max(20).default([]),
+  protection: inboundProtection.optional(),
 });
 export const pushInboundSecret = z.object({ token: z.string().min(32).max(200) });
 // Mail that the product's own SMTP receiver takes (it is switched on for the installation with
@@ -53,6 +59,7 @@ export const smtpInboundConfig = z.object({
   allowedSources: z.array(sourceRange).max(20).default([]),
   // A sender has to use STARTTLS before it hands over a message.
   requireTls: z.boolean().default(false),
+  protection: inboundProtection.optional(),
 });
 export const smtpInboundSecret = z.object({}).strict();
 export const cloudflareOutboundConfig = z.object({
