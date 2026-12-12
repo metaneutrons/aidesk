@@ -194,10 +194,15 @@ export function startReceiver(options: ReceiverOptions): Promise<RunningReceiver
         connectionId: target.connectionId,
         externalKey: `smtp:${checksum}`,
         raw,
+        // What the checks of the sender's authentication need: the address that delivered the mail, the
+        // name it gave in HELO and whether the session was encrypted.
         origin: {
           transport: "smtp",
           envelopeFrom: sender ? sender.address : null,
           recipients: to,
+          remoteAddress: session.remoteAddress,
+          helo: session.hostNameAppearsAs || null,
+          tls: session.secure,
         },
       });
       log("smtp_in.accepted", {

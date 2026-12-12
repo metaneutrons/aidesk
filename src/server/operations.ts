@@ -1,3 +1,4 @@
+import { checkResult, worstVerdict } from "../domain/inbound-protection";
 import { replyDedupKey } from "../domain/send-receipts";
 import { operatorProjectSettings } from "./operator-project-settings";
 import {
@@ -423,6 +424,18 @@ function junkCheckOf(value: unknown): "clean" | "uncertain" | "failed" | null {
     typeof value === "object" && value !== null && "result" in value ? value.result : null;
   return result === "clean" || result === "uncertain" || result === "failed" ? result : null;
 }
+// What the checks of the inbound connection found, as the inbound core stored it with the message.
+function checksOf(value: unknown) {
+  if (typeof value !== "object" || value === null) return null;
+  const results = checkResult.array().safeParse((value as { results?: unknown }).results);
+  if (!results.success || !results.data.length) return null;
+  return {
+    verdict: worstVerdict(results.data),
+    reasons: [...new Set(results.data.flatMap((entry) => entry.reasons))],
+    failed: results.data.some((entry) => entry.failure !== null),
+    results: results.data,
+  };
+}
 // Who has the ticket, by name, for the desk and for an agent that reads it.
 async function assigneeOf(tx: Pick<Tx, "select">, ticket: typeof tickets.$inferSelect) {
   if (ticket.assigneeUserId) {
@@ -539,6 +552,7 @@ export async function getTicket(principal: Principal, ticketId: string) {
           ? message.source.parser.markdown
           : null,
       junkCheck: junkCheckOf(message.source.junkCheck),
+      checks: checksOf(message.source.checks),
       // Why a reply went to review; only meaningful while it is there.
       deliveryError:
         message.deliveryState === "review" && typeof message.source.deliveryError === "string"

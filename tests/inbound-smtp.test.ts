@@ -187,6 +187,10 @@ describe("the SMTP receiver", () => {
       transport: "smtp",
       envelopeFrom: "customer@example.test",
       recipients: [address.toLowerCase()],
+      // What the checks of the sender's authentication need from the session.
+      remoteAddress: "127.0.0.1",
+      helo: expect.any(String),
+      tls: false,
     });
     expect(await processIngress(entry?.id ?? "")).toBe("created");
     const [processed] = await db()

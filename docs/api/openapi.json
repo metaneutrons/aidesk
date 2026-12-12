@@ -6071,6 +6071,94 @@
                           "developmentOnly": {
                             "default": false,
                             "type": "boolean"
+                          },
+                          "protection": {
+                            "type": "object",
+                            "properties": {
+                              "authentication": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "aidesk",
+                                      "upstream"
+                                    ]
+                                  },
+                                  "spf": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dkim": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dmarc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "arc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "trustedForwarders": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "authservIds": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "receivedBy": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "spf",
+                                  "dkim",
+                                  "dmarc",
+                                  "arc",
+                                  "trustedForwarders",
+                                  "authservIds",
+                                  "receivedBy"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "authentication"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -6147,6 +6235,94 @@
                           "developmentOnly": {
                             "default": false,
                             "type": "boolean"
+                          },
+                          "protection": {
+                            "type": "object",
+                            "properties": {
+                              "authentication": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "aidesk",
+                                      "upstream"
+                                    ]
+                                  },
+                                  "spf": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dkim": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dmarc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "arc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "trustedForwarders": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "authservIds": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "receivedBy": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "spf",
+                                  "dkim",
+                                  "dmarc",
+                                  "arc",
+                                  "trustedForwarders",
+                                  "authservIds",
+                                  "receivedBy"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "authentication"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -6225,6 +6401,94 @@
                               "pattern": "^(?:\\d{1,3}(?:\\.\\d{1,3}){3}\\/\\d{1,2}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*\\/\\d{1,3})$",
                               "description": "A network range, address/prefix"
                             }
+                          },
+                          "protection": {
+                            "type": "object",
+                            "properties": {
+                              "authentication": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "aidesk",
+                                      "upstream"
+                                    ]
+                                  },
+                                  "spf": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dkim": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dmarc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "arc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "trustedForwarders": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "authservIds": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "receivedBy": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "spf",
+                                  "dkim",
+                                  "dmarc",
+                                  "arc",
+                                  "trustedForwarders",
+                                  "authservIds",
+                                  "receivedBy"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "authentication"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -6301,6 +6565,94 @@
                           "requireTls": {
                             "default": false,
                             "type": "boolean"
+                          },
+                          "protection": {
+                            "type": "object",
+                            "properties": {
+                              "authentication": {
+                                "type": "object",
+                                "properties": {
+                                  "source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "aidesk",
+                                      "upstream"
+                                    ]
+                                  },
+                                  "spf": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dkim": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "dmarc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "arc": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "trustedForwarders": {
+                                    "maxItems": 20,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "authservIds": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  },
+                                  "receivedBy": {
+                                    "maxItems": 5,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 253
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "source",
+                                  "spf",
+                                  "dkim",
+                                  "dmarc",
+                                  "arc",
+                                  "trustedForwarders",
+                                  "authservIds",
+                                  "receivedBy"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "authentication"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -34511,6 +34863,129 @@
               }
             ]
           },
+          "checks": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "verdict": {
+                    "type": "string",
+                    "enum": [
+                      "pass",
+                      "neutral",
+                      "suspect",
+                      "spam",
+                      "reject"
+                    ]
+                  },
+                  "reasons": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "failed": {
+                    "type": "boolean",
+                    "description": "A check could not run, for example because DNS did not answer"
+                  },
+                  "results": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "verdict": {
+                          "type": "string",
+                          "enum": [
+                            "pass",
+                            "neutral",
+                            "suspect",
+                            "spam",
+                            "reject"
+                          ]
+                        },
+                        "reasons": {
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          }
+                        },
+                        "result": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 40
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "by": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 253
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "off",
+                            "record",
+                            "enforce"
+                          ]
+                        },
+                        "failure": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "verdict",
+                        "reasons",
+                        "result",
+                        "by",
+                        "mode",
+                        "failure"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "verdict",
+                  "reasons",
+                  "failed",
+                  "results"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the checks of the inbound connection found about a customer's mail: SPF, DKIM, DMARC and ARC. The worst verdict counts; null when no check ran"
+          },
           "deliveryError": {
             "type": [
               "string",
@@ -34581,6 +35056,7 @@
           "extractionFailure",
           "parserMarkdown",
           "junkCheck",
+          "checks",
           "deliveryError",
           "attachments"
         ],

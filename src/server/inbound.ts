@@ -6,7 +6,7 @@ import { simpleParser, type AddressObject } from "mailparser";
 import TurndownService from "turndown";
 import type { Tx } from "./changes";
 import { db } from "./db";
-import { attachments, ingress, jobs, messages, projects, tickets } from "./db/schema";
+import { attachments, connections, ingress, jobs, messages, projects, tickets } from "./db/schema";
 import { getObject, putObject } from "./storage";
 import { extractReply } from "../domain/extraction";
 import { classifyJunk } from "../domain/junk";
@@ -35,6 +35,15 @@ import { fileRules } from "../domain/limits";
 import { getLimits } from "./limits";
 import { routeNewTicket } from "./routing";
 import { senderPolicyOf } from "./sender-rules";
+import {
+  acknowledgeable,
+  checkResult,
+  decisiveCheck,
+  protectionOf,
+  worstVerdict,
+  type CheckResult,
+} from "../domain/inbound-protection";
+import { checkAuthentication, checkHeaders, type CheckDeps } from "./inbound-checks";
 import { decideLanguage, detectLanguage } from "../domain/language";
 import { mayReopen, replyPolicyOf } from "../domain/reply-policy";
 // Inbound mail, independent of the adapter that received it. The original is
@@ -203,16 +212,78 @@ function storedAi(classification: Record<string, unknown> | null) {
     ? (ai as { extract?: ExtractResult; junk?: JunkResult })
     : undefined;
 }
+// The results of the checks of an earlier run of this mail, for a mail that is processed again.
+function storedChecks(classification: Record<string, unknown> | null): CheckResult[] | null {
+  const stored = classification?.checks;
+  if (typeof stored !== "object" || stored === null || !("results" in stored)) return null;
+  const parsed = checkResult.array().safeParse(stored.results);
+  return parsed.success ? parsed.data : null;
+}
+// The checks of the connection that received the mail. A mail that a person restored from junk, and
+// one from an allowed sender, is not checked; a mail without a connection, or from a connection that
+// has no protection stored, neither. The results are stored before inbound processing decides, so a
+// retry neither repeats the lookups nor decides differently.
+async function runChecks(
+  entry: typeof ingress.$inferSelect,
+  raw: Buffer,
+  headerLines: readonly { key: string; line: string }[],
+  allowed: boolean,
+  deps: CheckDeps,
+): Promise<CheckResult[]> {
+  const stored = storedChecks(entry.classification);
+  if (stored) return stored;
+  if (entry.classification?.restored || allowed || !entry.connectionId) return [];
+  const [connection] = await db()
+    .select({ config: connections.config })
+    .from(connections)
+    .where(eq(connections.id, entry.connectionId));
+  const protection = protectionOf(connection?.config);
+  const origin = entry.origin ?? {};
+  const fromSession = origin.transport === "smtp";
+  const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+  const results = await checkAuthentication(
+    raw,
+    protection.authentication,
+    {
+      ip: fromSession ? text(origin.remoteAddress) : null,
+      helo: fromSession ? text(origin.helo) : null,
+      envelopeFrom: fromSession ? text(origin.envelopeFrom) : null,
+    },
+    checkHeaders(headerLines),
+    deps,
+  );
+  if (results.length)
+    await db()
+      .update(ingress)
+      .set({
+        classification: sql`coalesce(${ingress.classification}, '{}'::jsonb) || ${JSON.stringify({
+          checks: { results, at: new Date().toISOString() },
+        })}::jsonb`,
+      })
+      .where(eq(ingress.id, entry.id));
+  return results;
+}
+// What the checks say about a mail, kept with its message: the verdict that counted, the reasons of
+// every check that found something, and the results themselves.
+function checkSummary(results: readonly CheckResult[]) {
+  return {
+    verdict: worstVerdict(results),
+    reasons: [...new Set(results.flatMap((entry) => entry.reasons))],
+    failed: results.some((entry) => entry.failure !== null),
+    results,
+  };
+}
 export type IngestOutcome =
   "created" | "appended" | "reopened" | "duplicate" | "follow_up" | "junk" | "bounced" | "report";
 export async function processIngress(
   ingressId: string,
-  deps: AiDeps = {},
+  deps: AiDeps & { checks?: CheckDeps } = {},
 ): Promise<IngestOutcome | "done"> {
   const [entry] = await db().select().from(ingress).where(eq(ingress.id, ingressId));
   if (!entry) throw new Error("ingress_missing");
   if (entry.state !== "queued") return "done";
-  const mail = await simpleParser(await getObject(entry.rawObjectKey));
+  const raw = await getObject(entry.rawObjectKey);
+  const mail = await simpleParser(raw);
   const sender = firstAddress(mail.from);
   if (!sender) {
     await db().update(ingress).set({ state: "review" }).where(eq(ingress.id, entry.id));
@@ -242,6 +313,13 @@ export async function processIngress(
       : listed?.kind === "allow"
         ? null
         : classifyJunk(mail.headers, senderPolicy.sensitivity);
+  // The checks of the connection: they run after the lists of senders (an allowed sender is not checked)
+  // and before the model, which is not asked about a mail that a check already keeps out.
+  const checks = ruleVerdict?.junk
+    ? []
+    : await runChecks(entry, raw, mail.headerLines, listed?.kind === "allow", deps.checks ?? {});
+  const checkVerdict = worstVerdict(checks);
+  const decisive = decisiveCheck(checks);
   const report = parseDeliveryReport(
     mail.headers.get("content-type"),
     mail.text ?? "",
@@ -259,8 +337,15 @@ export async function processIngress(
         )
         .limit(1)
     : [];
+  // A mail that the checks keep out costs no model call: one they reject is kept out in any case, one
+  // they call spam unless it continues a ticket.
+  const checksKeepOut =
+    !entry.classification?.restored &&
+    (checkVerdict === "reject" ||
+      (checkVerdict === "spam" &&
+        !(await findTarget(db(), entry.projectId, references, sender.address, subject))));
   const ai =
-    ruleVerdict?.junk || report?.originalMessageId || known
+    ruleVerdict?.junk || report?.originalMessageId || known || checksKeepOut
       ? { extract: null, junk: null }
       : await runIntakeAi(
           {
@@ -374,7 +459,7 @@ export async function processIngress(
     }
     // Junk stays out of the inbox: no ticket, nothing added to an existing
     // ticket, no acknowledgement. A restored mail is not classified again.
-    const keepOut = async (reason: string, by: "rules" | "ai") => {
+    const keepOut = async (reason: string, by: "rules" | "checks" | "ai") => {
       // The original in an IMAP mailbox follows into its junk folder.
       if (entry.origin?.kind === "imap")
         await tx.insert(jobs).values({
@@ -457,6 +542,13 @@ export async function processIngress(
     // The model's verdict can only add to the rules: a mail that starts a ticket and that it
     // calls junk stays out of the inbox, where a person can restore it. A reply to a ticket was
     // not asked about, and what it was not sure about is a ticket like any other, marked.
+    // What the checks of the connection found: a mail they reject is kept out, a reply to a ticket too; one
+    // they call spam is kept out when it starts a ticket. A mail that a person restored is not refused twice.
+    if (
+      !entry.classification?.restored &&
+      (checkVerdict === "reject" || (checkVerdict === "spam" && !target))
+    )
+      return keepOut(decisive?.reasons[0] ?? `${decisive?.source ?? "check"}_failed`, "checks");
     if (!target && ai.junk?.state === "junk") return keepOut(ai.junk.reason, "ai");
     // What a reply to a resolved ticket does is the project's policy. A mail that a person restored from junk
     // is taken as a reply that reopens within the window, whatever the policy says: it is not refused twice.
@@ -499,6 +591,7 @@ export async function processIngress(
         : {}),
       attachments: mail.attachments.length,
       languageDetection: { language: detection.language, reason: detection.reason },
+      ...(checks.length ? { checks: checkSummary(checks) } : {}),
     };
     // The messages this mail added, announced once the ticket is known.
     const messageIds: string[] = [];
@@ -634,6 +727,8 @@ export async function processIngress(
       project?.settings.acknowledgements === true &&
       typeof connectionId === "string" &&
       !isAutomaticMail(mail.headers, sender.address) &&
+      // Nor a mail that a check marked, or that a check could not judge: the sender may be forged.
+      acknowledgeable(checks) &&
       // A mail that the model could not clear is not answered by the product before a person
       // has looked at it.
       (ai.junk === null || ai.junk.state === "support")

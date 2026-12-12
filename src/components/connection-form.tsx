@@ -3,6 +3,13 @@ import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row, Switch } from "./form";
+import { InboundProtectionFields } from "./inbound-protection-form";
+import {
+  defaultProtection,
+  isInboundKind,
+  protectionOf,
+  type InboundProtection,
+} from "../domain/inbound-protection";
 // The form of a connection: the fields of each kind and its secret. A secret is typed here and is
 // never shown again; on a change, a secret that is left empty stays as it is. The server checks
 // every field and says which one is wrong.
@@ -237,6 +244,13 @@ export function ConnectionForm({
     definition ? toValues(definition, existing?.config ?? {}) : {},
   );
   const [secrets, setSecrets] = useState<Record<string, string>>({});
+  // The protection of an inbound connection: what it stored (or none, for one from before checks
+  // existed), or the defaults of the kind for a new one.
+  const protectionFor = (kind: string, config?: Record<string, unknown>) =>
+    !isInboundKind(kind) ? null : config ? protectionOf(config) : defaultProtection(kind);
+  const [protection, setProtection] = useState<InboundProtection | null>(
+    definition?.direction === "inbound" ? protectionFor(definition.kind, existing?.config) : null,
+  );
   // The secrets that the product made and that are shown in plain text, so that they can be copied.
   const [revealed, setRevealed] = useState<string[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
@@ -247,6 +261,7 @@ export function ConnectionForm({
     const target = definitions.find((entry) => entry.key === next);
     setKey(next);
     if (target) setValues(toValues(target, {}));
+    setProtection(target?.direction === "inbound" ? protectionFor(target.kind) : null);
     setSecrets({});
     setRevealed([]);
   };
@@ -261,7 +276,10 @@ export function ConnectionForm({
         return value === "" ? [] : [[field.name, value]];
       }),
     );
-    const config = toConfig(definition, values);
+    const config = {
+      ...toConfig(definition, values),
+      ...(protection ? { protection } : {}),
+    };
     const response = await fetch(
       existing
         ? `/api/v1/projects/${projectId}/connections/${existing.id}`
@@ -384,6 +402,13 @@ export function ConnectionForm({
           ),
         )}
       </Group>
+      {protection && isInboundKind(definition.kind) && (
+        <InboundProtectionFields
+          kind={definition.kind}
+          value={protection}
+          onChange={setProtection}
+        />
+      )}
       {definition.secret.length > 0 && (
         <Group note={t("connSecretNote")}>
           {definition.secret.map((field) => (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { definitions, toConfig, toValues } from "../src/components/connection-form";
 import { connectionTypes, parseConnectionCreate, typeKey } from "../src/domain/connections";
+import { defaultProtection, isInboundKind } from "../src/domain/inbound-protection";
 // The form of a connection builds the document that the API checks: for every kind that the product
 // has, what the form makes of its default values is a definition that the API accepts, and what the
 // API stores is what the form shows again.
@@ -62,6 +63,14 @@ describe("the form of a connection", () => {
           : {}),
       };
       expect(() => parseConnectionCreate(body), entry.key).not.toThrow();
+      // An inbound connection carries its protection, which the form adds to the fields.
+      if (entry.direction === "inbound" && isInboundKind(entry.kind)) {
+        const guarded = {
+          ...body,
+          config: { ...body.config, protection: defaultProtection(entry.kind) },
+        };
+        expect(() => parseConnectionCreate(guarded), entry.key).not.toThrow();
+      }
     }
   });
   it("turns lines into lists and pages into title and address, and leaves out optional fields that are empty", () => {

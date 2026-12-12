@@ -1,3 +1,4 @@
+import { checkResult, verdicts } from "../../domain/inbound-protection";
 import { nativeProtocolRange } from "./native-protocol";
 import { z } from "zod";
 import { aiTasks, initialAiTasks, runFailures } from "../../domain/ai";
@@ -119,6 +120,19 @@ export const messageOut = rowSchema(messages, {
     extractionFailure: z.string().nullable(),
     parserMarkdown: z.string().nullable(),
     junkCheck: z.enum(["clean", "uncertain", "failed"]).nullable(),
+    checks: z
+      .object({
+        verdict: z.enum(verdicts),
+        reasons: z.array(z.string()),
+        failed: z
+          .boolean()
+          .describe("A check could not run, for example because DNS did not answer"),
+        results: z.array(checkResult),
+      })
+      .nullable()
+      .describe(
+        "What the checks of the inbound connection found about a customer's mail: SPF, DKIM, DMARC and ARC. The worst verdict counts; null when no check ran",
+      ),
     deliveryError: z.string().nullable(),
     attachments: z.array(attachmentSummary),
   })

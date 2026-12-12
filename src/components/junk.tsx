@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { junkErasureResult } from "../domain/erasure";
 import { EraseTicket } from "./erase-ticket";
+import { checkReasons } from "./check-reasons";
 import { useZone } from "./time-zone";
 const itemSchema = z.object({
   kind: z.enum(["ticket", "mail"]),
@@ -56,6 +57,8 @@ const reasons: Record<string, string> = {
   other: "junkReasonAiOther",
   blocked_sender: "junkReasonBlockedSender",
   bulk_mail: "junkReasonBulk",
+  // What the checks of the inbound connection found (SPF, DKIM, DMARC).
+  ...checkReasons,
 };
 type JunkErasureObjects = z.infer<typeof junkErasureResult>["objects"];
 
