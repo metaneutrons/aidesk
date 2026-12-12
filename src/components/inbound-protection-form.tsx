@@ -4,12 +4,17 @@ import { useTranslations } from "next-intl";
 import {
   authenticationSources,
   checkModes,
+  filterLevels,
+  filterServices,
+  filterThresholds,
+  noFilter,
   type AuthenticationSettings,
+  type FilterSettings,
   type CheckMode,
   type InboundKind,
   type InboundProtection,
 } from "../domain/inbound-protection";
-import { Group, Row, Segmented } from "./form";
+import { Group, Row, Segmented, Switch } from "./form";
 // The protection of an inbound connection against spam, as part of its form. What the channel can check
 // is said above the rows, because a check that the channel cannot run is pointless to switch on.
 const methods = ["dmarc", "spf", "dkim", "arc"] as const;
@@ -35,6 +40,11 @@ export function InboundProtectionFields({
   const set = (patch: Partial<AuthenticationSettings>) => {
     onChange({ ...value, authentication: { ...auth, ...patch } });
   };
+  const filter = value.filter ?? noFilter;
+  const filtering = filter.service !== "none" && filter.mode !== "off";
+  const setFilter = (patch: Partial<FilterSettings>) => {
+    onChange({ ...value, filter: { ...filter, ...patch } });
+  };
   const list = (field: "authservIds" | "receivedBy" | "trustedForwarders", hint: string) => (
     <Row label={t(`protection_${field}`)} hint={hint} stacked>
       {(props) => (
@@ -51,45 +61,113 @@ export function InboundProtectionFields({
     </Row>
   );
   return (
-    <Group title={t("protectionTitle")} note={t(`protectionChannel_${kind}`)}>
-      <Row label={t("protection_source")} hint={t(`protectionSourceHint_${auth.source}`)}>
-        {() => (
-          <Segmented
-            label={t("protection_source")}
-            value={auth.source}
-            options={authenticationSources.map((source) => ({
-              value: source,
-              label: t(`protectionSource_${source}`),
-            }))}
-            onChange={(source) => {
-              set({ source });
-            }}
-          />
-        )}
-      </Row>
-      {methods.map((method) => (
-        <Row key={method} label={t(`protection_${method}`)} hint={t(`protectionHint_${method}`)}>
+    <>
+      <Group title={t("protectionTitle")} note={t(`protectionChannel_${kind}`)}>
+        <Row label={t("protection_source")} hint={t(`protectionSourceHint_${auth.source}`)}>
           {() => (
-            <Segmented<CheckMode>
-              label={t(`protection_${method}`)}
-              value={auth[method]}
-              options={checkModes.map((mode) => ({
-                value: mode,
-                label: t(`protectionMode_${mode}`),
+            <Segmented
+              label={t("protection_source")}
+              value={auth.source}
+              options={authenticationSources.map((source) => ({
+                value: source,
+                label: t(`protectionSource_${source}`),
               }))}
-              onChange={(mode) => {
-                set({ [method]: mode });
+              onChange={(source) => {
+                set({ source });
               }}
             />
           )}
         </Row>
-      ))}
-      {auth.source === "upstream" && list("authservIds", t("protectionListHint_authservIds"))}
-      {auth.source === "aidesk" &&
-        kind !== "smtp" &&
-        auth.spf !== "off" &&
-        list("receivedBy", t("protectionListHint_receivedBy"))}
-      {auth.arc !== "off" && list("trustedForwarders", t("protectionListHint_trustedForwarders"))}
-    </Group>
+        {methods.map((method) => (
+          <Row key={method} label={t(`protection_${method}`)} hint={t(`protectionHint_${method}`)}>
+            {() => (
+              <Segmented<CheckMode>
+                label={t(`protection_${method}`)}
+                value={auth[method]}
+                options={checkModes.map((mode) => ({
+                  value: mode,
+                  label: t(`protectionMode_${mode}`),
+                }))}
+                onChange={(mode) => {
+                  set({ [method]: mode });
+                }}
+              />
+            )}
+          </Row>
+        ))}
+        {auth.source === "upstream" && list("authservIds", t("protectionListHint_authservIds"))}
+        {kind !== "smtp" &&
+          ((auth.source === "aidesk" && auth.spf !== "off") || filtering) &&
+          list("receivedBy", t("protectionListHint_receivedBy"))}
+        {auth.arc !== "off" && list("trustedForwarders", t("protectionListHint_trustedForwarders"))}
+      </Group>
+      <Group title={t("filterTitle")} note={t("filterNote")}>
+        <Row label={t("filter_service")}>
+          {() => (
+            <Segmented
+              label={t("filter_service")}
+              value={filter.service}
+              options={(["none", ...filterServices] as const).map((service) => ({
+                value: service,
+                label: t(`filterService_${service}`),
+              }))}
+              onChange={(service) => {
+                setFilter({
+                  service,
+                  // Choosing a service means using it; recording first is a choice of its own.
+                  mode:
+                    service === "none" ? "off" : filter.mode === "off" ? "enforce" : filter.mode,
+                });
+              }}
+            />
+          )}
+        </Row>
+        {filter.service !== "none" && (
+          <>
+            <Row label={t("filter_mode")} hint={t("filterModeHint")}>
+              {() => (
+                <Segmented<CheckMode>
+                  label={t("filter_mode")}
+                  value={filter.mode}
+                  options={checkModes.map((mode) => ({
+                    value: mode,
+                    label: t(`protectionMode_${mode}`),
+                  }))}
+                  onChange={(mode) => {
+                    setFilter({ mode });
+                  }}
+                />
+              )}
+            </Row>
+            <Row
+              label={t("filter_level")}
+              hint={t("filterLevelHint", filterThresholds[filter.level])}
+            >
+              {() => (
+                <Segmented
+                  label={t("filter_level")}
+                  value={filter.level}
+                  options={filterLevels.map((level) => ({
+                    value: level,
+                    label: t(`filterLevel_${level}`),
+                  }))}
+                  onChange={(level) => {
+                    setFilter({ level });
+                  }}
+                />
+              )}
+            </Row>
+            <Switch
+              label={t("filter_learn")}
+              hint={t("filterLearnHint")}
+              checked={filter.learn}
+              onChange={(learn) => {
+                setFilter({ learn });
+              }}
+            />
+          </>
+        )}
+      </Group>
+    </>
   );
 }

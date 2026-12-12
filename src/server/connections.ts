@@ -43,7 +43,8 @@ import { permits, type Principal } from "../domain/permissions";
 import type { ConfigDiffEntry } from "../domain/configuration";
 import { db } from "./db";
 import { audit, connections, projects } from "./db/schema";
-import { defaultProtection, isInboundKind } from "../domain/inbound-protection";
+import { defaultProtection, isInboundKind, protectionOf } from "../domain/inbound-protection";
+import { pingFilter } from "./spam-filter";
 import { submitChange } from "./changes";
 import { DomainError } from "./errors";
 import { sealSecret, unsealSecret } from "./secrets";
@@ -472,6 +473,8 @@ export function failureCode(error: unknown): string {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const code = text(info.code) || text(info.cause?.code);
   if (code === "HOST_REFUSED") return "host_refused";
+  // The filter service of the installation, which a connection that uses it needs as well.
+  if (code.startsWith("filter_")) return code;
   // A model provider answered with a status: the key was refused, the provider asks
   // for fewer requests, or it failed in another way.
   if (typeof info.providerStatus === "number") {
@@ -504,6 +507,20 @@ async function guardHost(row: Row): Promise<void> {
   for (const target of hostsOf(key, row.config))
     if ((await checkHost(target.host)) !== "allowed")
       throw Object.assign(new Error("host"), { code: "HOST_REFUSED" });
+}
+// An inbound connection that sends its mail to the filter service is ready only when the service answers.
+async function probeFilter(row: Row): Promise<void> {
+  if (row.direction !== "inbound") return;
+  const filter = protectionOf(row.config).filter;
+  if (!filter || filter.service === "none" || filter.mode === "off") return;
+  try {
+    await pingFilter();
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    throw Object.assign(new Error("filter"), {
+      code: typeof code === "string" && code.startsWith("filter_") ? code : "filter_unreachable",
+    });
+  }
 }
 async function probe(row: Row): Promise<void> {
   const key = typeKey(row.kind, row.direction);
@@ -689,6 +706,7 @@ export async function testConnection(
   try {
     await guardHost(row);
     await probe(row);
+    await probeFilter(row);
   } catch (error) {
     code = failureCode(error);
   }

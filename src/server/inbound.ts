@@ -39,10 +39,14 @@ import {
   acknowledgeable,
   checkResult,
   decisiveCheck,
+  deliveringAddress,
+  filterVerdict,
+  noFilter,
   protectionOf,
   worstVerdict,
   type CheckResult,
 } from "../domain/inbound-protection";
+import { checkWithFilter } from "./spam-filter";
 import { checkAuthentication, checkHeaders, type CheckDeps } from "./inbound-checks";
 import { decideLanguage, detectLanguage } from "../domain/language";
 import { mayReopen, replyPolicyOf } from "../domain/reply-policy";
@@ -241,17 +245,40 @@ async function runChecks(
   const origin = entry.origin ?? {};
   const fromSession = origin.transport === "smtp";
   const text = (value: unknown) => (typeof value === "string" && value ? value : null);
-  const results = await checkAuthentication(
-    raw,
-    protection.authentication,
-    {
-      ip: fromSession ? text(origin.remoteAddress) : null,
-      helo: fromSession ? text(origin.helo) : null,
-      envelopeFrom: fromSession ? text(origin.envelopeFrom) : null,
-    },
-    checkHeaders(headerLines),
-    deps,
-  );
+  const headers = checkHeaders(headerLines);
+  // The delivering server: from the SMTP session, otherwise from the Received header of a trusted host.
+  const session = {
+    ip: fromSession ? text(origin.remoteAddress) : null,
+    helo: fromSession ? text(origin.helo) : null,
+    envelopeFrom: fromSession ? text(origin.envelopeFrom) : null,
+  };
+  const hop = session.ip
+    ? null
+    : deliveringAddress(headers.received, protection.authentication.receivedBy);
+  const delivery = {
+    ...session,
+    ip: session.ip ?? hop?.ip ?? null,
+    helo: session.helo ?? hop?.helo ?? null,
+  };
+  const filter = protection.filter ?? noFilter;
+  const [authentication, filtered] = await Promise.all([
+    checkAuthentication(raw, protection.authentication, delivery, headers, deps),
+    filter.service === "none" || filter.mode === "off"
+      ? null
+      : checkWithFilter(
+          raw,
+          entry.projectId,
+          {
+            ...delivery,
+            recipients: Array.isArray(origin.recipients)
+              ? origin.recipients.filter((value): value is string => typeof value === "string")
+              : [],
+          },
+          deps.filter,
+        ),
+  ]);
+  const filterResult = filtered ? filterVerdict(filter, filtered) : null;
+  const results = [...authentication, ...(filterResult ? [filterResult] : [])];
   if (results.length)
     await db()
       .update(ingress)

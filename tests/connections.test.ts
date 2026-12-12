@@ -36,7 +36,8 @@ import {
   putConfig,
 } from "../src/server/configuration";
 import { seal } from "../src/server/crypto";
-import { env } from "../src/server/env";
+import { env, resetEnv } from "../src/server/env";
+import { defaultProtection } from "../src/domain/inbound-protection";
 import { hostRefused } from "../src/domain/hosts";
 import type { Action, Principal } from "../src/domain/permissions";
 import { startFakeSmtp, type FakeSmtp } from "./support/smtp";
@@ -632,6 +633,48 @@ describe("testing a connection", () => {
     await expect(testConnection(manager, projectId, randomUUID())).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+  it("needs the filter service of the installation for a connection that uses it", async () => {
+    await reset();
+    const config = {
+      addresses: ["filter@example.test"],
+      allowedSources: [],
+      requireTls: false,
+      protection: {
+        ...defaultProtection("smtp"),
+        filter: { service: "rspamd", mode: "enforce", level: "standard", learn: true },
+      },
+    };
+    const [row] = await db()
+      .insert(connections)
+      .values({ projectId, kind: "smtp", direction: "inbound", name: "Filtered", config })
+      .returning();
+    try {
+      vi.stubEnv("RSPAMD_URL", "");
+      resetEnv();
+      expect(await testConnection(manager, projectId, row?.id ?? "")).toMatchObject({
+        status: "degraded",
+        lastErrorCode: "filter_not_configured",
+      });
+      // Nothing answers on this port.
+      vi.stubEnv("RSPAMD_URL", "http://127.0.0.1:1");
+      resetEnv();
+      expect(await testConnection(manager, projectId, row?.id ?? "")).toMatchObject({
+        status: "degraded",
+        lastErrorCode: "filter_unreachable",
+      });
+      // Without the filter the same connection is ready.
+      await db()
+        .update(connections)
+        .set({ config: { ...config, protection: defaultProtection("smtp") } })
+        .where(eq(connections.id, row?.id ?? ""));
+      expect(await testConnection(manager, projectId, row?.id ?? "")).toMatchObject({
+        status: "ready",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
   });
   it("maps failures to codes that name no host or credential", () => {
     expect(failureCode(Object.assign(new Error("x"), { code: "EAUTH" }))).toBe("auth_failed");

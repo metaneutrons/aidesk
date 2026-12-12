@@ -37,6 +37,14 @@ const schema = z
       (value) => (value === "" ? undefined : value),
       z.enum(["production", "sandbox"]).default("production"),
     ),
+    // The Rspamd filter service of the installation, usually the controller of the Compose service `rspamd`
+    // (http://rspamd:11334). Inbound connections that choose it send their mail there to be judged, and moving to
+    // junk or restoring teaches it. RSPAMD_PASSWORD is the controller password, needed for learning.
+    RSPAMD_URL: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.url({ protocol: /^https?$/ }).optional(),
+    ),
+    RSPAMD_PASSWORD: optionalSetting,
     // A push relay that holds the publisher's APNs key (PUSH_RELAY_URL and PUSH_RELAY_KEY together). When set, APNs
     // pushes go through it instead of the APNS_* key; APNS_ENVIRONMENT still says whether the devices use sandbox.
     PUSH_RELAY_URL: z.preprocess(

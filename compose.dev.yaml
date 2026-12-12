@@ -117,6 +117,10 @@ services:
       PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
       PUSH_RELAY_KEY: ${PUSH_RELAY_KEY:-}
       PUSH_RELAY_APP: ${PUSH_RELAY_APP:-aidesk}
+      # The filter service of the profile spam-filter (COMPOSE_PROFILES=spam-filter). Without the profile a
+      # connection that chooses it records filter_unreachable.
+      RSPAMD_URL: ${RSPAMD_URL:-http://rspamd:11334}
+      RSPAMD_PASSWORD: ${RSPAMD_PASSWORD:-development-only}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
@@ -207,6 +211,24 @@ services:
     depends_on:
       app:
         condition: service_healthy
+  # Rspamd and its Valkey, as in compose.production.yaml, for the filter service on this machine.
+  rspamd:
+    profiles: [spam-filter]
+    image: rspamd/rspamd:4.3.3@sha256:03afc1fc363b96d4bfa54dabed7af312428dc1ceaf04761859f07ad047d07581
+    environment:
+      RSPAMD_PASSWORD: ${RSPAMD_PASSWORD:-development-only}
+    volumes:
+      - ./config/rspamd/local.d:/etc/rspamd/local.d:ro
+    depends_on:
+      rspamd-redis: { condition: service_healthy }
+  rspamd-redis:
+    profiles: [spam-filter]
+    image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 volumes:
   caddy-data:
   postgres-data:

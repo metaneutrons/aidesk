@@ -37,9 +37,44 @@ export const authenticationSettings = z
   })
   .strict();
 export type AuthenticationSettings = z.infer<typeof authenticationSettings>;
+// A filter service of the installation that judges the content and the reputation of a mail and answers
+// with a score (block lists, rules, a classifier that learns). The service itself is set up for the whole
+// installation; a connection chooses whether to use it and how strictly its score counts.
+export const filterServices = ["rspamd"] as const;
+export type FilterService = (typeof filterServices)[number];
+// How strictly the score counts: the score from which a mail is suspect, spam, or refused.
+//   standard  the action thresholds that Rspamd ships with (greylist 4, add header 6, reject 15)
+export const filterLevels = ["lenient", "standard", "strict"] as const;
+export type FilterLevel = (typeof filterLevels)[number];
+export const filterThresholds: Record<
+  FilterLevel,
+  { suspect: number; spam: number; reject: number }
+> = {
+  lenient: { suspect: 6, spam: 10, reject: 20 },
+  standard: { suspect: 4, spam: 6, reject: 15 },
+  strict: { suspect: 3, spam: 5, reject: 10 },
+};
+export const filterSettings = z
+  .object({
+    service: z.enum(["none", ...filterServices]),
+    mode: checkMode,
+    level: z.enum(filterLevels),
+    // Moving a ticket of this connection to junk, or restoring one, teaches the service, per project.
+    learn: z.boolean(),
+  })
+  .strict();
+export type FilterSettings = z.infer<typeof filterSettings>;
+export const noFilter: FilterSettings = {
+  service: "none",
+  mode: "off",
+  level: "standard",
+  learn: true,
+};
 export const inboundProtection = z
   .object({
     authentication: authenticationSettings,
+    // Absent on a connection from before filter services: no filter.
+    filter: filterSettings.optional(),
   })
   .strict();
 export type InboundProtection = z.infer<typeof inboundProtection>;
@@ -129,6 +164,9 @@ export const checkResult = z.object({
   mode: z.enum(checkModes),
   // Set when the check could not run: dns_timeout, no_address.
   failure: z.string().max(80).nullable(),
+  // A filter service: its score and the rules that counted most, strongest first.
+  score: z.number().nullable().optional(),
+  symbols: z.array(z.string().min(1).max(80)).max(10).optional(),
 });
 export type CheckResult = z.infer<typeof checkResult>;
 const rank = (verdict: Verdict) => verdicts.indexOf(verdict);
@@ -430,4 +468,46 @@ export function deliveringAddress(
     return ip ? { ip, helo: helo && !isAddress(helo) ? helo : null } : null;
   }
   return null;
+}
+
+// What a filter service answered: its score and the rules that matched, or why there is no answer.
+export interface FilterFinding {
+  score: number;
+  // Rule name and score of the matched rules, as the service reports them.
+  symbols: { name: string; score: number }[];
+}
+// The verdict of a filter service under the level of the connection. A recorded filter, and one that could
+// not answer, decides nothing; a failure keeps the acknowledgement back like any check that could not run.
+export function filterVerdict(
+  settings: FilterSettings,
+  found: FilterFinding | { failure: string },
+): CheckResult | null {
+  if (settings.service === "none" || settings.mode === "off") return null;
+  const base = { source: settings.service, by: settings.service, mode: settings.mode };
+  if ("failure" in found)
+    return { ...base, verdict: "neutral", reasons: [], result: null, failure: found.failure };
+  const limits = filterThresholds[settings.level];
+  const level: Verdict =
+    found.score >= limits.reject
+      ? "reject"
+      : found.score >= limits.spam
+        ? "spam"
+        : found.score >= limits.suspect
+          ? "suspect"
+          : "pass";
+  const symbols = [...found.symbols]
+    .filter((symbol) => symbol.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10)
+    .map((symbol) => symbol.name.slice(0, 80));
+  const reasons = level === "pass" ? [] : [`spam_score_${level}`];
+  return {
+    ...base,
+    verdict: settings.mode === "enforce" ? level : level === "pass" ? "pass" : "neutral",
+    reasons,
+    result: String(Math.round(found.score * 100) / 100),
+    failure: null,
+    score: found.score,
+    symbols,
+  };
 }

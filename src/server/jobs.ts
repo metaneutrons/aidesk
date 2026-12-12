@@ -8,6 +8,7 @@ import { jobOfOpenProject } from "./archive";
 import { ingress, jobs } from "./db/schema";
 import { processIngress } from "./inbound";
 import { syncImapJunk } from "./imap";
+import { filterLearnJobType, runFilterLearning } from "./filter-learning";
 // Safe jobs can resume an expired lease. An automatic draft is optional, and
 // a lost lease leaves its model call uncertain. Transient failures retry with
 // jittered backoff, at most six
@@ -24,6 +25,7 @@ const ingressIdOf = (data: unknown) => {
 const handlers = {
   "mail.ingest": (data: unknown) => processIngress(ingressIdOf(data)),
   "mail.junk_sync": (data: unknown) => syncImapJunk(ingressIdOf(data)),
+  [filterLearnJobType]: (data: unknown) => runFilterLearning(data),
   "operator.suggestion": (data: unknown, projectId: string) =>
     prepareInboundSuggestion(projectId, suggestionPayload.parse(data).ticketId),
   [operatorPushWakeupJobType]: async (data: unknown) =>
@@ -38,6 +40,8 @@ const permanent = new Set([
   "invalid_job_payload",
   "imap_uidvalidity_changed",
   "imap_message_missing",
+  "filter_refused",
+  "filter_cannot_learn",
 ]);
 // The state of an IMAP junk move is kept on the mail, so the junk view can
 // show whether the original has followed.

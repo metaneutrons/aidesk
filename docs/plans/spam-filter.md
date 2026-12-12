@@ -213,7 +213,10 @@ content classes it receives.
    per-connection settings in the form, the display in the desk and the API.
 2. **Refusal in the SMTP session**: `550` on `reject`, optionally `451` on a failed check.
 3. **Spam headers per connection**: the move of the `X-Spam-*` and bulk rules from the project to the connection.
-4. **Filter services**: the interface, the `rspamd` adapter with its Compose profile, learning.
+4. **Filter services** (implemented for Rspamd): the `rspamd` adapter with its Compose profile `spam-filter`,
+   learning per project, the level per connection. The service is set up per installation through the
+   environment (`RSPAMD_URL`, `RSPAMD_PASSWORD`) rather than an administration page, because it is a part of the
+   Compose project and its password belongs with the other secrets there.
 5. **Malware scan**: the ClamAV adapter with its Compose profile, `strip` and `junk`, `scan_pending` and the rescan
    job, the freshness check.
 6. **Further adapters**: `spamassassin` and `http`.

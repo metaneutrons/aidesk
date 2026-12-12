@@ -52,6 +52,8 @@ x-environment: &environment
   APNS_TOPIC: ${APNS_TOPIC:-}
   APNS_ENVIRONMENT: ${APNS_ENVIRONMENT:-production}
   PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
+  RSPAMD_URL: ${RSPAMD_URL:-}
+  RSPAMD_PASSWORD: ${RSPAMD_PASSWORD:-}
   PUSH_RELAY_KEY: ${PUSH_RELAY_KEY:-}
   PUSH_RELAY_APP: ${PUSH_RELAY_APP:-aidesk}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
@@ -180,6 +182,42 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_healthy, required: false }
+  # The filter service Rspamd judges inbound mail for the connections that choose it and learns per project from
+  # the decisions in the desk: COMPOSE_PROFILES=bundled,spam-filter, with RSPAMD_PASSWORD set (the app reaches it
+  # at RSPAMD_URL=http://rspamd:11334). Its settings are in config/rspamd/local.d; it reaches no port of this
+  # machine. Its block lists are asked over DNS; see "Filter service" in docs/development.md.
+  rspamd:
+    profiles: [spam-filter]
+    image: rspamd/rspamd:4.3.3@sha256:03afc1fc363b96d4bfa54dabed7af312428dc1ceaf04761859f07ad047d07581
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - '[ -n "$$RSPAMD_PASSWORD" ] || { echo "Set RSPAMD_PASSWORD for the spam-filter profile" >&2; exit 1; }; exec /usr/bin/rspamd -f'
+    environment:
+      RSPAMD_PASSWORD: ${RSPAMD_PASSWORD:-}
+    volumes:
+      - ./config/rspamd/local.d:/etc/rspamd/local.d:ro
+      - rspamd-data:/var/lib/rspamd
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      rspamd-redis: { condition: service_healthy }
+  rspamd-redis:
+    profiles: [spam-filter]
+    image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    restart: unless-stopped
+    # The statistics of the classifier are what was learned; they are saved to disk.
+    command: ["valkey-server", "--save", "300", "1", "--appendonly", "no"]
+    volumes: ["rspamd-redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
   proxy:
     profiles: [proxy]
     image: caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
@@ -269,3 +307,5 @@ volumes:
   caddy-config:
   updater-state:
   updater-backups:
+  rspamd-data:
+  rspamd-redis-data:

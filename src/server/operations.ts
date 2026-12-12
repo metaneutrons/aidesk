@@ -23,6 +23,7 @@ import { categoriesOf } from "../domain/triage";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { db } from "./db";
+import { firstIngressOf, queueFilterLearning } from "./filter-learning";
 import {
   account,
   agents,
@@ -1035,6 +1036,8 @@ export async function restoreJunkMail(principal: Principal, ingressId: string) {
         dedupKey: `junk-sync:${entry.id}:restore`,
         payload: { ingressId: entry.id },
       });
+    // A mail that a filter service judged teaches it that this was not spam.
+    await queueFilterLearning(tx, entry, "ham");
     await tx.insert(audit).values({
       projectId: entry.projectId,
       actorId: principal.id,
@@ -1068,6 +1071,9 @@ async function setTicketJunk(principal: Principal, ticketId: string, junk: boole
       targetId: ticket.id,
     });
     if (junk) await cancelAgentRuns(tx, ticket.id, "ticket_junk");
+    // The decision of the person teaches the filter service that judged the first mail of the ticket.
+    const first = await firstIngressOf(tx, ticket.id, ticket.projectId);
+    if (first) await queueFilterLearning(tx, first, junk ? "spam" : "ham");
     return { junk };
   });
 }

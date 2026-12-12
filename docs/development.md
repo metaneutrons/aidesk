@@ -789,6 +789,49 @@ the connection in use; any other change sends it back to `draft` as before.
   result of each method); the desk shows a line when a check marked the mail, recorded a failure or could not run,
   and the result of each method on request.
 
+### Filter service
+
+An inbound connection can also send each mail to the filter service of the installation, Rspamd
+(`src/server/spam-filter.ts`), under `protection.filter`: `service` (`none` or `rspamd`), `mode` (`off`, `record`,
+`enforce`), `level` and `learn`. Rspamd judges content and reputation (rules, DNS block lists, URL lists, a Bayes
+classifier) and answers with a score; the level sets from which score a mail is suspect, spam or refused
+(`lenient` 6/10/20, `standard` 4/6/15, the action thresholds that Rspamd ships with, `strict` 3/5/10). The result
+is a check like the others: source `rspamd`, the reason `spam_score_suspect`, `spam_score_spam` or
+`spam_score_reject`, the score and the ten rules that added most to it, and it counts with the checks of the
+sender's authentication (the worst verdict). The two run at the same time.
+
+- **What is sent.** `POST /checkv2` on the controller (`RSPAMD_URL`, with `RSPAMD_PASSWORD`) with the original
+  message and what the channel knows of the delivery: `IP` and `Helo` from the SMTP session or the trusted
+  `Received` header (the same as for SPF), `From` from the envelope on `smtp`, the first recipient as `Rcpt`, and
+  the project as `Deliver-To`, by which Rspamd keeps the statistics of its classifier apart
+  (`per_user = true` in `config/rspamd/local.d/classifier-bayes.conf`). No `User` header is sent: Rspamd would
+  take the mail for one of an authenticated sender and skip checks. When the channel does not know the delivering
+  address (an IMAP connection without a trusted host in `receivedBy`), Rspamd would judge the address of aidesk in
+  the Compose network instead; aidesk then sends `Settings-ID: aidesk-unknown-ip`, which switches off the groups
+  `spf`, `dmarc` and `hfilter`, and the content, the links and the signatures are still checked. No network counts
+  as local to Rspamd (`local_addrs = []`), because it would otherwise skip most checks for such a mail. Setting
+  `receivedBy` is therefore worth it for IMAP.
+- **Failure.** No answer within 20 seconds, a refusal (401, a wrong password), an error or a missing
+  `RSPAMD_URL` is a check that could not run (`filter_timeout`, `filter_refused`, `filter_error`,
+  `filter_unreachable`, `filter_not_configured`): the mail goes on and is not acknowledged. The test of the
+  connection asks `/ping` and reports the same codes, so a connection that relies on a service that is missing is
+  `degraded`.
+- **Learning.** Moving a ticket to junk reports its first mail as spam, restoring a ticket or a mail from junk
+  reports it as not spam (`/learnspam`, `/learnham`), when Rspamd judged that mail and the connection has `learn`
+  on. The report is the job `filter.learn`, queued in the transaction of the decision; a service that is away is
+  retried with the backoff of all jobs, a refusal (`filter_refused`) or a mail that cannot be learned
+  (`filter_cannot_learn`) goes to review. Rspamd learns nothing by itself (`autolearn = false`), and its
+  classifier answers only after 200 lessons of each kind (`min_learns`), so the Bayes rules count only after a
+  while.
+- **Privacy.** The message stays in the Compose network. Rspamd asks DNS block lists about the delivering address
+  and the domains of links; the public fuzzy storage of rspamd.com, which would receive hashes of message parts,
+  is off (`fuzzy_check.conf`). Spamhaus answers queries that come through large public resolvers with an error
+  instead of a result, so its lists count only when the host resolves with a resolver of its own.
+- **Hardening.** The image of Rspamd has the controller password `q1` and lets a client name files for Rspamd to
+  read; `config/rspamd/local.d` replaces the password with `RSPAMD_PASSWORD` and turns the file inputs off. Greylisting
+  and rate limits are off, because aidesk reads only the score. The
+  log keeps warnings only, because at a lower level it names the sender and subject of every mail.
+
 ### AI at intake
 
 Two steps of the intake can ask a model, each switched on by the profile of its own task
@@ -1301,11 +1344,13 @@ finding, once checked by hand, goes into
 [api/compatibility-exceptions.txt](api/compatibility-exceptions.txt) as the line
 that oasdiff prints, in the pull request that causes it. oasdiff matches the line
 by its text, so it would also hide a real removal later with the same wording:
-the next pull request that touches the API removes it again.
+the next pull request that touches the API removes it again, unless that pull
+request causes the same finding and it is checked again.
 
 - `POST /projects/{projectId}/connections`, `subschema #1` to `#4`: the four
   inbound connection configurations gained the optional `protection` (checks of
-  the sender's authentication).
+  the sender's authentication); checked again when `protection` gained the
+  optional `filter` (filter service).
 
 ### Guide for agents
 
@@ -2846,6 +2891,13 @@ deployment tool.
   `email ops@example.org`. The image is pinned by digest; the certificates are in the volume `caddy-data`,
   which a backup of the database and the objects does not contain (a lost volume means new certificates, and
   Let's Encrypt limits those per name and week).
+- **Filter service:** the profile `spam-filter` (`COMPOSE_PROFILES=bundled,spam-filter`) adds Rspamd
+  (`rspamd`) and a Valkey for its statistics (`rspamd-redis`). It needs `RSPAMD_PASSWORD` (the service does
+  not start without it, because the image would otherwise keep its default password) and
+  `RSPAMD_URL=http://rspamd:11334` for the app and the worker. Neither publishes a port. The settings are in
+  `config/rspamd/local.d`; the statistics are in the volumes `rspamd-data` and `rspamd-redis-data`, which a backup
+  of the database and the objects does not contain (a lost volume means the classifier starts again from
+  nothing). See "Filter service" under the inbound checks.
 
 Checked on 2026-10-15 from a clean state with generated throwaway values: the project came up
 with `migrate` ending successfully, `app` healthy and `worker` running; `/api/health/ready`
