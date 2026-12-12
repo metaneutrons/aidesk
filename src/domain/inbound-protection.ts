@@ -70,11 +70,28 @@ export const noFilter: FilterSettings = {
   level: "standard",
   learn: true,
 };
+// The malware scan of the installation (ClamAV), per connection: what happens to a file that carries
+// malware, and to an encrypted archive or document that the scanner cannot look into.
+export const malwareSettings = z
+  .object({
+    scan: z.enum(["off", "on"]),
+    infected: z.enum(["strip", "junk"]),
+    encrypted: z.enum(["allow", "suspect", "strip"]),
+  })
+  .strict();
+export type MalwareSettings = z.infer<typeof malwareSettings>;
+export const noMalwareScan: MalwareSettings = {
+  scan: "off",
+  infected: "strip",
+  encrypted: "suspect",
+};
 export const inboundProtection = z
   .object({
     authentication: authenticationSettings,
     // Absent on a connection from before filter services: no filter.
     filter: filterSettings.optional(),
+    // Absent on a connection from before the malware scan: no scan.
+    malware: malwareSettings.optional(),
   })
   .strict();
 export type InboundProtection = z.infer<typeof inboundProtection>;
@@ -509,5 +526,89 @@ export function filterVerdict(
     failure: null,
     score: found.score,
     symbols,
+  };
+}
+
+// What the scanner found: the signature of each file that carries something (by its position in the
+// mail), and a signature of the message itself that no file accounts for.
+export interface MalwareFinding {
+  files: { index: number; signature: string }[];
+  message: string | null;
+}
+// ClamAV reports a file it cannot look into because it is encrypted under these names.
+export const isEncryptedFinding = (signature: string) =>
+  signature.startsWith("Heuristics.Encrypted.");
+// The refusals that the scan gives files; `malware:` is followed by the signature.
+export const malwareRefusal = (signature: string) => `malware:${signature}`.slice(0, 120);
+export const scanPendingRefusal = "scan_pending";
+export const encryptedRefusal = "encrypted";
+// A message with a file that the scan refused or has not cleared keeps its original back: the original
+// holds the file, so downloading or showing it would undo the refusal.
+export const withholdsOriginal = (refusal: string | null) =>
+  refusal !== null &&
+  (refusal.startsWith("malware:") ||
+    refusal === scanPendingRefusal ||
+    refusal === encryptedRefusal);
+export interface MalwareDecision {
+  result: CheckResult;
+  // By the position of the file in the mail.
+  refusals: Map<number, string>;
+}
+// What the scan means for a mail. A mail that a person restored from junk is not kept out again; its
+// infected files stay refused. Files that could not be scanned wait (`scan_pending`) and the mail is not
+// acknowledged.
+export function malwareDecision(
+  settings: MalwareSettings,
+  found: MalwareFinding | { failure: string },
+  fileCount: number,
+  restored: boolean,
+): MalwareDecision | null {
+  if (settings.scan === "off") return null;
+  const base = { source: "clamav", by: "clamav", mode: "enforce" as const };
+  const refusals = new Map<number, string>();
+  if ("failure" in found) {
+    for (let index = 0; index < fileCount; index += 1) refusals.set(index, scanPendingRefusal);
+    return {
+      result: {
+        ...base,
+        verdict: "neutral",
+        reasons: fileCount ? [scanPendingRefusal] : [],
+        result: null,
+        failure: found.failure,
+      },
+      refusals,
+    };
+  }
+  const infected = found.files.filter((file) => !isEncryptedFinding(file.signature));
+  const encrypted = found.files.filter((file) => isEncryptedFinding(file.signature));
+  for (const file of infected) refusals.set(file.index, malwareRefusal(file.signature));
+  if (settings.encrypted === "strip")
+    for (const file of encrypted) refusals.set(file.index, encryptedRefusal);
+  // A message whose text carries a signature has nothing to strip: it is kept out like an infected one.
+  const malware =
+    infected.length > 0 || (found.message !== null && !isEncryptedFinding(found.message));
+  const locked =
+    (encrypted.length > 0 || (found.message !== null && isEncryptedFinding(found.message))) &&
+    settings.encrypted !== "allow";
+  const keepOut =
+    malware &&
+    !restored &&
+    (settings.infected === "junk" || (found.message !== null && !infected.length));
+  const signatures = [
+    ...found.files.map((file) => file.signature),
+    ...(found.message ? [found.message] : []),
+  ];
+  return {
+    result: {
+      ...base,
+      verdict: keepOut ? "reject" : malware || locked ? "suspect" : "pass",
+      reasons: [...(malware ? ["malware"] : []), ...(locked ? ["encrypted_attachment"] : [])],
+      result: signatures[0]?.slice(0, 40) ?? "clean",
+      failure: null,
+      ...(signatures.length
+        ? { symbols: [...new Set(signatures)].slice(0, 10).map((name) => name.slice(0, 80)) }
+        : {}),
+    },
+    refusals,
   };
 }

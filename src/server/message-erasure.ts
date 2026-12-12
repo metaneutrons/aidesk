@@ -1,3 +1,4 @@
+import { heldObjectKey } from "./attachment-objects";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -335,7 +336,10 @@ async function removeMessage(
     counts: current.counts,
     outOfReach: current.outOfReach,
     pendingReplies: current.pendingReplies,
-    attachmentKeys: current.attachments.flatMap((row) => (row.objectKey ? [row.objectKey] : [])),
+    attachmentKeys: current.attachments.flatMap((row) => {
+      const key = heldObjectKey(row);
+      return key ? [key] : [];
+    }),
     originalKeys: [
       ...(current.message.rawObjectKey ? [current.message.rawObjectKey] : []),
       ...current.ingress.map((row) => row.rawObjectKey),

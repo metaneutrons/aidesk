@@ -1,3 +1,4 @@
+import { checkScanner } from "./malware-scan";
 import { redactRecord } from "../domain/audit";
 import { isIP } from "node:net";
 import { isDeepStrictEqual } from "node:util";
@@ -474,7 +475,7 @@ export function failureCode(error: unknown): string {
   const code = text(info.code) || text(info.cause?.code);
   if (code === "HOST_REFUSED") return "host_refused";
   // The filter service of the installation, which a connection that uses it needs as well.
-  if (code.startsWith("filter_")) return code;
+  if (code.startsWith("filter_") || code.startsWith("malware_")) return code;
   // A model provider answered with a status: the key was refused, the provider asks
   // for fewer requests, or it failed in another way.
   if (typeof info.providerStatus === "number") {
@@ -521,6 +522,12 @@ async function probeFilter(row: Row): Promise<void> {
       code: typeof code === "string" && code.startsWith("filter_") ? code : "filter_unreachable",
     });
   }
+}
+// The malware scanner, for a connection that scans: it answers, and its signatures are recent.
+async function probeMalwareScan(row: Row): Promise<void> {
+  if (row.direction !== "inbound") return;
+  if (protectionOf(row.config).malware?.scan !== "on") return;
+  await checkScanner();
 }
 async function probe(row: Row): Promise<void> {
   const key = typeKey(row.kind, row.direction);
@@ -707,6 +714,7 @@ export async function testConnection(
     await guardHost(row);
     await probe(row);
     await probeFilter(row);
+    await probeMalwareScan(row);
   } catch (error) {
     code = failureCode(error);
   }

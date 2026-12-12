@@ -1,3 +1,4 @@
+import { heldObjectKey, isPending, pendingObjectKey } from "./attachment-objects";
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -85,7 +86,13 @@ async function measure(tx: Reader, scope: Scope) {
   const messageIds = messageRows.map((row) => row.id);
   const attachmentRows = messageIds.length
     ? await tx
-        .select({ id: attachments.id, objectKey: attachments.objectKey })
+        .select({
+          id: attachments.id,
+          projectId: attachments.projectId,
+          checksum: attachments.checksum,
+          objectKey: attachments.objectKey,
+          refusal: attachments.refusal,
+        })
         .from(attachments)
         .where(inArray(attachments.messageId, messageIds))
     : [];
@@ -175,7 +182,7 @@ async function measure(tx: Reader, scope: Scope) {
   const counts: ErasureCounts = {
     tickets: ids.length,
     messages: messageIds.length,
-    attachments: attachmentRows.filter((row) => row.objectKey !== null).length,
+    attachments: attachmentRows.filter((row) => heldObjectKey(row) !== null).length,
     // The original of a mail is one file, named by the message and by the entry of the mail that it came in with.
     originals: new Set([
       ...messageRows.flatMap((row) => (row.rawObjectKey ? [row.rawObjectKey] : [])),
@@ -211,7 +218,10 @@ async function measure(tx: Reader, scope: Scope) {
     outOfReach: { webhookEvents: delivered, issuesCreated: created, exports },
     messageIds,
     draftIds: draftIds.map((draft) => draft.id),
-    attachmentKeys: attachmentRows.flatMap((row) => (row.objectKey ? [row.objectKey] : [])),
+    attachmentKeys: attachmentRows.flatMap((row) => {
+      const key = heldObjectKey(row);
+      return key ? [key] : [];
+    }),
     originalKeys: [
       ...messageRows.flatMap((row) => (row.rawObjectKey ? [row.rawObjectKey] : [])),
       ...ingressRows.map((row) => row.rawObjectKey),
@@ -267,7 +277,15 @@ export async function removeObjects(keys: readonly string[]) {
       db()
         .select({ key: attachments.objectKey })
         .from(attachments)
-        .where(inArray(attachments.objectKey, unique)),
+        .where(inArray(attachments.objectKey, unique))
+        .then(async (named) => [
+          ...named,
+          // A file that waits for the malware scan holds its object without naming it.
+          ...(await db()
+            .select({ key: pendingObjectKey })
+            .from(attachments)
+            .where(and(isPending, inArray(pendingObjectKey, unique)))),
+        ]),
       db()
         .select({ key: messages.rawObjectKey })
         .from(messages)

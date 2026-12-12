@@ -44,9 +44,16 @@ import {
   noFilter,
   protectionOf,
   worstVerdict,
+  malwareDecision,
+  noMalwareScan,
+  scanPendingRefusal,
   type CheckResult,
+  type MalwareDecision,
 } from "../domain/inbound-protection";
 import { checkWithFilter } from "./spam-filter";
+import { scanMail, type MalwareDeps } from "./malware-scan";
+import { queueMalwareRescan } from "./malware-rescan";
+import { attachmentObjectKey } from "./attachment-objects";
 import { checkAuthentication, checkHeaders, type CheckDeps } from "./inbound-checks";
 import { decideLanguage, detectLanguage } from "../domain/language";
 import { mayReopen, replyPolicyOf } from "../domain/reply-policy";
@@ -290,6 +297,31 @@ async function runChecks(
       .where(eq(ingress.id, entry.id));
   return results;
 }
+// How long a mail waits for a scanner that does not answer before it is processed with its files waiting.
+// The ingest job retries after one and five minutes; the first attempt after this window goes on.
+const scanRetryWindowMs = 15 * 60 * 1000;
+// The malware scan of the connection that received the mail. It runs for every mail of a connection that
+// scans, an allowed sender's too, because a sender address proves nothing about a file. Nothing is stored
+// from it: a retry scans again and decides alike.
+async function scanForMalware(
+  entry: typeof ingress.$inferSelect,
+  raw: Buffer,
+  files: readonly Buffer[],
+  deps: MalwareDeps & { now?: Date },
+): Promise<MalwareDecision | null> {
+  if (!entry.connectionId) return null;
+  const [connection] = await db()
+    .select({ config: connections.config })
+    .from(connections)
+    .where(eq(connections.id, entry.connectionId));
+  const settings = protectionOf(connection?.config).malware ?? noMalwareScan;
+  if (settings.scan === "off") return null;
+  const found = await scanMail(raw, files, deps);
+  const waited = (deps.now ?? new Date()).getTime() - entry.receivedAt.getTime();
+  // Within the window the job fails and is tried again; the code says why.
+  if ("failure" in found && waited < scanRetryWindowMs) throw new Error(found.failure);
+  return malwareDecision(settings, found, files.length, Boolean(entry.classification?.restored));
+}
 // What the checks say about a mail, kept with its message: the verdict that counted, the reasons of
 // every check that found something, and the results themselves.
 function checkSummary(results: readonly CheckResult[]) {
@@ -304,7 +336,7 @@ export type IngestOutcome =
   "created" | "appended" | "reopened" | "duplicate" | "follow_up" | "junk" | "bounced" | "report";
 export async function processIngress(
   ingressId: string,
-  deps: AiDeps & { checks?: CheckDeps } = {},
+  deps: AiDeps & { checks?: CheckDeps; malware?: MalwareDeps & { now?: Date } } = {},
 ): Promise<IngestOutcome | "done"> {
   const [entry] = await db().select().from(ingress).where(eq(ingress.id, ingressId));
   if (!entry) throw new Error("ingress_missing");
@@ -342,9 +374,19 @@ export async function processIngress(
         : classifyJunk(mail.headers, senderPolicy.sensitivity);
   // The checks of the connection: they run after the lists of senders (an allowed sender is not checked)
   // and before the model, which is not asked about a mail that a check already keeps out.
-  const checks = ruleVerdict?.junk
+  const authentication = ruleVerdict?.junk
     ? []
     : await runChecks(entry, raw, mail.headerLines, listed?.kind === "allow", deps.checks ?? {});
+  // The scan comes before any file is stored or anything is handed to a model.
+  const malware = ruleVerdict?.junk
+    ? null
+    : await scanForMalware(
+        entry,
+        raw,
+        mail.attachments.map((file) => file.content),
+        deps.malware ?? {},
+      );
+  const checks = [...authentication, ...(malware ? [malware.result] : [])];
   const checkVerdict = worstVerdict(checks);
   const decisive = decisiveCheck(checks);
   const report = parseDeliveryReport(
@@ -420,18 +462,17 @@ export async function processIngress(
       checksum: createHash("sha256").update(file.content).digest("hex"),
       inline: file.contentDisposition === "inline",
       contentId: file.cid ? file.cid.slice(0, 200) : null,
-      refusal: attachmentRefusal(
-        { filename, contentType, size: file.content.length },
-        index,
-        rules,
-      ),
+      // The scan's refusal comes first: an infected file is never stored, one that waits is stored unnamed.
+      refusal:
+        malware?.refusals.get(index) ??
+        attachmentRefusal({ filename, contentType, size: file.content.length }, index, rules),
       content: file.content,
     };
   });
   for (const file of files)
-    if (!file.refusal)
+    if (!file.refusal || file.refusal === scanPendingRefusal)
       await putObject(
-        `attachments/${entry.projectId}/${file.checksum}`,
+        attachmentObjectKey(entry.projectId, file.checksum),
         file.content,
         "application/octet-stream",
       );
@@ -656,12 +697,14 @@ export async function processIngress(
             contentType: file.contentType,
             size: file.size,
             checksum: file.checksum,
-            objectKey: file.refusal ? null : `attachments/${entry.projectId}/${file.checksum}`,
+            objectKey: file.refusal ? null : attachmentObjectKey(entry.projectId, file.checksum),
             inline: file.inline,
             contentId: file.contentId,
             refusal: file.refusal,
           })),
         );
+      if (files.some((file) => file.refusal === scanPendingRefusal))
+        await queueMalwareRescan(tx, entry.projectId, message.id);
     };
     const recentlyResolved =
       target?.status === "resolved" &&

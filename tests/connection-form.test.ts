@@ -76,7 +76,11 @@ describe("the form of a connection", () => {
           ...body,
           config: {
             ...body.config,
-            protection: { ...defaultProtection(entry.kind), filter },
+            protection: {
+              ...defaultProtection(entry.kind),
+              filter,
+              malware: { scan: "on", infected: "junk", encrypted: "strip" },
+            },
           },
         };
         expect(() => parseConnectionCreate(filtered), entry.key).not.toThrow();
@@ -91,6 +95,17 @@ describe("the form of a connection", () => {
           },
         };
         expect(() => parseConnectionCreate(unknown), entry.key).toThrow();
+        const unscannable = {
+          ...body,
+          config: {
+            ...body.config,
+            protection: {
+              ...defaultProtection(entry.kind),
+              malware: { scan: "on", infected: "quarantine", encrypted: "allow" },
+            },
+          },
+        };
+        expect(() => parseConnectionCreate(unscannable), entry.key).toThrow();
       }
     }
   });

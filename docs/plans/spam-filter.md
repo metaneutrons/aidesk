@@ -217,7 +217,7 @@ content classes it receives.
    learning per project, the level per connection. The service is set up per installation through the
    environment (`RSPAMD_URL`, `RSPAMD_PASSWORD`) rather than an administration page, because it is a part of the
    Compose project and its password belongs with the other secrets there.
-5. **Malware scan**: the ClamAV adapter with its Compose profile, `strip` and `junk`, `scan_pending` and the rescan
+5. **Malware scan** (implemented): the ClamAV adapter with its Compose profile `malware-scan`, `strip` and `junk`, `scan_pending` and the rescan
    job, the freshness check.
 6. **Further adapters**: `spamassassin` and `http`.
 

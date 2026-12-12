@@ -1,4 +1,4 @@
-import { checkResult, worstVerdict } from "../domain/inbound-protection";
+import { checkResult, withholdsOriginal, worstVerdict } from "../domain/inbound-protection";
 import { replyDedupKey } from "../domain/send-receipts";
 import { operatorProjectSettings } from "./operator-project-settings";
 import {
@@ -533,8 +533,11 @@ export async function getTicket(principal: Principal, ticketId: string) {
       // What a person checks before a draft of an agent goes out: where its links
       // really lead. Other messages need no such check.
       links: message.deliveryState === "draft" ? markdownLinks(message.markdown) : [],
-      // The private original can be downloaded; the storage key stays inside.
-      hasOriginal: rawObjectKey !== null,
+      // The private original can be downloaded; the storage key stays inside. A message with a file that
+      // the malware scan refused or has not cleared keeps it back.
+      hasOriginal:
+        rawObjectKey !== null &&
+        !files.some((file) => file.messageId === message.id && withholdsOriginal(file.refusal)),
       extractionUncertain: message.source.uncertain === true,
       // How the text of a customer's mail was found, for the desk: by the parser or by a model, why
       // the model's result was not used, the parser's text when a model's was used, and what a
@@ -854,6 +857,13 @@ async function originalOf(principal: Principal, messageId: string, action: Actio
     )
     .limit(1);
   if (!found?.rawObjectKey) throw new DomainError("not_found", 404);
+  // The original of a mail with a file that the malware scan refused or has not cleared holds that file.
+  const files = await db()
+    .select({ refusal: attachments.refusal })
+    .from(attachments)
+    .where(and(eq(attachments.messageId, messageId), isNotNull(attachments.refusal)));
+  if (files.some((file) => withholdsOriginal(file.refusal)))
+    throw new DomainError("not_found", 404);
   return {
     number: found.number,
     key: found.rawObjectKey,

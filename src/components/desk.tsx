@@ -233,7 +233,11 @@ const refusals: Record<string, string> = {
   attachment_type_blocked: "attachmentTypeBlocked",
   attachment_too_large: "attachmentTooLarge",
   attachment_count_exceeded: "attachmentCountExceeded",
+  encrypted: "attachmentEncrypted",
+  scan_pending: "attachmentScanPending",
 };
+// A file that the malware scan refused names the signature after `malware:`.
+const malwarePrefix = "malware:";
 const addressSchema = z.object({ name: z.string(), address: z.string() });
 const conversationSchema = z.object({
   ticket: ticketSchema,
@@ -2035,7 +2039,11 @@ export function Desk({
                                   {file.refusal ? (
                                     <span className="refused">
                                       {file.filename}:{" "}
-                                      {t(refusals[file.refusal] ?? "attachmentRefused")}
+                                      {file.refusal.startsWith(malwarePrefix)
+                                        ? t("attachmentMalware", {
+                                            signature: file.refusal.slice(malwarePrefix.length),
+                                          })
+                                        : t(refusals[file.refusal] ?? "attachmentRefused")}
                                     </span>
                                   ) : (
                                     <a href={`/api/v1/attachments/${file.id}`} download>
