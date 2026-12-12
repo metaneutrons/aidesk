@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.28.0](https://github.com/metaneutrons/aidesk/compare/v0.27.0...v0.28.0) (2026-12-12)
+
+
+### Features
+
+* **updater:** keep the stack files of an installation in step with the release ([#407](https://github.com/metaneutrons/aidesk/issues/407)) ([0ab1826](https://github.com/metaneutrons/aidesk/commit/0ab18266324c19ea51f3ce3283142d823b8e46e6))
+
+
+### Bug Fixes
+
+* **inbound:** resolve Rspamd's block lists through a resolver of its own ([#405](https://github.com/metaneutrons/aidesk/issues/405)) ([a992012](https://github.com/metaneutrons/aidesk/commit/a99201289b5318b73c2ae6c2b15431b63b76c9f7))
+
 ## [0.27.0](https://github.com/metaneutrons/aidesk/compare/v0.26.0...v0.27.0) (2026-12-12)
 
 
