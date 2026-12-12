@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.27.0](https://github.com/metaneutrons/aidesk/compare/v0.26.0...v0.27.0) (2026-12-12)
+
+
+### Features
+
+* **inbound:** check SPF, DKIM, DMARC and ARC per inbound connection ([#401](https://github.com/metaneutrons/aidesk/issues/401)) ([13bf769](https://github.com/metaneutrons/aidesk/commit/13bf769dcc4ea8d438de46c49b2ccfe865924bf5))
+* **inbound:** judge inbound mail with Rspamd and learn from the desk ([#403](https://github.com/metaneutrons/aidesk/issues/403)) ([9735674](https://github.com/metaneutrons/aidesk/commit/9735674a037f017439a114222f2e7cc07dcd6acf))
+* **inbound:** scan inbound mail for malware with ClamAV ([#404](https://github.com/metaneutrons/aidesk/issues/404)) ([40ad8a5](https://github.com/metaneutrons/aidesk/commit/40ad8a5e1966f61d4a3f64c739ccc09e1a0127c5))
+
 ## [0.26.0](https://github.com/metaneutrons/aidesk/compare/v0.25.1...v0.26.0) (2026-12-10)
 
 
