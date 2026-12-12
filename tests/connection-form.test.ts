@@ -70,6 +70,27 @@ describe("the form of a connection", () => {
           config: { ...body.config, protection: defaultProtection(entry.kind) },
         };
         expect(() => parseConnectionCreate(guarded), entry.key).not.toThrow();
+        // With the filter service of the installation, and not with one that does not exist.
+        const filter = { service: "rspamd", mode: "enforce", level: "strict", learn: true };
+        const filtered = {
+          ...body,
+          config: {
+            ...body.config,
+            protection: { ...defaultProtection(entry.kind), filter },
+          },
+        };
+        expect(() => parseConnectionCreate(filtered), entry.key).not.toThrow();
+        const unknown = {
+          ...body,
+          config: {
+            ...body.config,
+            protection: {
+              ...defaultProtection(entry.kind),
+              filter: { ...filter, service: "spamassassin" },
+            },
+          },
+        };
+        expect(() => parseConnectionCreate(unknown), entry.key).toThrow();
       }
     }
   });

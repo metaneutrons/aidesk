@@ -117,6 +117,8 @@ const messageSchema = z.object({
           result: z.string().nullable(),
           by: z.string().nullable(),
           failure: z.string().nullable(),
+          score: z.number().nullable().optional(),
+          symbols: z.array(z.string()).optional(),
         }),
       ),
     })
@@ -209,11 +211,17 @@ function SenderChecks({
                     method: checkMethods[entry.source] ?? entry.source,
                     failure: failureText(entry.failure),
                   })
-                : t("checksResult", {
-                    method: checkMethods[entry.source] ?? entry.source,
-                    result: entry.result ?? "none",
-                    by: entry.by ?? "aidesk",
-                  })}
+                : typeof entry.score === "number"
+                  ? t("checksScore", {
+                      method: checkMethods[entry.source] ?? entry.source,
+                      score: entry.score.toFixed(1),
+                      rules: (entry.symbols ?? []).join(", ") || "–",
+                    })
+                  : t("checksResult", {
+                      method: checkMethods[entry.source] ?? entry.source,
+                      result: entry.result ?? "none",
+                      by: entry.by ?? "aidesk",
+                    })}
             </li>
           ))}
         </ul>

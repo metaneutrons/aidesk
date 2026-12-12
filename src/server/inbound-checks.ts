@@ -10,6 +10,7 @@ import {
   type MethodResult,
 } from "../domain/inbound-protection";
 import { env } from "./env";
+import type { FilterDeps } from "./spam-filter";
 // The checks of an inbound connection that run on the message itself. They need the network (DNS), so
 // they run before the transaction of inbound processing, and their results are stored with the
 // ingress record: a mail that is processed again is not checked again.
@@ -18,6 +19,8 @@ import { env } from "./env";
 export type DnsResolver = (name: string, type: string) => Promise<unknown>;
 export interface CheckDeps {
   resolver?: DnsResolver;
+  // The filter service, replaced in tests.
+  filter?: FilterDeps;
 }
 // Lookups that hang must not hold the ingest job; mailauth reports a timeout as temperror.
 let shared: DnsResolver | null = null;

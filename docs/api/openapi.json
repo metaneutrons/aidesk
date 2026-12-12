@@ -6153,6 +6153,44 @@
                                   "receivedBy"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "filter": {
+                                "type": "object",
+                                "properties": {
+                                  "service": {
+                                    "type": "string",
+                                    "enum": [
+                                      "none",
+                                      "rspamd"
+                                    ]
+                                  },
+                                  "mode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "string",
+                                    "enum": [
+                                      "lenient",
+                                      "standard",
+                                      "strict"
+                                    ]
+                                  },
+                                  "learn": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "service",
+                                  "mode",
+                                  "level",
+                                  "learn"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -6315,6 +6353,44 @@
                                   "trustedForwarders",
                                   "authservIds",
                                   "receivedBy"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "filter": {
+                                "type": "object",
+                                "properties": {
+                                  "service": {
+                                    "type": "string",
+                                    "enum": [
+                                      "none",
+                                      "rspamd"
+                                    ]
+                                  },
+                                  "mode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "string",
+                                    "enum": [
+                                      "lenient",
+                                      "standard",
+                                      "strict"
+                                    ]
+                                  },
+                                  "learn": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "service",
+                                  "mode",
+                                  "level",
+                                  "learn"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6483,6 +6559,44 @@
                                   "receivedBy"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "filter": {
+                                "type": "object",
+                                "properties": {
+                                  "service": {
+                                    "type": "string",
+                                    "enum": [
+                                      "none",
+                                      "rspamd"
+                                    ]
+                                  },
+                                  "mode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "string",
+                                    "enum": [
+                                      "lenient",
+                                      "standard",
+                                      "strict"
+                                    ]
+                                  },
+                                  "learn": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "service",
+                                  "mode",
+                                  "level",
+                                  "learn"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -6645,6 +6759,44 @@
                                   "trustedForwarders",
                                   "authservIds",
                                   "receivedBy"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "filter": {
+                                "type": "object",
+                                "properties": {
+                                  "service": {
+                                    "type": "string",
+                                    "enum": [
+                                      "none",
+                                      "rspamd"
+                                    ]
+                                  },
+                                  "mode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "record",
+                                      "enforce"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "string",
+                                    "enum": [
+                                      "lenient",
+                                      "standard",
+                                      "strict"
+                                    ]
+                                  },
+                                  "learn": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "service",
+                                  "mode",
+                                  "level",
+                                  "learn"
                                 ],
                                 "additionalProperties": false
                               }
@@ -34957,6 +35109,21 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "score": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "symbols": {
+                          "maxItems": 10,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          }
                         }
                       },
                       "required": [
