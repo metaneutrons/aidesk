@@ -4175,6 +4175,35 @@ section.notifications {
     padding: 8px 16px;
     border-top: 1px solid var(--line);
 }
+/* The files of the installation that differ from the release, like the steps: one row each, the change on the right. */
+.update-stack > p {
+    margin: 0;
+    padding: 8px 16px;
+}
+.update-stack > p + p,
+.update-stack-files {
+    border-top: 1px solid var(--line);
+}
+.update-stack-files {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.update-stack-files li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    overflow-wrap: anywhere;
+}
+.update-stack-files li + li {
+    border-top: 1px solid var(--line);
+}
+.update-stack-files + p {
+    border-top: 1px solid var(--line);
+}
 /* The desk uses a split on wide windows and one pane at a time on narrow windows. */
 .topbar-title {
     display: flex;

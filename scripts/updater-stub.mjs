@@ -30,6 +30,16 @@ const initial = () => ({
   timezone: "UTC",
   updaterSwap: null,
   progress: null,
+  // The comparison of the stack files: one file of the installation differs from the release that runs.
+  stack: {
+    state: "drift",
+    reason: null,
+    release: "0.1.0",
+    mode: "report",
+    checkedAt: new Date().toISOString(),
+    files: [{ change: "changed", path: "config/rspamd/local.d/options.inc" }],
+    lastApply: null,
+  },
 });
 let status = initial();
 // How the next update ends ("success" or "rollback") and how long each step takes.

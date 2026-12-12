@@ -38,6 +38,12 @@ RUN --mount=type=secret,id=proxy_ca,uid=1000,gid=1000,mode=0400 \
     AIDESK_SKIP_GIT_HOOKS=true CI=true pnpm install --frozen-lockfile
 COPY --chown=node:node . .
 RUN NEXT_TELEMETRY_DISABLED=1 pnpm build
+# The files of an installation that come with the release (config/stack.manifest), for the updater.
+RUN set -eu; mkdir -p /tmp/stack; cp config/stack.manifest /tmp/stack/stack.manifest; \
+    grep -Ev '^(#|$)' config/stack.manifest | while read -r kind path; do \
+      case "$kind" in file) test -f "$path" ;; directory) test -d "$path" ;; *) exit 1 ;; esac; \
+      mkdir -p "/tmp/stack/$(dirname "$path")"; cp -R "$path" "/tmp/stack/$path"; \
+    done
 # What the process needs is a dependency; the tools of development stay behind.
 RUN CI=true pnpm prune --prod
 
@@ -59,6 +65,7 @@ COPY --from=build /app/scripts/migrate.ts ./scripts/migrate.ts
 COPY --from=build /app/scripts/smoke.ts ./scripts/smoke.ts
 COPY --from=build /app/scripts/objects.ts /app/scripts/sweep-objects.ts /app/scripts/reapply-erasures.ts /app/scripts/demo-reset.ts ./scripts/
 COPY --from=build /app/resources ./resources
+COPY --from=build /tmp/stack ./deploy/stack
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=10s --retries=6 --start-period=30s \

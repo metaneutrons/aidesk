@@ -1,0 +1,8 @@
+# The files of an installation that come with a release. The image of the product carries them under /app/deploy/stack,
+# and the updater compares them with the directory of the installation (docs/updating.md, "Stack files").
+# `file <path>`: one file. `directory <path>`: a directory that the release owns as a whole, so a file in it that the
+# release does not have counts as a difference too. Every relative bind source of compose.production.yaml is listed here
+# (tests/stack-manifest.test.ts).
+file compose.production.yaml
+directory config/rspamd/local.d
+file config/caddy/Caddyfile.production

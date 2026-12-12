@@ -42,6 +42,15 @@ const status = (changes: Record<string, unknown> = {}) => ({
   timezone: "Europe/Berlin",
   updaterSwap: null,
   progress: null,
+  stack: {
+    state: "drift",
+    reason: null,
+    release: "0.1.0",
+    mode: "report",
+    checkedAt: "2026-11-03T08:00:00.000Z",
+    files: [{ change: "changed", path: "config/rspamd/local.d/options.inc" }],
+    lastApply: null,
+  },
   ...changes,
 });
 interface Seen {
@@ -131,6 +140,17 @@ describe("the status", () => {
     expect(seen).toEqual([
       { method: "GET", url: "/v1/status", authorization: `Bearer ${token}`, body: "" },
     ]);
+  });
+  it("reports no stack files for an updater from before them, and refuses a report it does not know", async () => {
+    const older: Record<string, unknown> = status();
+    delete older.stack;
+    answers["GET /v1/status"] = json(200, older);
+    expect((await updateStatus(owner)).status?.stack).toBeNull();
+    answers["GET /v1/status"] = json(
+      200,
+      status({ stack: { ...status().stack, state: "half-done" } }),
+    );
+    expect((await updateStatus(owner)).availability).toBe("unreachable");
   });
   it("says that there is no updater when no token is set, and asks nobody", async () => {
     use({ token: undefined, url: address() });

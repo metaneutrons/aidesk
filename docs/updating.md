@@ -44,7 +44,8 @@ Without `AIDESK_IMAGE` the Compose file builds the image from the sources next t
 ## The updater
 
 The updater is the service of the profile `updater`. It needs the Docker socket, which is as good as root on the machine, so
-turn it on only where that is acceptable. It reads the Compose file and writes the two image pins into the environment file.
+turn it on only where that is acceptable. It has the directory of the installation mounted (to read the Compose files and to
+compare or write the stack files, see below) and writes the two image pins into the environment file.
 
 ```bash
 # .env.production
@@ -64,6 +65,8 @@ UPDATER_TOKEN=<openssl rand -hex 32>
 | `UPDATER_SELF_UPDATE`            | `true`                | `false` keeps the updater as it is when the product is updated.                          |
 | `GITHUB_TOKEN`                   | none                  | Only to raise the limit of the GitHub API for the check of the release.                  |
 | `AIDESK_ENV_FILE`                | `.env.production`     | The environment file that the updater writes the pins into.                              |
+| `UPDATER_STACK_SYNC`             | `report`              | The stack files: `report` compares them, `apply` writes them during an update, `off`.    |
+| `UPDATER_COMPOSE_OVERRIDE`       | none                  | A Compose file of the installation, read after `compose.production.yaml` (see below).    |
 
 The owner uses it on the settings page, "Updates": the version that runs, the latest release, the steps of an update, and the
 maintenance window (manual or automatic). Nothing is installed without the owner unless the automatic mode is on.
@@ -74,14 +77,16 @@ maintenance window (manual or automatic). Nothing is installed without the owner
 2. It pulls the image and checks the signature against the identity above. An image that does not pass is not used.
 3. It dumps the bundled database (`pg_dump --format custom`) into the volume `updater-backups` and keeps the dumps of the last
    14 days. Without a bundled database and without `UPDATER_BACKUP_ENABLED=false` it stops here.
-4. It runs the migrations in a container of their own, and only when they end well replaces the web server and the worker with
+4. With `UPDATER_STACK_SYNC=apply` it writes the stack files of the new release and brings up the services whose definition
+   changed (see "Stack files").
+5. It runs the migrations in a container of their own, and only when they end well replaces the web server and the worker with
    the new image, and the SMTP receiver (`smtp-receiver`, profile `smtp-inbound`) when it is running; a receiver that is off is
    not started. The database and the storage are not touched.
-5. It waits until `/api/health/ready` answers. Only then it writes `AIDESK_IMAGE` into the environment file, so that a later
+6. It waits until `/api/health/ready` answers. Only then it writes `AIDESK_IMAGE` into the environment file, so that a later
    `docker compose up` keeps the version that was installed.
-6. It replaces itself with the image of the same release (see below).
+7. It replaces itself with the image of the same release (see below).
 
-The product does not answer for a short time during step 4. The settings page keeps asking, says so, and loads itself again when
+The product does not answer for a short time during step 5. The settings page keeps asking, says so, and loads itself again when
 the update is done.
 
 ## When an update fails
@@ -114,6 +119,59 @@ ISOLATED=false $compose up -d app worker
 The `pg_restore` and the start of the two services were tried against a dump that an update made. The copy out of the volume of
 the updater (`cp`) was not.
 
+## Stack files
+
+A release consists of more than its images: `compose.production.yaml` and the configuration it mounts
+(`config/rspamd/local.d`, `config/caddy/Caddyfile.production`) belong to it as well. `config/stack.manifest` lists them, and the
+image of the product carries them under `/app/deploy/stack`, so they are covered by its signature.
+
+The updater compares them with the directory of the installation, against the release that runs, at every check. The settings
+page shows the result under "Files of the installation": in step, or each file that differs (changed, missing, or a file in a
+directory that the release owns as a whole, `config/rspamd/local.d`, that the release does not have).
+
+With `UPDATER_STACK_SYNC=apply` an update also writes the stack files of the new release, after the backup of the database:
+
+1. It copies each file that it overwrites or removes to `updater-backups` (`stack/pre-<version>-<time>`, kept like the dumps).
+2. It writes the files. A file that exists is overwritten in place, so a container that mounts it as a single file keeps it.
+3. It loads the Compose files before and after. If the new ones do not load (a new required variable, for example), or if they
+   would change a protected service (`postgres` and `storage`, whose data is at stake), it puts the old files back and installs
+   the release without them; the page says why.
+4. It brings up the services whose definition changed or that are new (`--no-deps`, so the database, the storage and the
+   product are never touched from here), restarts those whose mounted files changed, and waits until they are healthy. Then it
+   replaces the product as before.
+5. If a service does not become healthy, or the product does not, it puts the files back, removes the services that the release
+   added, brings the others up as they were, and puts the previous image back.
+
+The services of the product image and the updater are left to the deployment and to the swap of the updater, which use the new
+files. `test-rollback.sh` shows the three cases with real containers (a new service and a changed configuration; a change of the
+database service; a new service that never becomes healthy).
+
+### Changes of an installation
+
+An installation that changes `compose.production.yaml` itself (other volumes, a router in front, `restart: always`) always
+differs from the release, and `apply` would write over the change. Put such changes into a file of the installation instead,
+for example `compose.override.yaml`, and name it with `UPDATER_COMPOSE_OVERRIDE=compose.override.yaml`. The updater then
+reads both files, as `docker compose -f compose.production.yaml -f compose.override.yaml` would. Compose merges a service of
+the second file into the first; `!reset` takes out what the first sets, for example `ports: !reset []`.
+
+A platform that wants one file (a NAS that keeps one `docker-compose.yaml` per project) gets the same model from a file that
+includes both:
+
+```yaml
+include:
+    - path: [compose.production.yaml, compose.override.yaml]
+```
+
+This needs a Docker Compose that knows `!reset` and an `include` of several files; 5.1 and 5.8 were tried.
+
+### Installations from before the stack files
+
+Until 0.27 the updater had only `compose.production.yaml` mounted, read-only. An updater that runs from such a file shows
+"does not see the directory of the installation" and changes nothing. Take `compose.production.yaml` of the release once by
+hand and bring the updater up again (`docker compose ... --profile updater up -d updater`); from then on the stack files are
+compared, and with `apply` written. Do this only once the updater itself runs 0.28 or later: an older updater looks for the mount of the
+file and does not find the directory in the new one.
+
 ## The updater updates itself
 
 After a healthy update of the product the updater verifies the image of the same release (`aidesk-updater`, the same signing
@@ -124,8 +182,10 @@ is.
 
 ## Limits
 
-- A release that needs a change of the Compose file (a new required variable, a new service) is not applied by the updater: the
-  replacement fails and the rollback runs. Such a release says so in its notes, and you change the file yourself first.
+- A release that needs a new required variable is installed without its stack files (the new Compose file does not load), and a
+  release that changes the database or the storage service as well. Such a release says so in its notes; you change the
+  environment or the files yourself.
+- Without `UPDATER_STACK_SYNC=apply` the stack files stay as they are; the settings page shows what differs.
 - An image that was built on the machine has no version label and counts as older than any release; the first update replaces it.
 - The updater has not yet updated an installation from a signed release. Release 0.2.0 (4 November 2026) showed that the images
   are signed with the identity above, that `cosign verify` accepts them from outside, that both architectures of both images
@@ -141,7 +201,9 @@ is.
 - `deploy/updater/control.test.mjs` and `deploy/updater/test-update.sh`: the control API and the worker with a replaced `docker`.
 - `deploy/updater/test-rollback.sh [base-image]`: a real stack (bundled database and storage, web server, worker) updated by
   the real worker to a good release, to an image whose web server dies, and to an image with a migration that fails, with the
-  counter-probe of the same migration without the fault and the restore of the dump of an update. It needs Docker and a built
+  counter-probe of the same migration without the fault and the restore of the dump of an update; then, with
+  `UPDATER_STACK_SYNC=apply`, the three cases of the stack files.
+- `tests/stack-manifest.test.ts`: every relative bind source of `compose.production.yaml` is in `config/stack.manifest`. It needs Docker and a built
   base image (`docker build --target production --tag aidesk-production .`) and runs in CI after the production image.
 - `tests/updates.test.ts` and `tests/e2e/updates.spec.ts`: the way from the settings page to the updater, against a server of
   the test and the stand-in of the development stack.
