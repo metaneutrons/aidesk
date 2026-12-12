@@ -31,6 +31,22 @@ const progressOut = z.object({
   failedPhase: z.enum(phases).nullable(),
   rollbackAttempted: z.boolean(),
 });
+const stackOut = z.object({
+  state: z.enum(["in-sync", "drift", "unavailable"]),
+  reason: z.string().nullable(),
+  release: z.string().nullable(),
+  mode: z.enum(["report", "apply", "off"]),
+  checkedAt: z.string().nullable(),
+  files: z.array(z.object({ change: z.enum(["changed", "missing", "extra"]), path: z.string() })),
+  lastApply: z
+    .object({
+      outcome: z.enum(["applied", "skipped", "rolled-back", "failed"]),
+      release: z.string().nullable(),
+      detail: z.string().nullable(),
+      at: z.string().nullable(),
+    })
+    .nullable(),
+});
 export const updaterStatusOut = z.object({
   state: z.enum(["starting", "checking", "current", "available", "updating", "failed"]),
   // Empty for an image that was built on this machine.
@@ -62,6 +78,9 @@ export const updaterStatusOut = z.object({
     })
     .nullable(),
   progress: progressOut.nullable(),
+  // The files of the installation that come with a release, compared with those of the version that runs, and how their
+  // last application during an update ended. An updater from before the stack files reports none.
+  stack: stackOut.nullable().default(null),
 });
 export const updatesOut = z.object({
   // Without a token there is no updater; the others say what the product found when it asked.

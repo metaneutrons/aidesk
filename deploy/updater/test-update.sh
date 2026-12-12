@@ -16,6 +16,10 @@ export ENV_BACKUP_FILE="${test_directory}/state/env.production.backup"
 export PROGRESS_FILE="${test_directory}/state/progress.json"
 export BACKUP_DIR="${test_directory}/backups"
 export HOST_STACK_DIR="$test_directory"
+export STACK_DIR="${test_directory}/stack"
+export STACK_REPORT_FILE="${test_directory}/state/stack-report.json"
+export STACK_APPLY_FILE="${test_directory}/state/stack-apply.json"
+export STACK_BACKUP_DIR="${test_directory}/backups/stack"
 printf '%s\n' \
   'APP_URL=https://desk.example.org' \
   'AIDESK_IMAGE=ghcr.io/metaneutrons/aidesk:1.8.1' \
@@ -439,3 +443,97 @@ assert env PROGRESS_FILE=/proc/nonexistent/progress.json UPDATE_SH="$update_sh" 
   bash -c 'source "$UPDATE_SH"; set_phase "verifying"' >/dev/null 2>&1
 
 printf 'phase journal assertions passed\n'
+
+# ── Stack files ───────────────────────────────────────────────────────
+# A bundle as the image carries it, and a stack directory that differs from it in each possible way.
+bundle="${test_directory}/bundle/stack"
+mkdir -p "$bundle/config/rspamd/local.d" "$bundle/config/caddy" "$STACK_DIR/config/rspamd/local.d" "$STACK_DIR/config/caddy"
+printf '%s\n' '# comment' 'file compose.production.yaml' 'directory config/rspamd/local.d' \
+  'file config/caddy/Caddyfile.production' >"$bundle/stack.manifest"
+printf 'services: {}\n' >"$bundle/compose.production.yaml"
+printf 'new options\n' >"$bundle/config/rspamd/local.d/options.inc"
+printf 'same\n' >"$bundle/config/rspamd/local.d/redis.conf"
+printf 'added\n' >"$bundle/config/rspamd/local.d/added.conf"
+printf 'caddy\n' >"$bundle/config/caddy/Caddyfile.production"
+printf 'services: {}\n' >"$STACK_DIR/compose.production.yaml"
+printf 'old options\n' >"$STACK_DIR/config/rspamd/local.d/options.inc"
+printf 'same\n' >"$STACK_DIR/config/rspamd/local.d/redis.conf"
+printf 'stale\n' >"$STACK_DIR/config/rspamd/local.d/stale.conf"
+printf 'caddy\n' >"$STACK_DIR/config/caddy/Caddyfile.production"
+# A file beside one that the release owns only as a single file is the installation's.
+printf 'local\n' >"$STACK_DIR/config/caddy/Caddyfile"
+differences="$(stack_differences "$bundle")"
+assert test "$differences" = "$(printf '%s\n' 'missing config/rspamd/local.d/added.conf' \
+  'changed config/rspamd/local.d/options.inc' 'extra config/rspamd/local.d/stale.conf')"
+assert stack_mounted
+
+# A manifest that points out of the stack directory is refused, and so is an unknown kind.
+mkdir -p "${test_directory}/bad/stack"
+printf 'file ../etc/passwd\n' >"${test_directory}/bad/stack/stack.manifest"
+refute manifest_entries "${test_directory}/bad/stack"
+printf 'file /etc/passwd\n' >"${test_directory}/bad/stack/stack.manifest"
+refute manifest_entries "${test_directory}/bad/stack"
+printf 'link config\n' >"${test_directory}/bad/stack/stack.manifest"
+refute manifest_entries "${test_directory}/bad/stack"
+refute stack_differences "${test_directory}/bad/stack"
+
+# The report lists the differences with the release that runs.
+write_stack_report drift "" 0.28.0 "$differences" >/dev/null
+assert jq -e '.state == "drift" and .release == "0.28.0" and .mode == "report" and (.files | length) == 3' "$STACK_REPORT_FILE"
+assert jq -e '.files[1] == {change: "changed", path: "config/rspamd/local.d/options.inc"}' "$STACK_REPORT_FILE"
+
+# Applying writes the release's files, keeps what it changes, and the restore brings back exactly the state before.
+before_tree="$(cd "$STACK_DIR" && find . -type f -exec sha256sum {} + | LC_ALL=C sort)"
+assert backup_stack_files v0.28.0 "$differences"
+install_stack_files "$bundle" "$differences"
+assert test -z "$(stack_differences "$bundle")"
+assert test "$(cat "$STACK_DIR/config/caddy/Caddyfile")" = local
+assert test "$(stat -c %a "$STACK_DIR/config/rspamd/local.d/added.conf" 2>/dev/null || stat -f %Lp "$STACK_DIR/config/rspamd/local.d/added.conf")" = 644
+assert restore_stack_files
+assert test "$(cd "$STACK_DIR" && find . -type f -exec sha256sum {} + | LC_ALL=C sort)" = "$before_tree"
+assert test "$differences" = "$(stack_differences "$bundle")"
+
+# The services: one whose definition changed, one that is new, one whose mounted file changed, and the ones that are
+# left alone (the product, the updater, one-shot services and those that did not change).
+model() { jq -n --argjson rspamd "$1" --argjson extra "$2" '{services: ({
+  postgres: {image: "postgres:18"}, app: {image: "aidesk:1"}, updater: {image: "u:1"},
+  init: {image: "busybox", restart: "no"},
+  rspamd: {image: "rspamd:4", volumes: [{type: "bind", source: "./config/rspamd/local.d", target: "/etc/rspamd/local.d"}]},
+  clamd: {image: "clamav:1"},
+  proxy: {image: "caddy:2", volumes: [{type: "bind", source: "./config/caddy/Caddyfile.production", target: "/etc/caddy/Caddyfile"}]}
+} + $extra | .rspamd.image = $rspamd)}'; }
+old_model="$(model '"rspamd:4"' '{}')"
+new_model="$(model '"rspamd:4"' '{"resolver": {"image": "unbound:1"}, "clamd": {"image": "clamav:2"}, "app": {"image": "aidesk:2"}}')"
+assert plan_stack_services "$old_model" "$new_model" "$differences"
+assert test "${STACK_TARGETS[*]}" = "clamd resolver"
+assert test "${STACK_NEW_SERVICES[*]}" = "resolver"
+assert test "${STACK_RESTARTS[*]}" = "rspamd"
+# A file of the proxy changed: it is restarted, rspamd is not.
+assert plan_stack_services "$old_model" "$old_model" "changed config/caddy/Caddyfile.production"
+assert test "${STACK_RESTARTS[*]}" = "proxy"
+assert test "${#STACK_TARGETS[@]}" = 0
+# A change of a protected service refuses the whole application.
+protected_model="$(jq '.services.postgres.image = "postgres:19"' <<<"$new_model")"
+refute plan_stack_services "$old_model" "$protected_model" "$differences"
+assert test "$STACK_REFUSAL" = "the release changes the protected service postgres"
+
+# The override of the installation is read after the file of the release.
+# shellcheck disable=SC2016
+assert env COMPOSE_OVERRIDE_FILE=compose.override.yaml STACK_DIR="$STACK_DIR" HOST_STACK_DIR="$test_directory" \
+  STACK_ENV_FILE="$STACK_ENV_FILE" PROBE="$PROBE" UPDATE_SH="$update_sh" bash -c '
+    source "$UPDATE_SH"
+    docker() { printf "args=%s\n" "$*" >"$PROBE"; }
+    compose_stack config
+    grep -Fq -- "--file $COMPOSE_FILE --file $STACK_DIR/compose.override.yaml config" "$PROBE"'
+# A STACK_SYNC that is not known is refused before anything else.
+# shellcheck disable=SC2016
+refute env STACK_SYNC=sometimes COMPOSE_FILE="$COMPOSE_FILE" STACK_ENV_FILE="$STACK_ENV_FILE" HOST_STACK_DIR="$test_directory" \
+  UPDATE_SH="$update_sh" bash -c 'source "$UPDATE_SH"; require_command() { :; }; validate_config' >/dev/null 2>&1
+# In the mode `report` an update writes nothing.
+STACK_APPLIED=true
+prepare_stack_sync ghcr.io/metaneutrons/aidesk:1.8.2 v1.8.2
+assert test "$STACK_APPLIED" = false
+assert test "$(cat "$STACK_DIR/config/rspamd/local.d/options.inc")" = "old options"
+unset -f model
+
+printf 'stack file assertions passed\n'

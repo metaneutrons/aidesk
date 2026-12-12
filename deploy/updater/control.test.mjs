@@ -10,6 +10,11 @@ process.env.UPDATER_TOKEN = "a".repeat(64);
 const testDirectory = mkdtempSync(join(tmpdir(), "aidesk-updater-control-"));
 const progressFile = join(testDirectory, "progress.json");
 process.env.PROGRESS_FILE = progressFile;
+const stackReportFile = join(testDirectory, "stack-report.json");
+const stackApplyFile = join(testDirectory, "stack-apply.json");
+process.env.STACK_REPORT_FILE = stackReportFile;
+process.env.STACK_APPLY_FILE = stackApplyFile;
+process.env.STACK_SYNC = "apply";
 process.env.CONTROL_PORT = "0";
 // A `docker` that answers from the environment, so that the real control API and the real commands run without a daemon. It
 // writes down every call, which shows what was and was not asked of the daemon.
@@ -33,10 +38,12 @@ const {
   detectManagedBy,
   equalToken,
   fetchReleaseVersion,
+  lastStack,
   latestReleaseTag,
   newer,
   publicStatus,
   reached,
+  refreshStackReport,
   releaseDecision,
   retryAtFromHeaders,
   startProgressJournal,
@@ -340,4 +347,66 @@ test("answers the control API with managedBy and refuses to install or to schedu
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("reports the stack files only as far as the files of the worker are well formed", () => {
+  rmSync(stackReportFile, { force: true });
+  rmSync(stackApplyFile, { force: true });
+  assert.equal(lastStack(), null);
+  assert.equal(publicStatus().stack, null);
+
+  writeFileSync(
+    stackReportFile,
+    JSON.stringify({
+      state: "drift",
+      reason: null,
+      release: "0.28.0",
+      mode: "report",
+      checkedAt: "2026-12-12T20:00:00Z",
+      files: [
+        { change: "changed", path: "config/rspamd/local.d/options.inc" },
+        { change: "missing", path: "config/rspamd/local.d/new.conf" },
+        { change: "renamed", path: "not/a/known/change" },
+        { change: "extra" },
+      ],
+    })
+  );
+  writeFileSync(stackApplyFile, JSON.stringify({ outcome: "exploded", release: "0.28.0" }));
+  const stack = lastStack();
+  assert.equal(stack.state, "drift");
+  // The mode is the updater's own setting, not what a file says.
+  assert.equal(stack.mode, "apply");
+  assert.deepEqual(stack.files, [
+    { change: "changed", path: "config/rspamd/local.d/options.inc" },
+    { change: "missing", path: "config/rspamd/local.d/new.conf" },
+  ]);
+  assert.equal(stack.lastApply, null);
+
+  writeFileSync(
+    stackApplyFile,
+    JSON.stringify({
+      outcome: "skipped",
+      release: "0.28.0",
+      detail: "the release changes the protected service postgres",
+      at: "2026-12-12T20:01:00Z",
+    })
+  );
+  assert.equal(lastStack().lastApply.outcome, "skipped");
+  assert.match(publicStatus().stack.lastApply.detail, /protected service postgres/);
+
+  writeFileSync(stackReportFile, "not json");
+  assert.equal(lastStack().state, "unavailable");
+  assert.equal(lastStack().lastApply.outcome, "skipped");
+});
+
+test("asks the worker for the stack report and survives its failure", async () => {
+  const calls = [];
+  await refreshStackReport(async (name, args) => {
+    calls.push([name, ...args]);
+    return "";
+  });
+  assert.deepEqual(calls, [["/usr/local/bin/aidesk-update", "--stack-report"]]);
+  await refreshStackReport(async () => {
+    throw new Error("docker is gone");
+  });
 });

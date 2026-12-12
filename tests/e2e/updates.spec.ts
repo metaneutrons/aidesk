@@ -56,6 +56,13 @@ test("shows the version that runs, the latest release and the maintenance window
   await expect(updates.getByRole("radio", { name: "Manual" })).toBeChecked();
   await expect(updates.getByLabel("Time of day")).toHaveValue("02:00");
   await expect(updates.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(value(page, "Comparison")).toHaveText("Report only");
+  await expect(updates.locator(".update-stack")).toContainText(
+    "1 file differs from version 0.1.0.",
+  );
+  await expect(updates.locator(".update-stack-files li")).toHaveText([
+    "config/rspamd/local.d/options.inc changed",
+  ]);
   expect((await scan(page)).violations.map((violation) => violation.id)).toEqual([]);
   await page.emulateMedia({ colorScheme: "dark" });
   expect((await scan(page)).violations.map((violation) => violation.id)).toEqual([]);

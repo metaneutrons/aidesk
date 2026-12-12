@@ -33016,6 +33016,133 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "stack": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "in-sync",
+                                        "drift",
+                                        "unavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "release": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "report",
+                                        "apply",
+                                        "off"
+                                      ]
+                                    },
+                                    "checkedAt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "files": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "change": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "missing",
+                                              "extra"
+                                            ]
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "change",
+                                          "path"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "lastApply": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "outcome": {
+                                              "type": "string",
+                                              "enum": [
+                                                "applied",
+                                                "skipped",
+                                                "rolled-back",
+                                                "failed"
+                                              ]
+                                            },
+                                            "release": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "detail": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "at": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "outcome",
+                                            "release",
+                                            "detail",
+                                            "at"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "reason",
+                                    "release",
+                                    "mode",
+                                    "checkedAt",
+                                    "files",
+                                    "lastApply"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -33037,7 +33164,8 @@
                             "maintenanceTime",
                             "timezone",
                             "updaterSwap",
-                            "progress"
+                            "progress",
+                            "stack"
                           ],
                           "additionalProperties": false
                         },
@@ -33334,6 +33462,133 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "stack": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "in-sync",
+                                        "drift",
+                                        "unavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "release": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "report",
+                                        "apply",
+                                        "off"
+                                      ]
+                                    },
+                                    "checkedAt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "files": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "change": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "missing",
+                                              "extra"
+                                            ]
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "change",
+                                          "path"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "lastApply": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "outcome": {
+                                              "type": "string",
+                                              "enum": [
+                                                "applied",
+                                                "skipped",
+                                                "rolled-back",
+                                                "failed"
+                                              ]
+                                            },
+                                            "release": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "detail": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "at": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "outcome",
+                                            "release",
+                                            "detail",
+                                            "at"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "reason",
+                                    "release",
+                                    "mode",
+                                    "checkedAt",
+                                    "files",
+                                    "lastApply"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -33355,7 +33610,8 @@
                             "maintenanceTime",
                             "timezone",
                             "updaterSwap",
-                            "progress"
+                            "progress",
+                            "stack"
                           ],
                           "additionalProperties": false
                         },
@@ -33652,6 +33908,133 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "stack": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "in-sync",
+                                        "drift",
+                                        "unavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "release": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "report",
+                                        "apply",
+                                        "off"
+                                      ]
+                                    },
+                                    "checkedAt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "files": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "change": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "missing",
+                                              "extra"
+                                            ]
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "change",
+                                          "path"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "lastApply": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "outcome": {
+                                              "type": "string",
+                                              "enum": [
+                                                "applied",
+                                                "skipped",
+                                                "rolled-back",
+                                                "failed"
+                                              ]
+                                            },
+                                            "release": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "detail": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "at": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "outcome",
+                                            "release",
+                                            "detail",
+                                            "at"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "reason",
+                                    "release",
+                                    "mode",
+                                    "checkedAt",
+                                    "files",
+                                    "lastApply"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -33673,7 +34056,8 @@
                             "maintenanceTime",
                             "timezone",
                             "updaterSwap",
-                            "progress"
+                            "progress",
+                            "stack"
                           ],
                           "additionalProperties": false
                         },
@@ -34004,6 +34388,133 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "stack": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "in-sync",
+                                        "drift",
+                                        "unavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "release": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "report",
+                                        "apply",
+                                        "off"
+                                      ]
+                                    },
+                                    "checkedAt": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "files": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "change": {
+                                            "type": "string",
+                                            "enum": [
+                                              "changed",
+                                              "missing",
+                                              "extra"
+                                            ]
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "change",
+                                          "path"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "lastApply": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "outcome": {
+                                              "type": "string",
+                                              "enum": [
+                                                "applied",
+                                                "skipped",
+                                                "rolled-back",
+                                                "failed"
+                                              ]
+                                            },
+                                            "release": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "detail": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "at": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "outcome",
+                                            "release",
+                                            "detail",
+                                            "at"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "reason",
+                                    "release",
+                                    "mode",
+                                    "checkedAt",
+                                    "files",
+                                    "lastApply"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -34025,7 +34536,8 @@
                             "maintenanceTime",
                             "timezone",
                             "updaterSwap",
-                            "progress"
+                            "progress",
+                            "stack"
                           ],
                           "additionalProperties": false
                         },

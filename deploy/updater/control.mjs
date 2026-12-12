@@ -21,6 +21,14 @@ const updaterVersion = (process.env.UPDATER_VERSION ?? "").trim() || null;
 const updaterSelfUpdateEnabled = (process.env.AUTO_UPDATE_UPDATER ?? "true") === "true";
 const swapResultFile = process.env.SWAP_RESULT_FILE ?? "/state/updater-swap.json";
 const progressFile = process.env.PROGRESS_FILE ?? "/state/updater-progress.json";
+// The comparison of the stack files with the stack directory and the outcome of their last application (update.sh,
+// "Stack files"). The worker writes both; the control API only reads them.
+const stackReportFile = process.env.STACK_REPORT_FILE ?? "/state/stack-report.json";
+const stackApplyFile = process.env.STACK_APPLY_FILE ?? "/state/stack-apply.json";
+const stackMode = ["report", "apply", "off"].includes(process.env.STACK_SYNC)
+  ? process.env.STACK_SYNC
+  : "report";
+const updateCommand = process.env.UPDATE_COMMAND ?? "/usr/local/bin/aidesk-update";
 
 // The outcome of the last self-update was written by the helper that did it. That container
 // is gone by the time anyone asks, so the new updater reports it.
@@ -36,6 +44,52 @@ function lastSwap() {
   } catch {
     return null;
   }
+}
+
+const text = (value, length) => (typeof value === "string" ? value.slice(0, length) : null);
+function readJsonFile(path) {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+// What the page shows of the stack files: the last report and the last application, each only when it is well formed.
+function lastStack() {
+  const report = readJsonFile(stackReportFile);
+  const applied = readJsonFile(stackApplyFile);
+  const validReport = report && ["in-sync", "drift", "unavailable"].includes(report.state);
+  const validApply =
+    applied && ["applied", "skipped", "rolled-back", "failed"].includes(applied.outcome);
+  if (!validReport && !validApply) return null;
+  const files =
+    validReport && Array.isArray(report.files)
+      ? report.files
+          .filter(
+            (file) =>
+              file &&
+              ["changed", "missing", "extra"].includes(file.change) &&
+              typeof file.path === "string"
+          )
+          .slice(0, 100)
+          .map((file) => ({ change: file.change, path: file.path.slice(0, 300) }))
+      : [];
+  return {
+    state: validReport ? report.state : "unavailable",
+    reason: validReport ? text(report.reason, 100) : null,
+    release: validReport ? text(report.release, 50) : null,
+    mode: stackMode,
+    checkedAt: validReport ? text(report.checkedAt, 40) : null,
+    files,
+    lastApply: validApply
+      ? {
+          outcome: applied.outcome,
+          release: text(applied.release, 50),
+          detail: text(applied.detail, 300),
+          at: text(applied.at, 40),
+        }
+      : null,
+  };
 }
 
 const configFile = process.env.UPDATER_CONFIG_FILE ?? "/state/config.json";
@@ -191,6 +245,7 @@ function publicStatus() {
     timezone: config.timezone,
     updaterSwap: lastSwap(),
     progress: lastProgress(),
+    stack: lastStack(),
   };
 }
 function equalToken(candidate) {
@@ -514,6 +569,7 @@ async function check() {
     } else {
       status.state = decision.state;
     }
+    await refreshStackReport();
   } catch (error) {
     if (error instanceof ReleaseCheckError) {
       status.state = ["available", "current", "failed"].includes(previousState)
@@ -533,6 +589,15 @@ async function check() {
   }
   await tryScheduledApply();
 }
+// The worker compares the stack files of the release that runs with the stack directory. A failure leaves the last
+// report as it was: the comparison is information, not a reason to fail the check.
+async function refreshStackReport(run = command) {
+  try {
+    await run(updateCommand, ["--stack-report"], { quietStderr: true });
+  } catch (error) {
+    console.error(`aidesk-updater: stack report failed: ${String(error).slice(0, 300)}`);
+  }
+}
 async function apply() {
   if (active) return false;
   active = true;
@@ -549,7 +614,7 @@ async function apply() {
     startProgressJournal(targetVersion);
     // The release was resolved and checked above. The worker is given exactly that one, so an
     // outage of the GitHub API cannot break an update the owner has already started.
-    await command("/usr/local/bin/aidesk-update", [], {
+    await command(updateCommand, [], {
       env: { ...process.env, UPDATE_ONCE: "true", TARGET_VERSION: targetVersion },
     });
     const runningVersion = await currentVersion();
@@ -671,10 +736,12 @@ export {
   detectManagedBy,
   equalToken,
   fetchReleaseVersion,
+  lastStack,
   latestReleaseTag,
   newer,
   publicStatus,
   reached,
+  refreshStackReport,
   releaseDecision,
   retryAtFromHeaders,
   startProgressJournal,

@@ -45,6 +45,25 @@ const statusSchema = z.object({
       rollbackAttempted: z.boolean(),
     })
     .nullable(),
+  stack: z
+    .object({
+      state: z.enum(["in-sync", "drift", "unavailable"]),
+      reason: z.string().nullable(),
+      release: z.string().nullable(),
+      mode: z.enum(["report", "apply", "off"]),
+      files: z.array(
+        z.object({ change: z.enum(["changed", "missing", "extra"]), path: z.string() }),
+      ),
+      lastApply: z
+        .object({
+          outcome: z.enum(["applied", "skipped", "rolled-back", "failed"]),
+          release: z.string().nullable(),
+          detail: z.string().nullable(),
+        })
+        .nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 const updatesSchema = z.object({
   availability: z.enum(["not-configured", "unreachable", "unauthorized", "ok"]),
@@ -64,6 +83,61 @@ function zones(current: string): string[] {
     .supportedValuesOf;
   const all = known ? known("timeZone") : [];
   return [...new Set(["UTC", ...all, current])].sort();
+}
+// The reasons of a comparison that could not be made, as the updater names them.
+const stackReasons = [
+  "off",
+  "stack-not-mounted",
+  "app-not-running",
+  "no-bundle",
+  "invalid-manifest",
+] as const;
+// The files of the installation that come with a release (compose.production.yaml and the configuration it mounts),
+// compared with those of the version that runs.
+function StackFiles({ stack }: { stack: NonNullable<Status["stack"]> }) {
+  const t = useTranslations();
+  const release = stack.release?.replace(/^v/, "") ?? "";
+  const reason = stackReasons.find((known) => known === stack.reason) ?? "unknown";
+  const sentence =
+    stack.state === "in-sync"
+      ? t("updatesStackInSync", { version: release })
+      : stack.state === "drift"
+        ? t("updatesStackDrift", { count: stack.files.length, version: release })
+        : t(`updatesStackUnavailable_${reason}`);
+  return (
+    <Group title={t("updatesStack")}>
+      <Row label={t("updatesStackMode")}>
+        {(props) => <output {...props}>{t(`updatesStackMode_${stack.mode}`)}</output>}
+      </Row>
+      <div className="update-stack" data-state={stack.state}>
+        <p>{sentence}</p>
+        {stack.state === "drift" && (
+          <ul className="update-stack-files">
+            {stack.files.map((file) => (
+              <li key={`${file.change} ${file.path}`} data-change={file.change}>
+                <code>{file.path}</code>{" "}
+                <small className="muted">{t(`updatesStackChange_${file.change}`)}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+        {stack.state === "drift" && stack.mode !== "apply" && (
+          <p className="muted">{t("updatesStackDriftHint")}</p>
+        )}
+        {stack.lastApply && (
+          <p
+            className={stack.lastApply.outcome === "applied" ? "muted" : "update-note error"}
+            role={stack.lastApply.outcome === "applied" ? undefined : "alert"}
+          >
+            {t(`updatesStackApply_${stack.lastApply.outcome}`, {
+              version: stack.lastApply.release?.replace(/^v/, "") ?? "",
+            })}
+            {stack.lastApply.detail && ` (${stack.lastApply.detail})`}
+          </p>
+        )}
+      </div>
+    </Group>
+  );
 }
 export function UpdatesPanel({ locale }: { locale: string }) {
   const t = useTranslations();
@@ -273,6 +347,7 @@ export function UpdatesPanel({ locale }: { locale: string }) {
             )}
           </Group>
         )}
+        {status.stack && <StackFiles stack={status.stack} />}
         {status.updaterSwap && status.updaterSwap.outcome !== "succeeded" && (
           <p className="error" role="alert">
             {t("updatesSwapFailed", { outcome: status.updaterSwap.outcome })}{" "}
