@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Tx } from "./changes";
 import { db } from "./db";
 import { connections, ingress, jobs, messages } from "./db/schema";
-import { checkResult, noFilter, protectionOf } from "../domain/inbound-protection";
+import { checkResult, filterServices, noFilter, protectionOf } from "../domain/inbound-protection";
 import { learnFilter, type FilterDeps } from "./spam-filter";
 import { getObject } from "./storage";
 // A person's decision about a mail teaches the filter service that judged it: moving a ticket to junk says
@@ -12,14 +12,14 @@ import { getObject } from "./storage";
 // report is a job, so that a service that is away neither blocks nor loses the decision.
 export const filterLearnJobType = "filter.learn";
 const payload = z.object({ ingressId: z.uuid(), verdict: z.enum(["spam", "ham"]) });
-const authentication = new Set(["spf", "dkim", "dmarc", "arc"]);
+const services = new Set<string>(filterServices);
 // Whether a filter service judged the mail (and answered), as stored with it.
 function checkedByFilter(classification: Record<string, unknown> | null | undefined): boolean {
   const results = (classification?.checks as { results?: unknown } | undefined)?.results;
   const parsed = z.array(checkResult).safeParse(results);
   return (
     parsed.success &&
-    parsed.data.some((entry) => !authentication.has(entry.source) && entry.failure === null)
+    parsed.data.some((entry) => services.has(entry.source) && entry.failure === null)
   );
 }
 // Queues the report in the transaction of the decision, when a filter service checked the mail.

@@ -121,6 +121,8 @@ services:
       # connection that chooses it records filter_unreachable.
       RSPAMD_URL: ${RSPAMD_URL:-http://rspamd:11334}
       RSPAMD_PASSWORD: ${RSPAMD_PASSWORD:-development-only}
+      # The malware scanner of the profile malware-scan (COMPOSE_PROFILES=malware-scan).
+      MALWARE_SCAN_URL: ${MALWARE_SCAN_URL:-tcp://clamd:3310}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
@@ -229,6 +231,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  # ClamAV, as in compose.production.yaml.
+  clamd:
+    profiles: [malware-scan]
+    image: clamav/clamav:1.5.5-debian@sha256:486d0e5f2f54efe773304043ea26b74b1e4d64d7d22c54b32e596ad3634c58fd
+    environment:
+      CLAMD_CONF_StreamMaxLength: 30M
+      CLAMD_CONF_AlertEncrypted: "yes"
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
 volumes:
   caddy-data:
   postgres-data:

@@ -832,7 +832,46 @@ sender's authentication (the worst verdict). The two run at the same time.
   and rate limits are off, because aidesk reads only the score. The
   log keeps warnings only, because at a lower level it names the sender and subject of every mail.
 
-### AI at intake
+### Malware scan
+
+An inbound connection can have every mail scanned by the malware scanner of the installation, ClamAV
+(`src/server/malware-scan.ts`), under `protection.malware`: `scan` (`off`, `on`), `infected` (`strip`, `junk`) and
+`encrypted` (`allow`, `suspect`, `strip`). aidesk talks to `clamd` over its TCP protocol (`INSTREAM`, at
+`MALWARE_SCAN_URL`, for example `tcp://clamd:3310`) and does not link ClamAV. The scan runs in `mail.ingest` before
+any file is stored or anything is handed to a model, for allowed senders too, because a sender address proves
+nothing about a file.
+
+- **What is scanned.** The message as a whole: `clamd` decodes the MIME parts and unpacks archives, so a clean
+  answer covers every file, and a mail costs one scan. Only when it finds something are the files scanned one by
+  one, to know which carry it. A signature that no file accounts for is one of the message itself (a phishing
+  page in the HTML, for example); there is nothing to remove, and the mail goes to junk.
+- **Infected file.** With `strip` the mail becomes a ticket (or joins its ticket) and the file is refused with
+  `malware:<signature>`, shown like a file that the file rules refused, and never stored. With `junk` the mail
+  goes to junk with the reason `malware`. A person who restores it gets the text; the file stays refused. A mail
+  with malware is never acknowledged, because its sender address is likely forged.
+- **Encrypted file.** `clamd` reports an archive or document it cannot look into (`AlertEncrypted`) as
+  `Heuristics.Encrypted.*`. `allow` takes it like any file, `suspect` keeps it and marks the mail (not
+  acknowledged), `strip` refuses it with `encrypted`.
+- **Scanner away.** The ingest job fails with the code (`malware_scan_unreachable`, `malware_scan_timeout`, ...)
+  and is retried after one and five minutes. The first attempt after 15 minutes processes the mail: the text
+  goes on, the files wait with `scan_pending`. A waiting file is stored under its checksum but named by no
+  `objectKey`, so the download, the text extraction, the image reading, the agents and the exports cannot reach
+  it; the object sweep and the erasure find it by its key. The job `malware.rescan` scans the files of the message
+  once the scanner answers, then releases each file or refuses it and removes its object, and replaces the result
+  of the scan on the message. A scanner that is still away fails the job, which retries with the backoff of all
+  jobs and ends in review. The mail is not acknowledged while files wait.
+- **Original.** The stored original of a mail holds every file it carried. While a file of the message is
+  refused by the scan (`malware:`, `encrypted`) or waits (`scan_pending`), the message has no original for the
+  desk and the API (`hasOriginal: false`; download, preview and the agents' read answer `not_found`). The
+  original stays stored, because restoring and reprocessing need it; exports of a project or for a requester
+  still contain it.
+- **Freshness.** The test of a connection that scans asks `clamd` for its version; it reports the date of its
+  signatures. Older than three days is `malware_signatures_outdated`, so a stopped `freshclam` makes the
+  connection `degraded` instead of going unnoticed.
+- **Result.** The scan is a check like the others, with the source `clamav`: the reasons `malware`,
+  `encrypted_attachment` or `scan_pending`, the first signature as its result and up to ten signatures. It is
+  stored with the message, not with the junk entry, and is not reported to a filter service.
+
 
 Two steps of the intake can ask a model, each switched on by the profile of its own task
 (`intake.extract`, `intake.junk`; off by default, and switching on needs `config.approve` like every
@@ -1350,7 +1389,7 @@ request causes the same finding and it is checked again.
 - `POST /projects/{projectId}/connections`, `subschema #1` to `#4`: the four
   inbound connection configurations gained the optional `protection` (checks of
   the sender's authentication); checked again when `protection` gained the
-  optional `filter` (filter service).
+  optional `filter` (filter service) and `malware` (malware scan).
 
 ### Guide for agents
 
@@ -2891,6 +2930,15 @@ deployment tool.
   `email ops@example.org`. The image is pinned by digest; the certificates are in the volume `caddy-data`,
   which a backup of the database and the objects does not contain (a lost volume means new certificates, and
   Let's Encrypt limits those per name and week).
+- **Malware scan:** the profile `malware-scan` (`COMPOSE_PROFILES=bundled,malware-scan`) adds ClamAV (`clamd`, with
+  `freshclam` in the same container) and needs `MALWARE_SCAN_URL=tcp://clamd:3310` for the app and the worker. It
+  publishes no port and needs about 1.5 GB of memory; `ConcurrentDatabaseReload no` keeps a reload of the signatures
+  from doubling that, at the cost of scans waiting during it. After the first start it loads its signatures for some
+  minutes (its health check allows six), and it scans streams up to 30 MB (`StreamMaxLength`), above the 25 MiB of a
+  mail. The signatures are in the volume `clamav-data`; the image carries a set, so a lost volume only means a
+  download. On a first start `freshclam` may finish its update before `clamd` listens; `clamd` then keeps the
+  signatures of the image until the next update, and the connection test says `malware_signatures_outdated`.
+  `docker compose exec clamd sh -c 'printf "zRELOAD\0" | nc -q2 127.0.0.1 3310'` loads them at once.
 - **Filter service:** the profile `spam-filter` (`COMPOSE_PROFILES=bundled,spam-filter`) adds Rspamd
   (`rspamd`) and a Valkey for its statistics (`rspamd-redis`). It needs `RSPAMD_PASSWORD` (the service does
   not start without it, because the image would otherwise keep its default password) and

@@ -13,6 +13,9 @@ export const checkReasons: Record<string, string> = {
   spam_score_suspect: "checkReason_spam_score_suspect",
   spam_score_spam: "checkReason_spam_score_spam",
   spam_score_reject: "checkReason_spam_score_reject",
+  malware: "checkReason_malware",
+  encrypted_attachment: "checkReason_encrypted_attachment",
+  scan_pending: "checkReason_scan_pending",
 };
 export const checkFailures: Record<string, string> = {
   no_address: "checkFailure_no_address",
@@ -26,6 +29,11 @@ export const checkFailures: Record<string, string> = {
   filter_timeout: "checkFailure_filter_timeout",
   filter_refused: "checkFailure_filter_refused",
   filter_error: "checkFailure_filter_error",
+  malware_scan_not_configured: "checkFailure_malware_scan_not_configured",
+  malware_scan_unreachable: "checkFailure_malware_scan_unreachable",
+  malware_scan_timeout: "checkFailure_malware_scan_timeout",
+  malware_scan_too_large: "checkFailure_malware_scan_too_large",
+  malware_scan_error: "checkFailure_malware_scan_error",
 };
 export const checkMethods: Record<string, string> = {
   spf: "SPF",
@@ -33,4 +41,5 @@ export const checkMethods: Record<string, string> = {
   dmarc: "DMARC",
   arc: "ARC",
   rspamd: "Rspamd",
+  clamav: "ClamAV",
 };

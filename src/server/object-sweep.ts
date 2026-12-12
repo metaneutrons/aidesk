@@ -1,3 +1,4 @@
+import { isPending, pendingObjectKey } from "./attachment-objects";
 import { journalPrefix } from "./erasure-journal";
 import { db } from "./db";
 import { attachments, ingress, messages, portalBranding, projectExports } from "./db/schema";
@@ -34,6 +35,8 @@ export async function sweepObjects(
   const named = new Set<string>();
   for (const rows of [
     await db().select({ key: attachments.objectKey }).from(attachments),
+    // A file that waits for the malware scan is named by no objectKey, but its object is in use.
+    await db().select({ key: pendingObjectKey }).from(attachments).where(isPending),
     await db().select({ key: messages.rawObjectKey }).from(messages),
     await db().select({ key: ingress.rawObjectKey }).from(ingress),
     // The file of an export of a project is named by the row of the export, not by a ticket.

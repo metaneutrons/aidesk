@@ -6191,6 +6191,39 @@
                                   "learn"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "malware": {
+                                "type": "object",
+                                "properties": {
+                                  "scan": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "on"
+                                    ]
+                                  },
+                                  "infected": {
+                                    "type": "string",
+                                    "enum": [
+                                      "strip",
+                                      "junk"
+                                    ]
+                                  },
+                                  "encrypted": {
+                                    "type": "string",
+                                    "enum": [
+                                      "allow",
+                                      "suspect",
+                                      "strip"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "scan",
+                                  "infected",
+                                  "encrypted"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -6391,6 +6424,39 @@
                                   "mode",
                                   "level",
                                   "learn"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "malware": {
+                                "type": "object",
+                                "properties": {
+                                  "scan": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "on"
+                                    ]
+                                  },
+                                  "infected": {
+                                    "type": "string",
+                                    "enum": [
+                                      "strip",
+                                      "junk"
+                                    ]
+                                  },
+                                  "encrypted": {
+                                    "type": "string",
+                                    "enum": [
+                                      "allow",
+                                      "suspect",
+                                      "strip"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "scan",
+                                  "infected",
+                                  "encrypted"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6597,6 +6663,39 @@
                                   "learn"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "malware": {
+                                "type": "object",
+                                "properties": {
+                                  "scan": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "on"
+                                    ]
+                                  },
+                                  "infected": {
+                                    "type": "string",
+                                    "enum": [
+                                      "strip",
+                                      "junk"
+                                    ]
+                                  },
+                                  "encrypted": {
+                                    "type": "string",
+                                    "enum": [
+                                      "allow",
+                                      "suspect",
+                                      "strip"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "scan",
+                                  "infected",
+                                  "encrypted"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -6797,6 +6896,39 @@
                                   "mode",
                                   "level",
                                   "learn"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "malware": {
+                                "type": "object",
+                                "properties": {
+                                  "scan": {
+                                    "type": "string",
+                                    "enum": [
+                                      "off",
+                                      "on"
+                                    ]
+                                  },
+                                  "infected": {
+                                    "type": "string",
+                                    "enum": [
+                                      "strip",
+                                      "junk"
+                                    ]
+                                  },
+                                  "encrypted": {
+                                    "type": "string",
+                                    "enum": [
+                                      "allow",
+                                      "suspect",
+                                      "strip"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "scan",
+                                  "infected",
+                                  "encrypted"
                                 ],
                                 "additionalProperties": false
                               }

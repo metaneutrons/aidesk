@@ -45,6 +45,15 @@ const schema = z
       z.url({ protocol: /^https?$/ }).optional(),
     ),
     RSPAMD_PASSWORD: optionalSetting,
+    // The malware scanner of the installation, clamd, as tcp://host:port (tcp://clamd:3310 in the Compose profile
+    // malware-scan). Without it a connection that asks for the scan cannot have its files scanned, and they wait.
+    MALWARE_SCAN_URL: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z
+        .string()
+        .regex(/^tcp:\/\/[A-Za-z0-9.-]+:\d{1,5}$/, "tcp://host:port")
+        .optional(),
+    ),
     // A push relay that holds the publisher's APNs key (PUSH_RELAY_URL and PUSH_RELAY_KEY together). When set, APNs
     // pushes go through it instead of the APNS_* key; APNS_ENVIRONMENT still says whether the devices use sandbox.
     PUSH_RELAY_URL: z.preprocess(

@@ -54,6 +54,7 @@ x-environment: &environment
   PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
   RSPAMD_URL: ${RSPAMD_URL:-}
   RSPAMD_PASSWORD: ${RSPAMD_PASSWORD:-}
+  MALWARE_SCAN_URL: ${MALWARE_SCAN_URL:-}
   PUSH_RELAY_KEY: ${PUSH_RELAY_KEY:-}
   PUSH_RELAY_APP: ${PUSH_RELAY_APP:-aidesk}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
@@ -218,6 +219,26 @@ services:
     cap_drop: [ALL]
     cap_add: [SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
+  # The malware scanner ClamAV (clamd, with freshclam for the signatures) checks inbound mail for the connections
+  # that scan: COMPOSE_PROFILES=bundled,malware-scan, with MALWARE_SCAN_URL=tcp://clamd:3310 for the app and the
+  # worker. It reaches no port of this machine, needs about 1.5 GB of memory, and takes some minutes after the first
+  # start to load its signatures; see "Malware scan" in docs/development.md.
+  clamd:
+    profiles: [malware-scan]
+    image: clamav/clamav:1.5.5-debian@sha256:486d0e5f2f54efe773304043ea26b74b1e4d64d7d22c54b32e596ad3634c58fd
+    restart: unless-stopped
+    environment:
+      # A mail of up to 25 MiB is scanned whole; a larger stream would be refused.
+      CLAMD_CONF_StreamMaxLength: 30M
+      # An encrypted archive or document is reported, so the connection decides about it.
+      CLAMD_CONF_AlertEncrypted: "yes"
+      # A reload of the signatures does not hold two copies in memory; scans wait for it instead.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+    volumes: ["clamav-data:/var/lib/clamav"]
+    cap_drop: [ALL]
+    # The start script hands the signature directory to the clamav user, and both daemons drop to it.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
   proxy:
     profiles: [proxy]
     image: caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
@@ -309,3 +330,4 @@ volumes:
   updater-backups:
   rspamd-data:
   rspamd-redis-data:
+  clamav-data:

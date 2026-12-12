@@ -8,8 +8,10 @@ import {
   filterServices,
   filterThresholds,
   noFilter,
+  noMalwareScan,
   type AuthenticationSettings,
   type FilterSettings,
+  type MalwareSettings,
   type CheckMode,
   type InboundKind,
   type InboundProtection,
@@ -44,6 +46,10 @@ export function InboundProtectionFields({
   const filtering = filter.service !== "none" && filter.mode !== "off";
   const setFilter = (patch: Partial<FilterSettings>) => {
     onChange({ ...value, filter: { ...filter, ...patch } });
+  };
+  const malware = value.malware ?? noMalwareScan;
+  const setMalware = (patch: Partial<MalwareSettings>) => {
+    onChange({ ...value, malware: { ...malware, ...patch } });
   };
   const list = (field: "authservIds" | "receivedBy" | "trustedForwarders", hint: string) => (
     <Row label={t(`protection_${field}`)} hint={hint} stacked>
@@ -165,6 +171,50 @@ export function InboundProtectionFields({
                 setFilter({ learn });
               }}
             />
+          </>
+        )}
+      </Group>
+      <Group title={t("malwareTitle")} note={t("malwareNote")}>
+        <Switch
+          label={t("malware_scan")}
+          hint={t("malwareScanHint")}
+          checked={malware.scan === "on"}
+          onChange={(on) => {
+            setMalware({ scan: on ? "on" : "off" });
+          }}
+        />
+        {malware.scan === "on" && (
+          <>
+            <Row label={t("malware_infected")} hint={t("malwareInfectedHint")}>
+              {() => (
+                <Segmented<MalwareSettings["infected"]>
+                  label={t("malware_infected")}
+                  value={malware.infected}
+                  options={(["strip", "junk"] as const).map((option) => ({
+                    value: option,
+                    label: t(`malwareInfected_${option}`),
+                  }))}
+                  onChange={(infected) => {
+                    setMalware({ infected });
+                  }}
+                />
+              )}
+            </Row>
+            <Row label={t("malware_encrypted")} hint={t("malwareEncryptedHint")}>
+              {() => (
+                <Segmented<MalwareSettings["encrypted"]>
+                  label={t("malware_encrypted")}
+                  value={malware.encrypted}
+                  options={(["allow", "suspect", "strip"] as const).map((option) => ({
+                    value: option,
+                    label: t(`malwareEncrypted_${option}`),
+                  }))}
+                  onChange={(encrypted) => {
+                    setMalware({ encrypted });
+                  }}
+                />
+              )}
+            </Row>
           </>
         )}
       </Group>
