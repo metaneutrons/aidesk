@@ -190,3 +190,7 @@ Work is planned in versioned plans and tracked in milestone issues; see [CONTRIB
 ## License
 
 `aidesk` is licensed under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+
+New contributions are licensed to everyone under Apache-2.0 through the
+[Contribution Licence v1](CONTRIBUTION-LICENSE.md) ([German version](CONTRIBUTION-LICENSE.de.md)).
+See [CONTRIBUTING.md](CONTRIBUTING.md#contribution-licence) for how to accept it.
