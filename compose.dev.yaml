@@ -213,7 +213,7 @@ services:
     depends_on:
       app:
         condition: service_healthy
-  # Rspamd and its Valkey, as in compose.production.yaml, for the filter service on this machine.
+  # Rspamd with its Valkey and its resolver, as in compose.production.yaml, for the filter service on this machine.
   rspamd:
     profiles: [spam-filter]
     image: rspamd/rspamd:4.3.3@sha256:03afc1fc363b96d4bfa54dabed7af312428dc1ceaf04761859f07ad047d07581
@@ -223,6 +223,7 @@ services:
       - ./config/rspamd/local.d:/etc/rspamd/local.d:ro
     depends_on:
       rspamd-redis: { condition: service_healthy }
+      rspamd-resolver: { condition: service_healthy }
   rspamd-redis:
     profiles: [spam-filter]
     image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
@@ -231,6 +232,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  rspamd-resolver:
+    profiles: [spam-filter]
+    image: klutchell/unbound:1.26.3@sha256:708f2bb58bf9e3939f01b2a56007fbf07a306b966188a651b783d9816135d1cc
+    healthcheck:
+      test: ["CMD", "drill-hc", "@127.0.0.1", "dnssec.works"]
+      interval: 10s
+      timeout: 10s
+      start_period: 10s
+      retries: 5
   # ClamAV, as in compose.production.yaml.
   clamd:
     profiles: [malware-scan]

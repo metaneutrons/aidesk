@@ -186,7 +186,7 @@ services:
   # The filter service Rspamd judges inbound mail for the connections that choose it and learns per project from
   # the decisions in the desk: COMPOSE_PROFILES=bundled,spam-filter, with RSPAMD_PASSWORD set (the app reaches it
   # at RSPAMD_URL=http://rspamd:11334). Its settings are in config/rspamd/local.d; it reaches no port of this
-  # machine. Its block lists are asked over DNS; see "Filter service" in docs/development.md.
+  # machine. Its block lists are asked over DNS, through rspamd-resolver; see "Filter service" in docs/development.md.
   rspamd:
     profiles: [spam-filter]
     image: rspamd/rspamd:4.3.3@sha256:03afc1fc363b96d4bfa54dabed7af312428dc1ceaf04761859f07ad047d07581
@@ -204,6 +204,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     depends_on:
       rspamd-redis: { condition: service_healthy }
+      rspamd-resolver: { condition: service_healthy }
   rspamd-redis:
     profiles: [spam-filter]
     image: valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
@@ -218,6 +219,23 @@ services:
       retries: 5
     cap_drop: [ALL]
     cap_add: [SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+  # A recursive resolver of its own for Rspamd (Unbound, with DNSSEC). Block lists such as Spamhaus refuse queries
+  # that come through large public resolvers, which is where the resolver of most hosts forwards to; Rspamd asks this
+  # one instead (nameserver in config/rspamd/local.d/options.inc). It answers only inside the Compose network.
+  rspamd-resolver:
+    profiles: [spam-filter]
+    image: klutchell/unbound:1.26.3@sha256:708f2bb58bf9e3939f01b2a56007fbf07a306b966188a651b783d9816135d1cc
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "drill-hc", "@127.0.0.1", "dnssec.works"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    cap_drop: [ALL]
+    # Port 53, then it drops to its own user.
+    cap_add: [NET_BIND_SERVICE, SETGID, SETUID]
     security_opt: ["no-new-privileges:true"]
   # The malware scanner ClamAV (clamd, with freshclam for the signatures) checks inbound mail for the connections
   # that scan: COMPOSE_PROFILES=bundled,malware-scan, with MALWARE_SCAN_URL=tcp://clamd:3310 for the app and the

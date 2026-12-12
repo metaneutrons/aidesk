@@ -825,8 +825,11 @@ sender's authentication (the worst verdict). The two run at the same time.
   while.
 - **Privacy.** The message stays in the Compose network. Rspamd asks DNS block lists about the delivering address
   and the domains of links; the public fuzzy storage of rspamd.com, which would receive hashes of message parts,
-  is off (`fuzzy_check.conf`). Spamhaus answers queries that come through large public resolvers with an error
-  instead of a result, so its lists count only when the host resolves with a resolver of its own.
+  is off (`fuzzy_check.conf`). Rspamd resolves through a recursive resolver of the profile (`rspamd-resolver`,
+  Unbound with DNSSEC) that asks the authoritative servers itself, not through the resolver of the host: block lists
+  such as Spamhaus answer queries that come through large public resolvers with an error (`127.255.255.254`)
+  instead of a result, and Rspamd would then switch them off. The block lists therefore see the address of the
+  host, as they would with any mail server.
 - **Hardening.** The image of Rspamd has the controller password `q1` and lets a client name files for Rspamd to
   read; `config/rspamd/local.d` replaces the password with `RSPAMD_PASSWORD` and turns the file inputs off. Greylisting
   and rate limits are off, because aidesk reads only the score. The
@@ -2940,7 +2943,8 @@ deployment tool.
   signatures of the image until the next update, and the connection test says `malware_signatures_outdated`.
   `docker compose exec clamd sh -c 'printf "zRELOAD\0" | nc -q2 127.0.0.1 3310'` loads them at once.
 - **Filter service:** the profile `spam-filter` (`COMPOSE_PROFILES=bundled,spam-filter`) adds Rspamd
-  (`rspamd`) and a Valkey for its statistics (`rspamd-redis`). It needs `RSPAMD_PASSWORD` (the service does
+  (`rspamd`), a Valkey for its statistics (`rspamd-redis`) and a recursive resolver for its DNS block lists
+  (`rspamd-resolver`, Unbound; it needs outgoing DNS on port 53 to the internet, UDP and TCP). It needs `RSPAMD_PASSWORD` (the service does
   not start without it, because the image would otherwise keep its default password) and
   `RSPAMD_URL=http://rspamd:11334` for the app and the worker. Neither publishes a port. The settings are in
   `config/rspamd/local.d`; the statistics are in the volumes `rspamd-data` and `rspamd-redis-data`, which a backup
