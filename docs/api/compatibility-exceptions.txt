@@ -1,0 +1,1 @@
+POST /projects/{projectId}/connections removed `subschema #1, subschema #2, subschema #3, subschema #4` from the request body `anyOf` list

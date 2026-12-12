@@ -1291,6 +1291,22 @@ copy differs from the generated one. The document is public because it describes
 the API, not data; a caller still needs a session or an agent token for every
 route.
 
+### Compatibility exceptions
+
+The workflow `api-compatibility.yml` compares the definition with the one of the
+target branch (`oasdiff breaking`) and fails on every error. oasdiff matches the
+branches of an `anyOf` by their content, so a branch that only gained an optional
+property counts as removed although every old request is still accepted. Such a
+finding, once checked by hand, goes into
+[api/compatibility-exceptions.txt](api/compatibility-exceptions.txt) as the line
+that oasdiff prints, in the pull request that causes it. oasdiff matches the line
+by its text, so it would also hide a real removal later with the same wording:
+the next pull request that touches the API removes it again.
+
+- `POST /projects/{projectId}/connections`, `subschema #1` to `#4`: the four
+  inbound connection configurations gained the optional `protection` (checks of
+  the sender's authentication).
+
 ### Guide for agents
 
 A short guide tells an agent what to read first, how versions, `?validate=true`,
