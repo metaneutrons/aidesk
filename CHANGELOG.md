@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.29.0](https://github.com/metaneutrons/aidesk/compare/v0.28.0...v0.29.0) (2026-12-13)
+
+
+### Features
+
+* **i18n:** support nine languages across the desk, project templates and AI generation ([#410](https://github.com/metaneutrons/aidesk/issues/410)) ([ff8cd61](https://github.com/metaneutrons/aidesk/commit/ff8cd6103c1c663a548c0c1b1263b71a1e4bf5ec))
+
+
+### Bug Fixes
+
+* **desk:** shorter German names and a new order for the inbox views ([#408](https://github.com/metaneutrons/aidesk/issues/408)) ([42d80ba](https://github.com/metaneutrons/aidesk/commit/42d80ba379b7789a91c8a6c2b4c7fcdd1cfb96dd))
+
 ## [0.28.0](https://github.com/metaneutrons/aidesk/compare/v0.27.0...v0.28.0) (2026-12-12)
 
 
