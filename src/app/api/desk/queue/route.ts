@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     const query = new URL(request.url).searchParams;
     const projectIds = query.getAll("project");
     const page = await listOperatorQueue(principal, {
+      assignment: query.get("assignment") ?? undefined,
       projects: projectIds,
       cursor: query.get("cursor") ?? undefined,
       limit: 30,

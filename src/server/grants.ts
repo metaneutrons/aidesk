@@ -40,29 +40,50 @@ export async function peopleWith(
   action: Action,
   reader: Pick<Tx, "select"> = db(),
 ) {
+  return (await projectPeople([projectId], action, reader)).get(projectId) ?? [];
+}
+export async function projectPeople(
+  projectIds: string[],
+  action: Action,
+  reader: Pick<Tx, "select"> = db(),
+) {
+  const result = new Map<string, { id: string; name: string }[]>();
+  if (!projectIds.length) return result;
   const [own, viaGroups] = await Promise.all([
     reader
-      .select({ id: user.id, name: user.name, actions: memberships.actions })
+      .select({
+        id: user.id,
+        name: user.name,
+        projectId: memberships.projectId,
+        actions: memberships.actions,
+      })
       .from(memberships)
       .innerJoin(user, eq(user.id, memberships.userId))
-      .where(and(eq(memberships.projectId, projectId), eq(user.active, true))),
+      .where(and(inArray(memberships.projectId, projectIds), eq(user.active, true))),
     reader
-      .select({ id: user.id, name: user.name, actions: operatorGroups.actions })
+      .select({
+        id: user.id,
+        name: user.name,
+        projectId: operatorGroups.projectId,
+        actions: operatorGroups.actions,
+      })
       .from(operatorGroupMembers)
       .innerJoin(operatorGroups, eq(operatorGroups.id, operatorGroupMembers.groupId))
       .innerJoin(user, eq(user.id, operatorGroupMembers.userId))
-      .where(and(eq(operatorGroups.projectId, projectId), eq(user.active, true))),
+      .where(and(inArray(operatorGroups.projectId, projectIds), eq(user.active, true))),
   ]);
-  const found = new Map<string, { id: string; name: string; held: Set<Action> }>();
-  for (const row of [...own, ...viaGroups]) {
-    const entry = found.get(row.id) ?? { id: row.id, name: row.name, held: new Set<Action>() };
-    for (const held of row.actions) entry.held.add(held);
-    found.set(row.id, entry);
+
+  const seen = new Set<string>();
+  for (const { projectId, id, name, actions } of [...own, ...viaGroups]) {
+    const key = projectId + ":" + id;
+    if (!actions.includes(action) || seen.has(key)) continue;
+    seen.add(key);
+    const people = result.get(projectId) ?? [];
+    people.push({ id, name });
+    result.set(projectId, people);
   }
-  return [...found.values()]
-    .filter((entry) => entry.held.has(action))
-    .map(({ id, name }) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const people of result.values()) people.sort((a, b) => a.name.localeCompare(b.name));
+  return result;
 }
 export const groupIdsOf = (userId: string, projectIds: string[]) =>
   projectIds.length === 0

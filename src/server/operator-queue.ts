@@ -1,3 +1,4 @@
+import { assignmentWhere } from "./assignment-filter";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
@@ -22,7 +23,9 @@ import { requireOperator } from "./operator-drafts";
 const id = z.uuid();
 export { operatorQueueItem, operatorQueuePage };
 
+import { assignmentFilter } from "../domain/inbox";
 const queueInput = z.strictObject({
+  assignment: assignmentFilter.optional(),
   projects: z.array(id).max(100).optional(),
   cursor: z.string().min(1).max(256).optional(),
   limit: z.number().int().min(1).max(100).default(50),
@@ -201,6 +204,7 @@ async function createSnapshotItems(
   projectIds: string[],
   asOf: Date,
   order: "urgent" | "newest" = "urgent",
+  assignment?: string,
 ): Promise<SnapshotPayload[]> {
   if (projectIds.length === 0) return [];
   const projectRows = await tx
@@ -249,6 +253,8 @@ async function createSnapshotItems(
       id: tickets.id,
       projectId: tickets.projectId,
       number: tickets.number,
+      assigneeUserId: tickets.assigneeUserId,
+      assigneeAgentId: tickets.assigneeAgentId,
       status: tickets.status,
       pendingSince: tickets.pendingSince,
       remindAt: tickets.remindAt,
@@ -258,6 +264,7 @@ async function createSnapshotItems(
     .where(
       and(
         inArray(tickets.projectId, activeProjectIds),
+        assignmentWhere(principal, assignment),
         isNull(tickets.junkAt),
         isNull(tickets.trashedAt),
         or(
@@ -351,6 +358,8 @@ async function createSnapshotItems(
           color: settings.color,
           ticketId: ticket.id,
           ticketNumber: ticket.number,
+          assigneeUserId: ticket.assigneeUserId,
+          assigneeAgentId: ticket.assigneeAgentId,
           draftId: selectedDraft?.id ?? null,
           pendingSince: date(ticket.pendingSince),
           dueAt: date(dueAt),
@@ -373,7 +382,7 @@ async function createSnapshotItems(
     });
   }
 
-  for (const draft of firstEmailDrafts) {
+  for (const draft of assignment ? [] : firstEmailDrafts) {
     const settings = projectMap.get(draft.projectId);
     if (!settings || (draft.snoozedUntil && draft.snoozedUntil.getTime() > asOf.getTime()))
       continue;
@@ -502,6 +511,7 @@ async function currentizeSnapshotItems(
   payloads: SnapshotPayload[],
   projectIds: string[],
   now: Date,
+  assignment?: string,
 ): Promise<(QueueItem | null)[]> {
   if (!payloads.length || !projectIds.length) return payloads.map(() => null);
   const ticketIds = [
@@ -525,6 +535,8 @@ async function currentizeSnapshotItems(
               id: tickets.id,
               projectId: tickets.projectId,
               status: tickets.status,
+              assigneeUserId: tickets.assigneeUserId,
+              assigneeAgentId: tickets.assigneeAgentId,
               pendingSince: tickets.pendingSince,
               remindAt: tickets.remindAt,
               junkAt: tickets.junkAt,
@@ -534,6 +546,7 @@ async function currentizeSnapshotItems(
             .where(
               and(
                 inArray(tickets.id, ticketIds),
+                assignmentWhere(principal, assignment),
                 isNull(tickets.junkAt),
                 isNull(tickets.trashedAt),
               ),
@@ -582,6 +595,7 @@ async function currentizeSnapshotItems(
       if (!projectSettings) return null;
       const originalReasons = new Set(item.reasons);
       if (meta.draftOnly) {
+        if (assignment) return null;
         const draft = item.draftId ? draftMap.get(item.draftId) : undefined;
         if (
           draft?.kind !== "firstEmail" ||
@@ -677,6 +691,8 @@ async function currentizeSnapshotItems(
       })[0];
       return {
         ...item,
+        assigneeUserId: ticket.assigneeUserId,
+        assigneeAgentId: ticket.assigneeAgentId,
         draftId: selectedDraft?.id ?? null,
         dueAt: date(
           minTime([
@@ -713,7 +729,14 @@ export async function listOperatorQueue(
     const visible = await activeProjectIds(principal, "ticket.read", requested);
     const items = await db().transaction(async (tx) => {
       await tx.execute(sql`set transaction isolation level repeatable read`);
-      return createSnapshotItems(tx, principal, [...new Set(visible)], snapshotAt, input.sort);
+      return createSnapshotItems(
+        tx,
+        principal,
+        [...new Set(visible)],
+        snapshotAt,
+        input.sort,
+        input.assignment,
+      );
     });
     if (items.length > maxQueueItems) tooManyItems();
     if (items.length <= input.limit)
@@ -778,6 +801,7 @@ export async function listOperatorQueue(
       payloads,
       [...visibleProjects],
       now,
+      input.assignment,
     );
     let visibleIndex = 0;
     for (const row of rows) {

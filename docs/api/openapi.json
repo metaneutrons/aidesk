@@ -22515,6 +22515,15 @@
         "x-mcp-tool": "projects_list",
         "parameters": [
           {
+            "name": "assignments",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          },
+          {
             "name": "archived",
             "in": "query",
             "required": false,
@@ -24360,6 +24369,32 @@
         "x-required-access": "ticket.read",
         "parameters": [
           {
+            "name": "assignment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "mine",
+                    "others",
+                    "agents",
+                    "unassigned"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^user:.{1,256}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^agent:[0-9a-f-]{36}$"
+                }
+              ]
+            }
+          },
+          {
             "name": "project",
             "in": "query",
             "required": false,
@@ -24432,6 +24467,18 @@
                           },
                           "color": {
                             "type": "string"
+                          },
+                          "assigneeUserId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "assigneeAgentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "ticketId": {
                             "anyOf": [
@@ -24656,6 +24703,46 @@
         "x-mcp-tool": "tickets_search",
         "parameters": [
           {
+            "name": "assignment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "mine",
+                    "others",
+                    "agents",
+                    "unassigned"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^user:.{1,256}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^agent:[0-9a-f-]{36}$"
+                }
+              ]
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "overdue",
+                "waiting",
+                "reminders",
+                "resolved"
+              ]
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": true,
@@ -24694,6 +24781,18 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "assigneeUserId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "assigneeAgentId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
                       "id": {
                         "type": "string",
                         "format": "uuid",
@@ -24799,6 +24898,32 @@
         "summary": "A filtered ticket view in the desk's order, with a cursor for the next page",
         "x-required-access": "ticket.read",
         "parameters": [
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "mine",
+                    "others",
+                    "agents",
+                    "unassigned"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^user:.{1,256}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^agent:[0-9a-f-]{36}$"
+                }
+              ]
+            }
+          },
           {
             "name": "view",
             "in": "query",
@@ -35689,6 +35814,54 @@
           },
           "slug": {
             "type": "string"
+          },
+          "assignmentOptions": {
+            "type": "object",
+            "properties": {
+              "users": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "agents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "users",
+              "agents"
+            ],
+            "additionalProperties": false
           },
           "shortLabel": {
             "type": "string"

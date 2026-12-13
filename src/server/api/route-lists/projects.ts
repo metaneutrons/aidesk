@@ -34,6 +34,7 @@ export const ProjectsRoutes: Route[] = [
       "List the projects the caller may read; archived projects are left out unless `archived` asks for them",
     access: "project.read",
     query: z.object({
+      assignments: z.literal("1").optional(),
       archived: z
         .enum(["hide", "include", "only"])
         .optional()
@@ -47,7 +48,9 @@ export const ProjectsRoutes: Route[] = [
         .enum(["hide", "include", "only"])
         .catch("hide")
         .parse(query.get("archived") ?? "hide");
-      return listProjects(principal, asked);
+      return listProjects(principal, asked, {
+        includeAssignments: query.get("assignments") === "1",
+      });
     },
   },
   {

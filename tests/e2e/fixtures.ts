@@ -139,6 +139,19 @@ export async function hydrated(page: Page): Promise<void> {
     .catch(() => undefined);
 }
 export const mailpit = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
+// Queue tests need untouched response obligations. Other tests resolve and reopen worker tickets.
+export const freshDesk = async (
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring form.
+  {}: object,
+  use: (desk: Desk) => Promise<void>,
+) => {
+  const desk = { ...deskSchema.parse(JSON.parse(fixture("setup"))), idpPassword: "" };
+  try {
+    await use(desk);
+  } finally {
+    fixture("teardown", desk.run);
+  }
+};
 export const test = base.extend<{ signIn: () => Promise<void> }, { desk: Desk }>({
   // Each navigation of the page waits until the page has taken its handlers.
   page: async ({ page }, use) => {

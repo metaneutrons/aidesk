@@ -35,10 +35,12 @@ export const errorBody = z.object({
     .describe("Present for invalid_input"),
 });
 const address = z.object({ name: z.string(), address: z.string() });
+const assignmentEntries = z.array(z.object({ id: z.string(), name: z.string() }));
 export const projectSummary = z
   .object({
     id: z.uuid(),
     slug: z.string(),
+    assignmentOptions: z.object({ users: assignmentEntries, agents: assignmentEntries }).optional(),
     shortLabel: z.string().optional(),
     name: z.string(),
     color: z.string(),
@@ -161,6 +163,8 @@ export const ticketDetail = z.object({
   recipients: z.array(address),
 });
 export const searchHit = z.object({
+  assigneeUserId: z.string().nullable().optional(),
+  assigneeAgentId: z.string().nullable().optional(),
   id: z.uuid(),
   number: z.number().nullable(),
   projectId: z.uuid(),

@@ -1,3 +1,4 @@
+import { assignmentWhere } from "./assignment-filter";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Principal } from "../domain/permissions";
@@ -206,7 +207,12 @@ function snippetAround(text: string, query: string): string {
     .trim();
   return `${from > 0 ? "…" : ""}${piece}${text.length > from + 160 ? "…" : ""}`;
 }
-export async function searchTickets(principal: Principal, text: unknown, requested: string[] = []) {
+export async function searchTickets(
+  principal: Principal,
+  text: unknown,
+  requested: string[] = [],
+  assignment?: string,
+) {
   const query = z.string().trim().min(2).max(100).parse(text);
   const filtered = await activeProjectIds(
     principal,
@@ -217,6 +223,8 @@ export async function searchTickets(principal: Principal, text: unknown, request
   const pattern = `%${escapeLike(query)}%`;
   const found = await db()
     .select({
+      assigneeUserId: tickets.assigneeUserId,
+      assigneeAgentId: tickets.assigneeAgentId,
       id: tickets.id,
       number: tickets.number,
       projectId: tickets.projectId,
@@ -234,6 +242,7 @@ export async function searchTickets(principal: Principal, text: unknown, request
         isNull(tickets.junkAt),
         isNull(tickets.trashedAt),
         matchingText(pattern, true),
+        assignmentWhere(principal, assignment),
       ),
     )
     .orderBy(desc(tickets.updatedAt))
@@ -324,6 +333,7 @@ export async function readInbox(principal: Principal, query: InboxQueryInput, no
           ticketScope(ids),
           isNull(projects.archivedAt),
           viewCondition,
+          assignmentWhere(principal, query.assignment),
           query.tag ? sql`${tickets.tags} ? ${query.tag}` : undefined,
           query.priority ? eq(tickets.priority, query.priority) : undefined,
           query.category ? sql`lower(${tickets.category}) = lower(${query.category})` : undefined,
