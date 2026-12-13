@@ -45,7 +45,7 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
     await page.goto("/");
     await page
       .getByRole("group", { name: "Inbox views" })
-      .getByRole("button", { name: "Waiting for reply" })
+      .getByRole("button", { name: "Waiting", exact: true })
       .click();
     // The button of the project filter; a ticket row of the list can carry the name of the project too.
     const filter = page.locator("button.filter-trigger");
@@ -86,7 +86,9 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
     await page.getByRole("navigation").getByRole("button", { name: "Resolved" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Resolved" })).toBeVisible();
     await choose(name);
-    await expect(page.getByRole("heading", { level: 1, name: "Waiting for reply" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Waiting", exact: true }),
+    ).toBeVisible();
     // Start with it: the desk opens with the view and instead of the inbox.
     await page.getByRole("button", { name: "Open the desk with this view" }).click();
     await expect(
@@ -100,7 +102,9 @@ test("saves the filters of the inbox as a view, applies it, opens the desk with 
       .analyze();
     expect(scan.violations.map((violation) => violation.id)).toEqual([]);
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Waiting for reply" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Waiting", exact: true }),
+    ).toBeVisible();
     await expect(page.locator("button.filter-trigger")).toHaveText(alpha.name);
     // A link to a ticket opens that ticket and not the view.
     await page.goto(`/?ticket=${alpha.tickets[0]}`);

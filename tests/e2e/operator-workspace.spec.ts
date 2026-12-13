@@ -547,7 +547,7 @@ test("filters draft kinds and opens an exact copy in the conversation editor", a
     const inboxViews = page.getByRole("group", { name: "Inbox views" });
     const actionable = inboxViews.getByRole("button", { name: "To do", exact: true });
     const overdue = inboxViews.getByRole("button", { name: /^Overdue/ });
-    const waiting = inboxViews.getByRole("button", { name: "Waiting for reply", exact: true });
+    const waiting = inboxViews.getByRole("button", { name: "Waiting", exact: true });
     await expect(actionable).toHaveAttribute("aria-pressed", "true");
     await expect(actionable.locator(".selectable-badge-check svg")).toBeVisible();
     await overdue.click();
