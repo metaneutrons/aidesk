@@ -582,7 +582,7 @@ export function Designs({
             </option>
           ))}
         </select>
-        {currentPreview && (
+        {currentPreview ? (
           <>
             {/* A new frame for each answer prevents a changed srcdoc leaving a loading frame blank. */}
             <iframe
@@ -602,7 +602,9 @@ export function Designs({
               <pre>{currentPreview.text}</pre>
             </details>
           </>
-        )}
+        ) : !failure ? (
+          <div className="design-preview-placeholder" aria-hidden="true" />
+        ) : null}
       </div>
 
       <section className="design-generator" aria-labelledby={`${fieldId}-generator-title`}>

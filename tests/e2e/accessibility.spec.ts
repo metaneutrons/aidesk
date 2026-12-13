@@ -75,6 +75,15 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(topics.length).toBeGreaterThan(10);
       for (const topic of topics) {
         await openSettings(page, topic.trim());
+        // Scan the rendered controls after the asynchronous preview has settled.
+        if (topic.trim() === "Mail design") {
+          await expect(page.locator("iframe.design-frame")).toBeVisible();
+          const accent = page.getByLabel("Accent color", { exact: true });
+          await expect(accent).toBeVisible();
+          const box = await accent.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(24);
+          expect(box?.height).toBeGreaterThanOrEqual(24);
+        }
         expect(await audit(page), topic).toEqual([]);
       }
     });
