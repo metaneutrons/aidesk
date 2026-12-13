@@ -82,7 +82,8 @@ test("the left drawer keeps folder order, closes, and restores keyboard focus", 
   const box = await drawer.boundingBox();
   expect(box?.x).toBe(0);
   expect(box?.width).toBeLessThan(390);
-  await expect(drawer.getByRole("combobox", { name: "Language" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: /^Account of / })).toBeVisible();
+  await expect(drawer.getByRole("combobox", { name: "Language" })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
   expect((await scan(page)).violations.map((violation) => violation.id)).toEqual([]);
   await page.keyboard.press("Escape");

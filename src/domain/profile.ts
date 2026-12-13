@@ -1,3 +1,4 @@
+import { locales } from "./locale";
 import { z } from "zod";
 import { isTimeZone } from "./business-hours";
 // What an operator sets for the replies that carry their name: the name that a customer reads and a signature under
@@ -12,6 +13,7 @@ const optional = (max: number) =>
     .optional();
 export const profileInput = z
   .object({
+    locale: z.enum(locales).nullable().optional(),
     displayName: optional(100).describe("The name a customer reads on a reply"),
     signature: optional(2000).describe(
       "Markdown that follows the text of every reply of this operator",
@@ -30,6 +32,7 @@ export const profileInput = z
   .strict()
   .refine(
     (value) =>
+      value.locale !== undefined ||
       value.displayName !== undefined ||
       value.signature !== undefined ||
       value.timeZone !== undefined,
@@ -37,6 +40,7 @@ export const profileInput = z
   );
 export const profileOut = z.object({
   name: z.string(),
+  locale: z.string().nullable(),
   displayName: z.string().nullable(),
   signature: z.string().nullable(),
   timeZone: z.string().nullable(),

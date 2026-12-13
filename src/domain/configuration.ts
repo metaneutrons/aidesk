@@ -1,3 +1,4 @@
+import { locales } from "./locale";
 import { z } from "zod";
 import {
   defaultBusinessEnd,
@@ -28,7 +29,7 @@ export const configDocument = z
   .object({
     name: z.string().trim().min(1).max(100),
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    defaultLanguage: z.enum(["en", "de"]),
+    defaultLanguage: z.enum(locales),
     // Whether a new ticket is acknowledged to the customer by mail.
     acknowledgements: z.boolean(),
     // Whether outgoing mail carries a link to the customer's page for the ticket.
@@ -150,6 +151,12 @@ export type ConfigDocument = z.infer<typeof configDocument>;
 export const configWrite = z
   .object({
     config: configDocument,
+    localeAware: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true when writing the actual project locale, including a deliberate switch to English.",
+      ),
     // The version that was read; a change made since is never overwritten unseen.
     expectedVersion: z.number().int().positive(),
     // A repeated request with the same key has the effect of one.

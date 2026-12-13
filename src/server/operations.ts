@@ -1,3 +1,4 @@
+import { locales, supportedLocale } from "../domain/locale";
 import { checkResult, withholdsOriginal, worstVerdict } from "../domain/inbound-protection";
 import { replyDedupKey } from "../domain/send-receipts";
 import { operatorProjectSettings } from "./operator-project-settings";
@@ -1115,7 +1116,7 @@ export const createProjectInput = z.object({
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
     .max(60),
-  defaultLanguage: z.enum(["en", "de"]).default("en"),
+  defaultLanguage: z.enum(locales).default("en"),
 });
 export async function createProject(principal: Principal, input: unknown) {
   if (!principal.active || !principal.owner || principal.kind !== "human")
@@ -1191,7 +1192,8 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
     if (
       !values.internal &&
       values.language !== ticket.language &&
-      values.language !== incomingLanguage
+      values.language !== incomingLanguage &&
+      values.language !== supportedLocale(incomingLanguage)
     )
       throw new DomainError("invalid_input", 400);
     const [operator] =
@@ -1420,7 +1422,7 @@ export async function discardDraft(principal: Principal, messageId: string) {
     return { id: message.id, state: "discarded" as const };
   });
 }
-export const localeInput = z.object({ locale: z.enum(["en", "de"]).nullable() });
+export const localeInput = z.object({ locale: z.enum(locales).nullable() });
 export async function setLocale(principal: Principal, input: unknown): Promise<void> {
   if (principal.kind !== "human") throw new DomainError("forbidden", 403);
   const { locale } = localeInput.parse(input);

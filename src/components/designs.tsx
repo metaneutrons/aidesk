@@ -1,27 +1,54 @@
 "use client";
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  locales as languages,
+  localeNames,
+  resolveLocale,
+  type Locale as Language,
+} from "../domain/locale";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
-import { emailDesignConfig, emailDesignLimits } from "../domain/email-design";
+import {
+  emailDesignConfig,
+  emailDesignLimits,
+  type EmailDesignConfig,
+} from "../domain/email-design";
 import { Actions, Group, Row } from "./form";
 import { useZone } from "./time-zone";
 import { useSettingsLeaveGuard } from "./settings-leave-guard";
 
-const designSchema = z.object({
-  version: z.number(),
-  active: z.boolean(),
-  config: z.record(z.string(), z.unknown()),
-  createdAt: z.string(),
+const readDesign = <
+  T extends { config: EmailDesignConfig; localizedConfig?: EmailDesignConfig | undefined },
+>(
+  row: T,
+) => ({
+  ...row,
+  config: row.localizedConfig ?? row.config,
 });
+const designSchema = z
+  .object({
+    version: z.number(),
+    active: z.boolean(),
+    config: emailDesignConfig,
+    localizedConfig: emailDesignConfig.optional(),
+    createdAt: z.string(),
+  })
+  .transform(readDesign);
 type Design = z.infer<typeof designSchema>;
 const previewSchema = z.object({ version: z.number(), html: z.string(), text: z.string() });
-const generatedSchema = z.object({ config: emailDesignConfig, runId: z.uuid() });
+const generatedSchema = z
+  .object({
+    config: emailDesignConfig,
+    localizedConfig: emailDesignConfig.optional(),
+    runId: z.uuid(),
+  })
+  .transform(readDesign);
 const logoSchema = z.object({
   id: z.uuid(),
   preview: z.string().startsWith("data:image/png;base64,"),
 });
 const statusSchema = z.object({ status: z.string(), code: z.string().nullable() });
-type Language = "en" | "de";
+
 type PreviewTarget = number | "draft" | "suggestion";
 type GenerateError =
   | "designGenerateNotConfigured"
@@ -68,14 +95,14 @@ interface UploadedLogo {
 const emptyDraft: Draft = {
   accent: "",
   fontFamily: "sans",
-  headerTexts: { en: "", de: "" },
+  headerTexts: perLanguage(null),
   logoAssetId: "",
   logoUrl: "",
-  footer: { en: "", de: "" },
-  signature: { en: "", de: "" },
+  footer: perLanguage(null),
+  signature: perLanguage(null),
 };
 const fonts: Draft["fontFamily"][] = ["sans", "serif", "mono"];
-const languages: Language[] = ["en", "de"];
+
 const generationErrors: Record<string, GenerateError> = {
   invalid_input: "designGenerateInvalid",
   attachment_too_large: "designLogoTooLarge",
@@ -94,12 +121,14 @@ const presets = ["formal", "warm", "technical", "logo"] as const;
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
-function perLanguage(value: unknown): Record<Language, string> {
+function perLanguage(value: unknown, fallback = ""): Record<Language, string> {
   const record = (typeof value === "object" && value !== null ? value : {}) as Record<
     string,
     unknown
   >;
-  return { en: text(record.en), de: text(record.de) };
+  return Object.fromEntries(
+    languages.map((code) => [code, text(record[code]) || fallback]),
+  ) as Record<Language, string>;
 }
 // Old versions stored one headerText for both languages. Keep displaying that value
 // until a newer, language-specific headerTexts object exists.
@@ -108,7 +137,7 @@ function draftOf(config: Record<string, unknown>): Draft {
   const headerTexts =
     typeof config.headerTexts === "object" && config.headerTexts !== null
       ? perLanguage(config.headerTexts)
-      : { en: text(config.headerText), de: text(config.headerText) };
+      : perLanguage(null, text(config.headerText));
   return {
     accent: text(config.accent),
     fontFamily: font ?? "sans",
@@ -190,7 +219,7 @@ export function Designs({
   const [logoUploadStatus, setLogoUploadStatus] = useState<
     Record<string, "idle" | "uploading" | "failed" | "invalid" | "tooLarge">
   >({});
-  const [language, setLanguage] = useState<Language>("en");
+  const [language, setLanguage] = useState<Language>(() => resolveLocale(locale));
   // The version shown in the preview: 0 is the built-in design, "draft" the form,
   // and "suggestion" the returned AI design before a person chooses to use it.
   const [shown, setShown] = useState<PreviewTarget>(0);
@@ -549,11 +578,11 @@ export function Designs({
         >
           {languages.map((entry) => (
             <option key={entry} value={entry}>
-              {entry === "en" ? "English" : "Deutsch"}
+              {localeNames[entry]}
             </option>
           ))}
         </select>
-        {currentPreview && (
+        {currentPreview ? (
           <>
             {/* A new frame for each answer prevents a changed srcdoc leaving a loading frame blank. */}
             <iframe
@@ -573,7 +602,9 @@ export function Designs({
               <pre>{currentPreview.text}</pre>
             </details>
           </>
-        )}
+        ) : !failure ? (
+          <div className="design-preview-placeholder" aria-hidden="true" />
+        ) : null}
       </div>
 
       <section className="design-generator" aria-labelledby={`${fieldId}-generator-title`}>
@@ -703,23 +734,19 @@ export function Designs({
               </select>
             )}
           </Row>
-          {languages.map((entry) => (
-            <Row
-              key={entry}
-              label={t(entry === "en" ? "designHeaderEnglish" : "designHeaderGerman")}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  value={draft.headerTexts[entry]}
-                  maxLength={emailDesignLimits.header}
-                  onChange={(event) => {
-                    setField("headerTexts", { ...draft.headerTexts, [entry]: event.target.value });
-                  }}
-                />
-              )}
-            </Row>
-          ))}
+          <Row label={`${t("designHeader")} (${localeNames[language]})`}>
+            {(props) => (
+              <input
+                {...props}
+                lang={language}
+                value={draft.headerTexts[language]}
+                maxLength={emailDesignLimits.header}
+                onChange={(event) => {
+                  setField("headerTexts", { ...draft.headerTexts, [language]: event.target.value });
+                }}
+              />
+            )}
+          </Row>
           <Row label={t("designLogoUrl")}>
             {(props) => (
               <input
@@ -740,42 +767,34 @@ export function Designs({
               />
             )}
           </Row>
-          {languages.map((entry) => (
-            <Fragment key={entry}>
-              <Row
-                label={`${t("designFooter")} (${entry === "en" ? "English" : "Deutsch"})`}
-                stacked
-              >
-                {(props) => (
-                  <textarea
-                    {...props}
-                    value={draft.footer[entry]}
-                    maxLength={emailDesignLimits.footer}
-                    rows={2}
-                    onChange={(event) => {
-                      setField("footer", { ...draft.footer, [entry]: event.target.value });
-                    }}
-                  />
-                )}
-              </Row>
-              <Row
-                label={`${t("designSignature")} (${entry === "en" ? "English" : "Deutsch"})`}
-                stacked
-              >
-                {(props) => (
-                  <textarea
-                    {...props}
-                    value={draft.signature[entry]}
-                    maxLength={emailDesignLimits.signature}
-                    rows={3}
-                    onChange={(event) => {
-                      setField("signature", { ...draft.signature, [entry]: event.target.value });
-                    }}
-                  />
-                )}
-              </Row>
-            </Fragment>
-          ))}
+          <Row label={`${t("designFooter")} (${localeNames[language]})`} stacked>
+            {(props) => (
+              <textarea
+                {...props}
+                lang={language}
+                value={draft.footer[language]}
+                maxLength={emailDesignLimits.footer}
+                rows={2}
+                onChange={(event) => {
+                  setField("footer", { ...draft.footer, [language]: event.target.value });
+                }}
+              />
+            )}
+          </Row>
+          <Row label={`${t("designSignature")} (${localeNames[language]})`} stacked>
+            {(props) => (
+              <textarea
+                {...props}
+                lang={language}
+                value={draft.signature[language]}
+                maxLength={emailDesignLimits.signature}
+                rows={3}
+                onChange={(event) => {
+                  setField("signature", { ...draft.signature, [language]: event.target.value });
+                }}
+              />
+            )}
+          </Row>
         </Group>
 
         <section className="design-logo-import" aria-labelledby={`${fieldId}-logo-title`}>

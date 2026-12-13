@@ -24,11 +24,11 @@ test("keeps every menu entry inside the menu on a narrow tablet window", async (
   // The text ends clear of the border of the menu, not at it.
   for (const right of rights) expect(right).toBeLessThanOrEqual(edge - 8);
 });
-test("scrolls the menu on a low window so that language and appearance can be reached", async ({
+test("scrolls the menu on a low window so that account and appearance can be reached", async ({
   page,
   signIn,
 }) => {
-  await page.setViewportSize({ width: 975, height: 545 });
+  await page.setViewportSize({ width: 975, height: 375 });
   await signIn();
   await page.goto("/");
   const sidebar = page.locator(".sidebar");
@@ -40,7 +40,10 @@ test("scrolls the menu on a low window so that language and appearance can be re
   const appearance = page.locator(".theme-switch");
   await appearance.scrollIntoViewIfNeeded();
   const box = await appearance.boundingBox();
-  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(545);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(375);
+  const account = sidebar.getByRole("button", { name: /^Konto von / });
+  await account.scrollIntoViewIfNeeded();
+  await expect(account).toBeInViewport({ ratio: 1 });
   // On a window that is high enough nothing needs to scroll.
   await page.setViewportSize({ width: 1210, height: 834 });
   expect(

@@ -1,3 +1,5 @@
+import { resolveLocale, supportedLocale } from "../domain/locale";
+import { messagesFor } from "../i18n/catalogs";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { notificationKinds, preferenceDefaults } from "../domain/notifications";
@@ -82,12 +84,8 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
         ),
       );
     if (!ticket) return await skipped("ticket");
-    const language =
-      operator.locale === "de" || operator.locale === "en"
-        ? operator.locale
-        : project.defaultLanguage === "de"
-          ? "de"
-          : "en";
+    const language = supportedLocale(operator.locale) ?? resolveLocale(project.defaultLanguage);
+    const labels = await messagesFor(language);
     const values = {
       project: project.name,
       number: ticket.number,
@@ -98,7 +96,7 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
     const content = await renderProjectEmail({
       projectId: project.id,
       project: project.name,
-      markdown: notificationMailMarkdown(language, wanted.kind, values),
+      markdown: notificationMailMarkdown(labels, wanted.kind, values),
       language,
       color: project.color,
       fallbackLanguage: project.defaultLanguage,
@@ -110,7 +108,7 @@ export async function runNotificationMail(scope?: { projectId: string }): Promis
       connection,
       localId: job.id,
       to: operator.email,
-      subject: notificationMailSubject(language, wanted.kind, values),
+      subject: notificationMailSubject(labels, wanted.kind, values),
       thread: {},
       content,
       ticketId: ticket.id,

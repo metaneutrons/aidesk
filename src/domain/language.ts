@@ -1,18 +1,24 @@
 import { locales, type Locale } from "./locale";
 // Language detection for incoming mail, limited to the languages the product
-// supports. It counts function words that belong to only one of them, which is
+// supports. It counts common function words in each language, which is
 // reliable for ordinary sentences and says so when it is not: a short or mixed
 // text yields no language instead of a guess.
 const lists: Record<Locale, string> = {
   en: "the and you your with have has had are was were this that these those for not but from they them their what which when will would could should can please thanks thank hello there been about into than then also just only our any all how why where who its it's i'm i've don't doesn't can't won't isn't",
   de: "der die das und ich sie ist nicht ein eine einen einem einer mit für auf dem den des von zu wir sind wird werden habe haben hat hatte bitte danke hallo wie warum wo wer aber auch noch nur mein meine unser unsere kann können könnte müssen muss wenn dass diese dieser dieses nach bei über sehr schon doch oder wäre würde",
+  fr: "je vous nous merci bonjour pour avec votre cette dans mais est une les des que qui pas sur mon pouvez avez suis cela bien comment avez besoin voudrais quand aussi",
+  es: "hola gracias para por con tengo estoy una los las del que como puede pueden podría esta este mi necesito ayuda cuando correo pero más desde problema quiero buenos días",
+  nl: "het een van met voor niet mijn ik wij zijn kunt kunnen graag deze dat maar ook bedankt goedemorgen beste hebben heeft wordt vraag over waarom graag bericht",
+  "pt-PT":
+    "olá obrigado obrigada para por com tenho estou uma dos das que como pode poderia esta este meu minha preciso ajuda quando mas mais desde problema gostaria mensagem não bom dia",
+  pl: "dzień dobry proszę dziękuję nie jest się oraz czy mam dla jak można bardzo potrzebuję pomoc przy tego moje wiadomość sprawie pozdrawiam chciałbym chciałabym państwa",
+  sv: "hej tack för och att jag det min mitt har kan inte med till från som den skulle vill hjälp detta hur när behöver er eller ni gärna",
+  da: "hej tak for og at jeg det min mit har kan ikke med til fra som den gerne vil hjælp dette hvordan når brug dette eller jeres venlig hilsen",
 };
-const words = (locale: Locale) => lists[locale].split(" ");
-// Words that occur in both lists mean nothing for the decision.
-const shared = new Set(words("en").filter((word) => words("de").includes(word)));
-const own = (locale: Locale): ReadonlySet<string> =>
-  new Set(words(locale).filter((word) => !shared.has(word)));
-const stopwords: Record<Locale, ReadonlySet<string>> = { en: own("en"), de: own("de") };
+const stopwords = locales.map((locale) => ({
+  locale,
+  words: new Set(lists[locale].split(" ")),
+}));
 export interface Detection {
   language: Locale | null;
   // too_short and ambiguous leave the language open.
@@ -32,16 +38,24 @@ function prose(text: string): string {
 export function detectLanguage(text: string): Detection {
   const words = prose(text)
     .toLowerCase()
-    .match(/[a-zäöüß']+/g);
+    .match(/[\p{L}']+/gu);
   const count = words?.length ?? 0;
   if (!words || count < 8) return { language: null, reason: "too_short", words: count };
-  const hits = { en: 0, de: 0 };
-  for (const word of words)
-    for (const locale of locales) if (stopwords[locale].has(word)) hits[locale] += 1;
-  const [best, other] = hits.de >= hits.en ? (["de", "en"] as const) : (["en", "de"] as const);
-  // Several own function words, clearly more than the other language's.
-  if (hits[best] >= 3 && hits[best] >= 2 * hits[other] + 1)
-    return { language: best, reason: "reliable", words: count };
+  const scores = stopwords
+    .map(({ locale, words: dictionary }) => ({
+      locale,
+      hits: words.filter((word) => dictionary.has(word)).length,
+    }))
+    .sort((a, b) => b.hits - a.hits);
+  const [best, other] = scores;
+  if (
+    best &&
+    other &&
+    best.hits >= 3 &&
+    best.hits >= other.hits + 2 &&
+    best.hits >= other.hits * 1.5
+  )
+    return { language: best.locale, reason: "reliable", words: count };
   return { language: null, reason: "ambiguous", words: count };
 }
 export interface LanguageDecision {
@@ -68,7 +82,17 @@ export function decideLanguage(input: {
   return { language: input.projectDefault, source: "project", undecided: input.detection != null };
 }
 
-const languageNames: Record<string, string> = { de: "German", en: "English" };
+const languageNames: Record<string, string> = {
+  de: "German",
+  en: "English",
+  fr: "French",
+  es: "Spanish",
+  nl: "Dutch",
+  pt: "European Portuguese (Portugal)",
+  pl: "Polish",
+  sv: "Swedish",
+  da: "Danish",
+};
 export function spokenLanguageName(language: string): string {
   const base = language.toLowerCase().split(/[-_]/)[0] ?? "";
   return languageNames[base] ?? language;
@@ -147,7 +171,7 @@ export function customerReplyLanguageInstruction(
   return [
     reliablyDetected && baseLanguage === "de"
       ? "Required output language: German (de). Write the reply in German. Only an explicit one-time language change in the operator's instruction may override this requirement."
-      : `Write customer-facing text in the actual language of the latest original customer message. The stored language code (${name}) is only a hint and may be a project-language fallback; the message text wins if it is in another language, including French or another unsupported language. Only an explicit one-time language change in the operator's instruction overrides the customer's language.`,
+      : `Write customer-facing text in the actual language of the latest original customer message. The stored language code (${name}) is only a hint and may be a project-language fallback; the message text wins if it is in another language, including languages outside the configured set. Only an explicit one-time language change in the operator's instruction overrides the customer's language.`,
     ...germanRegister,
   ].join(" ");
 }

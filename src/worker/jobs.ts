@@ -1,3 +1,5 @@
+import { locales } from "../domain/locale";
+import copy from "../domain/mail-copy.json";
 import {
   agentOutboundMailActions,
   outboundMailActions,
@@ -391,7 +393,7 @@ const testPayload = z.object({
   userId: z.string(),
   to: z.email(),
   connectionId: z.uuid(),
-  language: z.enum(["en", "de"]),
+  language: z.enum(locales),
   version: z.number().int().min(0).optional(),
   config: emailDesignConfig.optional(),
   // An invitation of an operator goes the same way: it names the person and the one who invited them.
@@ -494,10 +496,8 @@ export async function runTestSend(scope?: { projectId: string }): Promise<boolea
         ? invitationSubject(payload.language, project.name)
         : `[Test] ${project.name}, ${
             chosen.version === null
-              ? payload.language === "de"
-                ? "Designentwurf"
-                : "draft design"
-              : `design version ${String(chosen.version)}`
+              ? copy.draft[payload.language]
+              : copy.version[payload.language].replace("{version}", String(chosen.version))
           }`,
       thread: {},
       content,

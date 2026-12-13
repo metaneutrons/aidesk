@@ -2102,6 +2102,21 @@
                         "holidays"
                       ],
                       "additionalProperties": false
+                    },
+                    "locale": {
+                      "description": "Actual project language. Takes precedence over config.defaultLanguage.",
+                      "type": "string",
+                      "enum": [
+                        "en",
+                        "de",
+                        "fr",
+                        "es",
+                        "nl",
+                        "pt-PT",
+                        "pl",
+                        "sv",
+                        "da"
+                      ]
                     }
                   },
                   "required": [
@@ -2185,7 +2200,14 @@
                         "type": "string",
                         "enum": [
                           "en",
-                          "de"
+                          "de",
+                          "fr",
+                          "es",
+                          "nl",
+                          "pt-PT",
+                          "pl",
+                          "sv",
+                          "da"
                         ]
                       },
                       "acknowledgements": {
@@ -2527,6 +2549,10 @@
                       "holidays"
                     ],
                     "additionalProperties": false
+                  },
+                  "localeAware": {
+                    "description": "Set true when writing the actual project locale, including a deliberate switch to English.",
+                    "type": "boolean"
                   },
                   "expectedVersion": {
                     "type": "integer",
@@ -3939,11 +3965,200 @@
                               "version"
                             ],
                             "additionalProperties": false
+                          },
+                          "fr": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "es": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "nl": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "pt-PT": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "pl": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "sv": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "da": {
+                            "type": "object",
+                            "properties": {
+                              "default": {
+                                "type": "string",
+                                "description": "The built-in wording"
+                              },
+                              "own": {
+                                "description": "The project's own wording, if it set one",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "version": {
+                                "type": "number",
+                                "description": "The version to name when changing it; 0 if never set"
+                              }
+                            },
+                            "required": [
+                              "default",
+                              "own",
+                              "version"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
                           "en",
-                          "de"
+                          "de",
+                          "fr",
+                          "es",
+                          "nl",
+                          "pt-PT",
+                          "pl",
+                          "sv",
+                          "da"
                         ],
                         "additionalProperties": false
                       }
@@ -4086,7 +4301,7 @@
         "tags": [
           "Texts"
         ],
-        "summary": "Set the project's wording of a text in en or de, or return it to the built-in wording with null. Applies at once (200) or, for an agent under the review policy, becomes a proposal (202). Every change is a new version",
+        "summary": "Set the project's wording of a text in a supported locale, or return it to the built-in wording with null. Applies at once (200) or, for an agent under the review policy, becomes a proposal (202). Every change is a new version",
         "x-required-access": "config.write",
         "x-mcp-tool": "texts_set",
         "parameters": [
@@ -5745,7 +5960,7 @@
         "tags": [
           "Texts"
         ],
-        "summary": "Suggest the standard text of the project in the other language, from the wording that is in use. Nothing is saved",
+        "summary": "Suggest the standard text of the project in the selected language, from the wording that is in use. Nothing is saved",
         "x-required-access": "config.write",
         "parameters": [
           {
@@ -5777,14 +5992,28 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   },
                   "language": {
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   }
                 },
@@ -9018,6 +9247,111 @@
                         ],
                         "additionalProperties": false
                       },
+                      "localizedConfig": {
+                        "description": "Complete design for clients supporting all project languages. Takes precedence over config.",
+                        "type": "object",
+                        "properties": {
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-f]{6}$"
+                          },
+                          "fontFamily": {
+                            "default": "sans",
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono"
+                            ]
+                          },
+                          "headerText": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "headerTexts": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "nl",
+                                "pt-PT",
+                                "pl",
+                                "sv",
+                                "da"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
+                          "logoUrl": {
+                            "type": "string",
+                            "maxLength": 500,
+                            "format": "uri"
+                          },
+                          "logoAssetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "footer": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "nl",
+                                "pt-PT",
+                                "pl",
+                                "sv",
+                                "da"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          },
+                          "signature": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de",
+                                "fr",
+                                "es",
+                                "nl",
+                                "pt-PT",
+                                "pl",
+                                "sv",
+                                "da"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 1000
+                            }
+                          }
+                        },
+                        "required": [
+                          "fontFamily",
+                          "footer",
+                          "signature"
+                        ],
+                        "additionalProperties": false
+                      },
                       "createdBy": {
                         "type": "string"
                       },
@@ -9109,7 +9443,14 @@
                       "type": "string",
                       "enum": [
                         "en",
-                        "de"
+                        "de",
+                        "fr",
+                        "es",
+                        "nl",
+                        "pt-PT",
+                        "pl",
+                        "sv",
+                        "da"
                       ]
                     },
                     "additionalProperties": {
@@ -9134,7 +9475,14 @@
                       "type": "string",
                       "enum": [
                         "en",
-                        "de"
+                        "de",
+                        "fr",
+                        "es",
+                        "nl",
+                        "pt-PT",
+                        "pl",
+                        "sv",
+                        "da"
                       ]
                     },
                     "additionalProperties": {
@@ -9149,7 +9497,14 @@
                       "type": "string",
                       "enum": [
                         "en",
-                        "de"
+                        "de",
+                        "fr",
+                        "es",
+                        "nl",
+                        "pt-PT",
+                        "pl",
+                        "sv",
+                        "da"
                       ]
                     },
                     "additionalProperties": {
@@ -9283,7 +9638,7 @@
         "tags": [
           "Email designs"
         ],
-        "summary": "Generate an editable bilingual mail design draft using the project's AI profile",
+        "summary": "Generate an editable mail design draft in all supported languages using the project's AI profile",
         "x-required-access": "project.manage",
         "parameters": [
           {
@@ -9335,7 +9690,14 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de"
+                            "de",
+                            "fr",
+                            "es",
+                            "nl",
+                            "pt-PT",
+                            "pl",
+                            "sv",
+                            "da"
                           ]
                         },
                         "additionalProperties": {
@@ -9360,7 +9722,14 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de"
+                            "de",
+                            "fr",
+                            "es",
+                            "nl",
+                            "pt-PT",
+                            "pl",
+                            "sv",
+                            "da"
                           ]
                         },
                         "additionalProperties": {
@@ -9375,7 +9744,14 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de"
+                            "de",
+                            "fr",
+                            "es",
+                            "nl",
+                            "pt-PT",
+                            "pl",
+                            "sv",
+                            "da"
                           ]
                         },
                         "additionalProperties": {
@@ -9471,6 +9847,111 @@
                             "enum": [
                               "en",
                               "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 1000
+                          }
+                        }
+                      },
+                      "required": [
+                        "fontFamily",
+                        "footer",
+                        "signature"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "localizedConfig": {
+                      "description": "Complete design for clients supporting all project languages. Takes precedence over config.",
+                      "type": "object",
+                      "properties": {
+                        "accent": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "fontFamily": {
+                          "default": "sans",
+                          "type": "string",
+                          "enum": [
+                            "sans",
+                            "serif",
+                            "mono"
+                          ]
+                        },
+                        "headerText": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "headerTexts": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "nl",
+                              "pt-PT",
+                              "pl",
+                              "sv",
+                              "da"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 100
+                          }
+                        },
+                        "logoUrl": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "format": "uri"
+                        },
+                        "logoAssetId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "footer": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "nl",
+                              "pt-PT",
+                              "pl",
+                              "sv",
+                              "da"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 500
+                          }
+                        },
+                        "signature": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "nl",
+                              "pt-PT",
+                              "pl",
+                              "sv",
+                              "da"
                             ]
                           },
                           "additionalProperties": {
@@ -9745,7 +10226,14 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   },
                   "version": {
@@ -9844,7 +10332,14 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   },
                   "config": {
@@ -9874,7 +10369,14 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de"
+                            "de",
+                            "fr",
+                            "es",
+                            "nl",
+                            "pt-PT",
+                            "pl",
+                            "sv",
+                            "da"
                           ]
                         },
                         "additionalProperties": {
@@ -9899,7 +10401,14 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de"
+                            "de",
+                            "fr",
+                            "es",
+                            "nl",
+                            "pt-PT",
+                            "pl",
+                            "sv",
+                            "da"
                           ]
                         },
                         "additionalProperties": {
@@ -9914,7 +10423,14 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de"
+                            "de",
+                            "fr",
+                            "es",
+                            "nl",
+                            "pt-PT",
+                            "pl",
+                            "sv",
+                            "da"
                           ]
                         },
                         "additionalProperties": {
@@ -16086,7 +16602,14 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   },
                   "sendMail": {
@@ -16933,7 +17456,14 @@
                         "type": "string",
                         "enum": [
                           "en",
-                          "de"
+                          "de",
+                          "fr",
+                          "es",
+                          "nl",
+                          "pt-PT",
+                          "pl",
+                          "sv",
+                          "da"
                         ]
                       },
                       {
@@ -17014,6 +17544,12 @@
                     "name": {
                       "type": "string"
                     },
+                    "locale": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "displayName": {
                       "type": [
                         "string",
@@ -17035,6 +17571,7 @@
                   },
                   "required": [
                     "name",
+                    "locale",
                     "displayName",
                     "signature",
                     "timeZone"
@@ -17079,6 +17616,27 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "locale": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "en",
+                          "de",
+                          "fr",
+                          "es",
+                          "nl",
+                          "pt-PT",
+                          "pl",
+                          "sv",
+                          "da"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "displayName": {
                     "description": "The name a customer reads on a reply",
                     "anyOf": [
@@ -17132,6 +17690,12 @@
                     "name": {
                       "type": "string"
                     },
+                    "locale": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "displayName": {
                       "type": [
                         "string",
@@ -17153,6 +17717,7 @@
                   },
                   "required": [
                     "name",
+                    "locale",
                     "displayName",
                     "signature",
                     "timeZone"
@@ -22031,7 +22596,14 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   }
                 },
@@ -22936,6 +23508,14 @@
                         {
                           "type": "null"
                         }
+                      ],
+                      "description": "Legacy two-language selection. Use locale for all supported languages."
+                    },
+                    "locale": {
+                      "description": "Configured interface locale, null follows the browser",
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "hasLogo": {
@@ -22953,6 +23533,7 @@
                     "headerText",
                     "accentColor",
                     "language",
+                    "locale",
                     "hasLogo",
                     "updatedAt"
                   ],
@@ -23048,7 +23629,14 @@
                         "type": "string",
                         "enum": [
                           "en",
-                          "de"
+                          "de",
+                          "fr",
+                          "es",
+                          "nl",
+                          "pt-PT",
+                          "pl",
+                          "sv",
+                          "da"
                         ]
                       },
                       {
@@ -23100,6 +23688,14 @@
                         {
                           "type": "null"
                         }
+                      ],
+                      "description": "Legacy two-language selection. Use locale for all supported languages."
+                    },
+                    "locale": {
+                      "description": "Configured interface locale, null follows the browser",
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "hasLogo": {
@@ -23117,6 +23713,7 @@
                     "headerText",
                     "accentColor",
                     "language",
+                    "locale",
                     "hasLogo",
                     "updatedAt"
                   ],
@@ -23225,6 +23822,14 @@
                         {
                           "type": "null"
                         }
+                      ],
+                      "description": "Legacy two-language selection. Use locale for all supported languages."
+                    },
+                    "locale": {
+                      "description": "Configured interface locale, null follows the browser",
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "hasLogo": {
@@ -23242,6 +23847,7 @@
                     "headerText",
                     "accentColor",
                     "language",
+                    "locale",
                     "hasLogo",
                     "updatedAt"
                   ],
@@ -23378,6 +23984,14 @@
                         {
                           "type": "null"
                         }
+                      ],
+                      "description": "Legacy two-language selection. Use locale for all supported languages."
+                    },
+                    "locale": {
+                      "description": "Configured interface locale, null follows the browser",
+                      "type": [
+                        "string",
+                        "null"
                       ]
                     },
                     "hasLogo": {
@@ -23395,6 +24009,7 @@
                     "headerText",
                     "accentColor",
                     "language",
+                    "locale",
                     "hasLogo",
                     "updatedAt"
                   ],
@@ -27736,7 +28351,14 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   }
                 },
@@ -28784,7 +29406,14 @@
                     "type": "string",
                     "enum": [
                       "en",
-                      "de"
+                      "de",
+                      "fr",
+                      "es",
+                      "nl",
+                      "pt-PT",
+                      "pl",
+                      "sv",
+                      "da"
                     ]
                   }
                 },
@@ -28857,7 +29486,7 @@
         "tags": [
           "Translations"
         ],
-        "summary": "The translations of a message with their state (queued, ready, failed, stale), the model and the revision of the profile that made them, and the reason of a failure",
+        "summary": "The translations of a message with their state (queued, ready, failed, stale), the model and the revision of the profile that made them, and a stable failure code",
         "x-required-access": "ticket.read",
         "x-mcp-tool": "messages_translations",
         "parameters": [
@@ -28932,6 +29561,7 @@
                         ]
                       },
                       "error": {
+                        "description": "Stable failure code, null unless failed",
                         "type": [
                           "string",
                           "null"

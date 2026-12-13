@@ -1,3 +1,4 @@
+import { resolveLocale } from "../domain/locale";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -30,7 +31,7 @@ export async function inviteOperator(principal: Principal, projectId: string, in
     .select({ name: user.name, displayName: user.displayName })
     .from(user)
     .where(eq(user.id, principal.id));
-  const language = values.language ?? (row.defaultLanguage === "de" ? "de" : "en");
+  const language = values.language ?? resolveLocale(row.defaultLanguage);
   const connectionId = row.settings.outboundConnectionId;
   const mail: "queued" | "skipped" | "no_connection" | "paused" = !values.sendMail
     ? "skipped"

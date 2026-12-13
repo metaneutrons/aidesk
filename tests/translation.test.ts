@@ -1,3 +1,4 @@
+import { locales } from "../src/domain/locale";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
@@ -58,16 +59,16 @@ describe("translation defaults", () => {
       ),
     ).toBe("de-DE");
     expect(latestIncomingLanguage([{ authorType: "human", language: "de" }], "en")).toBe("en");
-    expect(translationTargets("fr", "en")).toEqual(["en", "de"]);
+    expect(translationTargets("fr", "en")).toEqual(locales.filter((code) => code !== "fr"));
     expect(translationDefaultTarget("fr", "en")).toBe("en");
-    expect(translationTargets("en", "en")).toEqual(["de"]);
+    expect(translationTargets("en", "en")).toEqual(locales.slice(1));
     expect(translationDefaultTarget("en", "en")).toBeUndefined();
   });
 
   it("leaves unsupported incoming languages without an invented default", () => {
-    expect(preferredTranslationLanguage("fr")).toBeUndefined();
-    expect(translationTargets("fr", "fr")).toEqual(["en", "de"]);
-    expect(translationDefaultTarget("fr", "fr")).toBeUndefined();
+    expect(preferredTranslationLanguage("it")).toBeUndefined();
+    expect(translationTargets("it", "it")).toEqual(locales);
+    expect(translationDefaultTarget("it", "it")).toBeUndefined();
     expect(preferredTranslationLanguage("de-DE")).toBe("de");
   });
 });
@@ -207,7 +208,7 @@ describe("translation records", () => {
     await expect(requestTranslation(reader, messageId, "de")).rejects.toMatchObject({
       code: "conflict",
     });
-    await expect(requestTranslation(reader, messageId, "fr")).rejects.toThrow();
+    await expect(requestTranslation(reader, messageId, "it")).rejects.toThrow();
     await expect(requestTranslation(outsider, messageId, "en")).rejects.toMatchObject({
       code: "not_found",
     });
@@ -239,7 +240,7 @@ describe("translation records", () => {
     await expect(completeTranslation(id, { markdown: translated })).rejects.toMatchObject({
       code: "conflict",
     });
-    await expect(failTranslation(id, "late")).rejects.toMatchObject({ code: "conflict" });
+    await expect(failTranslation(id, "ai_timeout")).rejects.toMatchObject({ code: "conflict" });
   });
   it("fails a result that changed protected content or is empty, and allows a retry", async () => {
     const { messageId } = await message();
@@ -256,6 +257,7 @@ describe("translation records", () => {
     expect((await listTranslations(reader, messageId))[0]).toMatchObject({
       status: "failed",
       markdown: null,
+      error: "protected_content_changed",
     });
     expect(await requestTranslation(reader, messageId, "en")).toMatchObject({
       id,
@@ -266,11 +268,20 @@ describe("translation records", () => {
       id,
       status: "queued",
     });
-    expect(await failTranslation(id, "provider_unavailable")).toEqual({ status: "failed" });
+    expect(await failTranslation(id, "ai_provider_error")).toEqual({ status: "failed" });
     expect(
       (await db().select().from(translations).where(eq(translations.id, id)))[0]?.provenance,
-    ).toEqual({ error: "provider_unavailable" });
-    await expect(failTranslation(randomUUID(), "x")).rejects.toMatchObject({ code: "conflict" });
+    ).toEqual({ error: "ai_provider_error" });
+    await db()
+      .update(translations)
+      .set({ provenance: { error: "Legacy provider message" } })
+      .where(eq(translations.id, id));
+    expect((await listTranslations(reader, messageId))[0]).toMatchObject({
+      error: "translation_failed",
+    });
+    await expect(failTranslation(randomUUID(), "ai_provider_error")).rejects.toMatchObject({
+      code: "conflict",
+    });
     await expect(completeTranslation(randomUUID(), { markdown: "x" })).rejects.toMatchObject({
       code: "conflict",
     });

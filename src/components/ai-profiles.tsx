@@ -1,4 +1,5 @@
 "use client";
+import { locales, localeNames, resolveLocale, type Locale } from "../domain/locale";
 import { settingsPath } from "../domain/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale } from "next-intl";
@@ -52,12 +53,13 @@ const connectionSchema = z.object({
 });
 const connectionsSchema = z.array(connectionSchema);
 const configContextSchema = z.object({
-  config: z.object({ defaultLanguage: z.enum(["en", "de"]) }),
+  config: z.object({ defaultLanguage: z.enum(locales) }),
+  locale: z.enum(locales).optional(),
 });
 const promptLanguageSchema = z.object({ default: z.string(), own: z.string().nullable() });
 const textPromptEntrySchema = z.object({
   key: z.string(),
-  languages: z.object({ en: promptLanguageSchema, de: promptLanguageSchema }),
+  languages: z.record(z.enum(locales), promptLanguageSchema),
 });
 const textPromptsSchema = z.array(textPromptEntrySchema);
 const testResponseSchema = z.object({
@@ -334,9 +336,12 @@ export function AiProfiles({
     setTesting(null);
   }
 
-  const defaultLanguage = configResource.data?.config.defaultLanguage ?? "en";
+  const [selectedLanguage, setSelectedLanguage] = useState<Locale>();
+  const defaultLanguage =
+    configResource.data?.locale ?? configResource.data?.config.defaultLanguage ?? "en";
+  const language = selectedLanguage ?? defaultLanguage;
   const builtinPrompt = t("aiPromptBuiltIn");
-  const projectText = (key: string, language: "en" | "de") => {
+  const projectText = (key: string, language: Locale) => {
     const entry = textPromptsResource.data?.find((row) => row.key === key);
     if (!entry) return builtinPrompt;
     const text = entry.languages[language];
@@ -354,12 +359,12 @@ export function AiProfiles({
           label: t("aiPromptFirstEmail", { language: defaultLanguage.toUpperCase() }),
           value: workspaceEnabled ? (operatorPrompts?.firstEmail ?? builtinPrompt) : builtinPrompt,
         },
-        ...(["en", "de"] as const).map((language) => ({
+        {
           label: t("aiPromptReplyLanguage", { language: language.toUpperCase() }),
           value: workspaceEnabled
             ? (operatorPrompts?.reply ?? projectText("assist.reply", language))
             : projectText("assist.reply", language),
-        })),
+        },
         {
           label: t("aiPromptRewrite"),
           value: workspaceEnabled ? (operatorPrompts?.rewrite ?? builtinPrompt) : builtinPrompt,
@@ -367,19 +372,21 @@ export function AiProfiles({
       ];
     if (task === "note.draft")
       return [
-        ...(["en", "de"] as const).map((language) => ({
+        {
           label: t("aiPromptNoteLanguage", { language: language.toUpperCase() }),
           value: projectText("assist.note", language),
-        })),
+        },
         ...(workspaceEnabled
           ? [{ label: t("aiPromptRewrite"), value: operatorPrompts?.rewrite ?? builtinPrompt }]
           : []),
       ];
     if (task === "agent.respond")
-      return (["en", "de"] as const).map((language) => ({
-        label: t("aiPromptAgentLanguage", { language: language.toUpperCase() }),
-        value: projectText("agent.respond", language),
-      }));
+      return [
+        {
+          label: t("aiPromptAgentLanguage", { language: language.toUpperCase() }),
+          value: projectText("agent.respond", language),
+        },
+      ];
     return [{ label: t("aiPrompt"), value: t("aiPromptFixedDescription") }];
   };
   const contextResources = [
@@ -708,6 +715,25 @@ export function AiProfiles({
                   ))}
                 {promptContextReady && (
                   <div className="ai-prompt-list">
+                    {["reply.draft", "note.draft", "agent.respond"].includes(profile.task) && (
+                      <Row label={t("textsLanguage")}>
+                        {(props) => (
+                          <select
+                            {...props}
+                            value={language}
+                            onChange={(event) => {
+                              setSelectedLanguage(resolveLocale(event.target.value));
+                            }}
+                          >
+                            {locales.map((code) => (
+                              <option key={code} value={code}>
+                                {localeNames[code]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </Row>
+                    )}
                     {promptsFor(profile.task).map((prompt) => (
                       <div key={prompt.label}>
                         <strong>{prompt.label}</strong>

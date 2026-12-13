@@ -415,16 +415,6 @@ label {
 .sidebar-bottom {
     margin-top: auto;
 }
-.locale-select {
-    font-size: 11px;
-    color: var(--muted);
-    margin: 14px 12px;
-}
-.locale-select select {
-    width: 100%;
-    padding: 6px;
-    font-size: 12px;
-}
 .theme-switch {
     display: flex;
     gap: 2px;
@@ -1250,13 +1240,12 @@ label {
     .sidebar .brand {
         padding-inline: 10px;
     }
-    .locale-select,
     .theme-switch {
         margin-inline: 10px;
     }
 }
 @media (min-width: 761px) {
-    /* On a low screen (a tablet in landscape with the browser bars) the menu scrolls, so that language and appearance
+    /* On a low screen (a tablet in landscape with the browser bars) the menu scrolls, so that account and appearance
        stay within reach. */
     .sidebar {
         overflow-y: auto;
@@ -1275,9 +1264,6 @@ label {
     }
     .nav-item {
         padding-block: 7px;
-    }
-    .locale-select {
-        margin-block: 10px;
     }
 }
 @media (max-width: 760px) {
@@ -1984,16 +1970,35 @@ label {
 .design-list li strong {
     min-width: 140px;
 }
+/* Reserve the preview and summary while the sandboxed document is fetched.
+   Otherwise the draft controls move under the pointer as the preview arrives. */
+.design-preview {
+    --frame-height: 420px;
+    --summary-height: 32px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.design-preview > select {
+    justify-self: start;
+    max-width: 100%;
+    min-height: 36px;
+}
+.design-preview-placeholder {
+    min-height: calc(var(--frame-height) + 8px + var(--summary-height));
+    border-radius: 8px;
+    background: var(--control);
+}
+.design-preview summary {
+    min-height: var(--summary-height);
+}
 .design-frame {
+    display: block;
     width: 100%;
-    min-height: 420px;
+    min-height: var(--frame-height);
     border: 1px solid var(--line, #e3e5ee);
     border-radius: 8px;
     background: #fff;
-}
-.design-language {
-    display: grid;
-    gap: 6px;
 }
 .design-generator,
 .design-logo-import {

@@ -976,7 +976,7 @@ describe("test send of a design", () => {
     await runTestSend({ projectId: entry.projectId });
     const second = await html();
     expect(second.html).toContain("#118833");
-    expect(second.parsed.subject).toBe("[Test] Worker, design version 2");
+    expect(second.parsed.subject).toBe("[Test] Worker, Designversion 2");
     expect(second.html).toContain("Testnachricht");
     await sendTestMail(manager, entry.projectId, { version: 0 });
     await runTestSend({ projectId: entry.projectId });

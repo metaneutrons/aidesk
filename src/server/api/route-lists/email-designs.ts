@@ -1,4 +1,4 @@
-import { emailDesignConfig } from "../../../domain/email-design";
+import { designResponse, emailDesignConfig } from "../../../domain/email-design";
 import {
   emailDesignGenerateInput,
   emailDesignGenerateResponse,
@@ -34,7 +34,8 @@ export const EmailDesignsRoutes: Route[] = [
     summary: "List the saved versions of the mail design and which one is active",
     access: "project.read",
     response: list(out.designOut),
-    run: ({ principal, params }) => listEmailDesigns(principal, params.projectId ?? ""),
+    run: ({ principal, params }) =>
+      listEmailDesigns(principal, params.projectId ?? "").then((rows) => rows.map(designResponse)),
   },
   {
     id: "designs.test_status",
@@ -67,13 +68,14 @@ export const EmailDesignsRoutes: Route[] = [
     method: "POST",
     path: "/projects/{projectId}/designs/generate",
     tag: "Email designs",
-    summary: "Generate an editable bilingual mail design draft using the project's AI profile",
+    summary:
+      "Generate an editable mail design draft in all supported languages using the project's AI profile",
     access: "project.manage",
     rateLimited: true,
     body: emailDesignGenerateInput,
     response: emailDesignGenerateResponse,
     run: ({ principal, params, input }) =>
-      generateEmailDesign(principal, params.projectId ?? "", input),
+      generateEmailDesign(principal, params.projectId ?? "", input).then(designResponse),
   },
   {
     id: "designs.logo",

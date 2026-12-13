@@ -4,8 +4,12 @@ import { db } from "./db";
 import { audit, jobs, messages, tickets, translations } from "./db/schema";
 import { DomainError } from "./errors";
 import { markdownHtml } from "./markdown";
-import { locales } from "../domain/locale";
-import { checkProtected } from "../domain/translation";
+import { locales, supportedLocale } from "../domain/locale";
+import {
+  checkProtected,
+  translationFailureCodes,
+  type TranslationFailureCode,
+} from "../domain/translation";
 import { permits, type Principal } from "../domain/permissions";
 // Derived translations of a message. They never replace the source, are never
 // a message of their own, are read with the rights to read the source, and
@@ -14,6 +18,7 @@ import { permits, type Principal } from "../domain/permissions";
 // completeTranslation and failTranslation.
 export const translationJob = "translation.run";
 const id = z.uuid();
+const failureCode = z.enum(translationFailureCodes).catch("translation_failed");
 async function sourceOf(
   principal: Principal,
   messageId: string,
@@ -39,8 +44,7 @@ export async function requestTranslation(
   const target = z.enum(locales).parse(language);
   const { message, ticket } = await sourceOf(principal, messageId, "ticket.read");
   if (ticket.junkAt !== null) throw new DomainError("conflict", 409);
-  if (message.language.toLowerCase().split("-")[0] === target)
-    throw new DomainError("conflict", 409);
+  if (supportedLocale(message.language) === target) throw new DomainError("conflict", 409);
   return db().transaction(async (tx) => {
     const inserted = await tx
       .insert(translations)
@@ -144,10 +148,10 @@ export async function completeTranslation(
     return { status: "ready" as const };
   });
 }
-export async function failTranslation(translationId: string, code: string) {
+export async function failTranslation(translationId: string, code: TranslationFailureCode) {
   const changed = await db()
     .update(translations)
-    .set({ status: "failed", markdown: null, provenance: { error: code.slice(0, 64) } })
+    .set({ status: "failed", markdown: null, provenance: { error: code } })
     .where(and(eq(translations.id, id.parse(translationId)), eq(translations.status, "queued")))
     .returning({ id: translations.id });
   if (!changed.length) throw new DomainError("conflict", 409);
@@ -173,10 +177,7 @@ export async function listTranslations(principal: Principal, messageId: string) 
     machine: true as const,
     model: typeof row.provenance.model === "string" ? row.provenance.model : null,
     profileRevision: row.profileRevision,
-    error:
-      row.status === "failed" && typeof row.provenance.error === "string"
-        ? row.provenance.error
-        : null,
+    error: row.status === "failed" ? failureCode.parse(row.provenance.error) : null,
     markdown: row.status === "ready" ? row.markdown : null,
     html: row.status === "ready" && row.markdown ? markdownHtml(row.markdown) : null,
   }));

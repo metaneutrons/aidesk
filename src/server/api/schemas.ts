@@ -1,15 +1,16 @@
+import { legacyLocales, locales, type Locale } from "../../domain/locale";
 import { checkResult, verdicts } from "../../domain/inbound-protection";
 import { nativeProtocolRange } from "./native-protocol";
 import { z } from "zod";
 import { aiTasks, initialAiTasks, runFailures } from "../../domain/ai";
 import { configDocument } from "../../domain/configuration";
 import { connectionDirections, connectionKinds } from "../../domain/connections";
-import { emailDesignConfig } from "../../domain/email-design";
+import { designResponseFields } from "../../domain/email-design";
 import { aiWorkStates, stopLevels } from "../../domain/agent-work";
 import { actions } from "../../domain/permissions";
 import { deletionEligibility } from "../../domain/project-exports";
 import { priorities } from "../../domain/triage";
-import { translationStatuses } from "../../domain/translation";
+import { translationFailureCodes, translationStatuses } from "../../domain/translation";
 import { webhookFormats } from "../../domain/webhooks";
 import { agentRuns, agents, ingress, messages, projects, tickets } from "../db/schema";
 import { isoDate, rowSchema } from "./rows";
@@ -363,7 +364,7 @@ export const agentRunOut = rowSchema(agentRuns).pick({
 export const designOut = z.object({
   version: z.number(),
   active: z.boolean(),
-  config: emailDesignConfig,
+  ...designResponseFields,
   createdBy: z.string(),
   createdAt: isoDate,
 });
@@ -400,7 +401,11 @@ export const settingsOut = z
 export const configRead = z.object({
   slug: z.string(),
   version: z.number(),
-  config: configDocument,
+  config: z.object({ ...configDocument.shape, defaultLanguage: z.enum(legacyLocales) }).strict(),
+  locale: z
+    .enum(locales)
+    .optional()
+    .describe("Actual project language. Takes precedence over config.defaultLanguage."),
 });
 const configDiff = z.array(z.object({ pointer: z.string(), from: z.unknown(), to: z.unknown() }));
 export const configResult = z.object({
@@ -471,7 +476,12 @@ export const textEntry = z.object({
   description: z.string(),
   placeholders: z.array(z.string()),
   required: z.array(z.string()),
-  languages: z.object({ en: textLanguage, de: textLanguage }),
+  languages: z.object(
+    Object.fromEntries(locales.map((code) => [code, textLanguage])) as Record<
+      Locale,
+      typeof textLanguage
+    >,
+  ),
 });
 export const textVersion = z.object({
   version: z.number(),
@@ -717,7 +727,11 @@ export const translationOut = z.object({
   machine: z.literal(true),
   model: z.string().nullable(),
   profileRevision: z.number().int().nullable(),
-  error: z.string().nullable(),
+  error: z
+    .string()
+    .refine((value) => translationFailureCodes.some((code) => code === value))
+    .nullable()
+    .describe("Stable failure code, null unless failed"),
   markdown: z.string().nullable(),
   html: z.string().nullable(),
 });

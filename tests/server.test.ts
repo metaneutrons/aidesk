@@ -275,7 +275,7 @@ describe("persistent project boundaries", () => {
     expect((await operatorInfo({ ...principal, kind: "agent" })).locale).toBeNull();
     await setLocale(principal, { locale: null });
     expect((await operatorInfo(principal)).locale).toBeNull();
-    await expect(setLocale(principal, { locale: "fr" })).rejects.toThrow();
+    await expect(setLocale(principal, { locale: "it" })).rejects.toThrow();
     await expect(operatorInfo({ ...principal, id: randomUUID() })).rejects.toMatchObject({
       code: "unauthenticated",
     });

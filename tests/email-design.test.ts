@@ -12,7 +12,12 @@ import {
   selectEmailDesign,
 } from "../src/server/email-design";
 import { renderEmail } from "../src/server/email";
-import { emailDesignConfig, localized } from "../src/domain/email-design";
+import {
+  designResponse,
+  designResponseFields,
+  emailDesignConfig,
+  localized,
+} from "../src/domain/email-design";
 import type { Principal } from "../src/domain/permissions";
 const projectId = randomUUID();
 const otherProject = randomUUID();
@@ -71,7 +76,7 @@ describe("design configuration", () => {
       { logoUrl: "https://user:secret@assets.example.test/logo.png" },
       { logoUrl: "javascript:alert(1)" },
       { logoUrl: `https://example.test/${"a".repeat(500)}` },
-      { footer: { fr: "Bonjour" } },
+      { footer: { it: "Ciao" } },
       { footer: { en: "x".repeat(501) } },
       { signature: { en: "x".repeat(1001) } },
       { html: "<b>raw</b>" },
@@ -86,6 +91,9 @@ describe("design configuration", () => {
     expect(localized({ en: "English" }, "de", "en")).toBe("English");
     expect(localized({ en: "English" }, "de", "de")).toBeNull();
     expect(localized({ de: "  " }, "de", "en")).toBeNull();
+    expect(localized({ "pt-PT": "Olá" }, "pt_BR", "en")).toBe("Olá");
+    expect(localized({ fr: "Salut" }, "fr-CA", "en")).toBe("Salut");
+    expect(localized({ de: "Hallo", en: "Hi" }, "pl", "de")).toBe("Hallo");
     expect(localized({}, "en", "en")).toBeNull();
   });
 });
@@ -320,6 +328,16 @@ describe("preview", () => {
     await expect(previewEmail(manager, randomUUID(), {})).rejects.toMatchObject({
       code: "not_found",
     });
-    await expect(previewEmail(manager, projectId, { language: "fr" })).rejects.toThrow();
+    await expect(previewEmail(manager, projectId, { language: "it" })).rejects.toThrow();
   });
+});
+
+it("provides complete localized copy alongside v1 language maps", () => {
+  const copy = { de: "Hilfe", en: "Help", fr: "Aide", "pt-PT": "Ajuda" };
+  const result = designResponse({ config: { headerTexts: copy, footer: copy, signature: copy } });
+  const legacy = designResponseFields.config.parse(result.config);
+  for (const key of ["headerTexts", "footer", "signature"] as const) {
+    expect(legacy[key]).toEqual({ de: "Hilfe", en: "Help" });
+    expect(result.localizedConfig[key]).toEqual(copy);
+  }
 });

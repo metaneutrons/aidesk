@@ -19,9 +19,9 @@ test("asks for a translation, shows why there is none, and translates a draft", 
   await page.goto(`/?ticket=${alpha.tickets[0]}`);
   const panel = page.getByRole("region", { name: "Ticket" });
   await panel.getByText("Translate", { exact: true }).first().click();
-  const into = panel.getByRole("button", { name: /^Translate into/ }).first();
+  const into = panel.getByRole("combobox", { name: "Translate", exact: true }).first();
   await expect(into).toBeVisible();
-  await into.click();
+  await into.selectOption("fr");
   // The worker finds no model and says so on the record; the source is untouched.
   // The worker takes the job within a few seconds, more when other tests keep it busy.
   await expect(panel.getByText(/No translation \(ai_not_configured\)/)).toBeVisible({

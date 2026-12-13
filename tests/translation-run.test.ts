@@ -603,7 +603,7 @@ describe("translating a draft at once", () => {
       translateDraft(staff, ticket?.id ?? "", { markdown: "", language: "en" }),
     ).rejects.toThrow();
     await expect(
-      translateDraft(staff, ticket?.id ?? "", { markdown: draft, language: "fr" }),
+      translateDraft(staff, ticket?.id ?? "", { markdown: draft, language: "it" }),
     ).rejects.toThrow();
     const english =
       "Hello Kim, we have looked into your invoice and corrected the amount that you were charged.";
@@ -639,6 +639,22 @@ describe("translating a draft at once", () => {
   });
 });
 describe("translating a standard text", () => {
+  it("translates from French to European Portuguese while preserving template fields", async () => {
+    await profile({}, "template.translate");
+    const text =
+      "Recebemos a sua mensagem e registámo-la com o número {number}. Responderemos assim que analisarmos o caso. Se desejar acrescentar alguma informação, basta responder a este e-mail.";
+    const script = model(answer(text));
+    const result = await translateTemplate(
+      staff,
+      projectId,
+      "acknowledgement",
+      { from: "fr", language: "pt-PT" },
+      { generate: script.generate },
+    );
+    expect(result.text).toBe(text);
+    expect(script.calls[0]?.system).toContain("from French into European Portuguese");
+    expect(script.calls[0]?.prompt).toContain("Nous avons bien reçu");
+  });
   it("suggests the text in the other language from the wording in use, with its placeholders", async () => {
     await profile({}, "template.translate");
     const script = model(
@@ -662,7 +678,9 @@ describe("translating a standard text", () => {
       .select()
       .from(audit)
       .where(and(eq(audit.projectId, projectId), eq(audit.action, "template.translate")));
-    expect(entries).toHaveLength(1);
+    expect(entries.map((entry) => entry.detail)).toContainEqual(
+      expect.objectContaining({ from: "en", to: "de" }),
+    );
   });
   it("needs config.write, a known text and another language, and keeps what the checks keep", async () => {
     await profile({}, "template.translate");

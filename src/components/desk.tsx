@@ -302,7 +302,6 @@ interface Props {
   operator: { id: string; name: string; owner: boolean };
   initialTicketId: string | null;
   initialLocale: Locale;
-  localePreference: string | null;
   serverTime: number;
   // The number of unread notifications when the page was made; the desk asks again every minute.
   initialUnread: number;
@@ -359,7 +358,6 @@ export function Desk({
   operator,
   initialTicketId,
   initialLocale,
-  localePreference,
   serverTime,
   initialUnread,
   initialViews,
@@ -1046,26 +1044,6 @@ export function Desk({
             ))}
           </nav>
           <div className="sidebar-bottom">
-            <label className="locale-select">
-              {t("language")}
-              <select
-                value={localePreference ?? "auto"}
-                onChange={(event) => {
-                  const locale = event.target.value === "auto" ? null : event.target.value;
-                  void fetch("/api/v1/me/locale", {
-                    method: "POST",
-                    headers: { "content-type": "application/json" },
-                    body: JSON.stringify({ locale }),
-                  }).then((response) => {
-                    if (response.ok) router.refresh();
-                  });
-                }}
-              >
-                <option value="auto">{t("localeAuto")}</option>
-                <option value="en">English</option>
-                <option value="de">Deutsch</option>
-              </select>
-            </label>
             <div className="theme-switch" role="group" aria-label={t("theme")}>
               {themes.map((option) => (
                 <button

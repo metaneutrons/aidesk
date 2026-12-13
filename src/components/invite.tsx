@@ -1,4 +1,5 @@
 "use client";
+import { locales, localeNames, resolveLocale } from "../domain/locale";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
@@ -30,7 +31,7 @@ export function Invite({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OperatorRole>("read");
-  const [language, setLanguage] = useState(locale === "de" ? "de" : "en");
+  const [language, setLanguage] = useState(() => resolveLocale(locale));
   const [sendMail, setSendMail] = useState(true);
   const [answer, setAnswer] = useState<Answer | "error" | null>(null);
   if (projects.length === 0) return null;
@@ -131,11 +132,14 @@ export function Invite({
               {...props}
               value={language}
               onChange={(event) => {
-                setLanguage(event.target.value);
+                setLanguage(resolveLocale(event.target.value));
               }}
             >
-              <option value="en">English</option>
-              <option value="de">Deutsch</option>
+              {locales.map((code) => (
+                <option key={code} value={code}>
+                  {localeNames[code]}
+                </option>
+              ))}
             </select>
           )}
         </Row>

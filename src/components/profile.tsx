@@ -3,17 +3,16 @@ import { useEffect, useId, useState } from "react";
 import { SettingsLoadState, useSettingsResource } from "./settings-resource";
 import { useSetZone } from "./time-zone";
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
+import { profileOut as profileSchema } from "../domain/profile";
+import { locales, localeNames } from "../domain/locale";
 import { Actions, Group, Row } from "./form";
 // The name and the signature that the replies of the signed-in operator carry. Each person sets their own.
-const profileSchema = z.object({
-  name: z.string(),
-  displayName: z.string().nullable(),
-  signature: z.string().nullable(),
-  timeZone: z.string().nullable(),
-});
 export function Profile() {
   const t = useTranslations();
+  const router = useRouter();
+  const [locale, setLocale] = useState("");
   const updateZone = useSetZone();
   const titleId = useId();
   const [stored, setStored] = useState<z.infer<typeof profileSchema> | null>(null);
@@ -23,6 +22,7 @@ export function Profile() {
   const [message, setMessage] = useState<"saved" | "error" | null>(null);
   const show = (profile: z.infer<typeof profileSchema>) => {
     setStored(profile);
+    setLocale(profile.locale ?? "");
     setDisplayName(profile.displayName ?? "");
     setSignature(profile.signature ?? "");
     setTimeZone(profile.timeZone ?? "");
@@ -39,7 +39,9 @@ export function Profile() {
         retry={resource.load}
       />
     );
+  const languageChanged = locale !== (stored.locale ?? "");
   const changed =
+    languageChanged ||
     displayName.trim() !== (stored.displayName ?? "") ||
     signature.trim() !== (stored.signature ?? "") ||
     timeZone.trim() !== (stored.timeZone ?? "");
@@ -57,6 +59,7 @@ export function Profile() {
               method: "PUT",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
+                ...(languageChanged ? { locale: locale || null } : {}),
                 displayName,
                 signature,
                 timeZone: timeZone.trim() === "" ? null : timeZone.trim(),
@@ -65,6 +68,7 @@ export function Profile() {
             const parsed = response?.ok ? profileSchema.safeParse(await response.json()) : null;
             if (parsed?.success) {
               show(parsed.data);
+              if (languageChanged) router.refresh();
               setMessage("saved");
               // Times in the desk are shown in the zone that was just set.
               updateZone?.(parsed.data.timeZone);
@@ -97,6 +101,24 @@ export function Profile() {
                   setSignature(event.target.value);
                 }}
               />
+            )}
+          </Row>
+          <Row label={t("language")}>
+            {(props) => (
+              <select
+                {...props}
+                value={locale}
+                onChange={(event) => {
+                  setLocale(event.target.value);
+                }}
+              >
+                <option value="">{t("localeAuto")}</option>
+                {locales.map((code) => (
+                  <option key={code} value={code} lang={code}>
+                    {localeNames[code]}
+                  </option>
+                ))}
+              </select>
             )}
           </Row>
           <Row label={t("profileTimeZone")} hint={t("profileTimeZoneHint")}>

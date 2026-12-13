@@ -5,7 +5,7 @@ import type { AiFailure } from "../domain/ai";
 import { detectGermanRegister, detectLanguage, type GermanRegister } from "../domain/language";
 import { locales } from "../domain/locale";
 import { permits, type Principal } from "../domain/permissions";
-import { effectiveText, isTextKey } from "../domain/texts";
+import { effectiveText, isTextKey, textProblems } from "../domain/texts";
 import {
   checkProtected,
   plausibleLength,
@@ -160,6 +160,7 @@ export async function translateTemplate(
     actor: principal,
     deps,
   });
+  if (textProblems(key, result.text).length) throw new DomainError("translation_unusable", 422);
   await db()
     .insert(audit)
     .values({

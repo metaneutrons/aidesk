@@ -1,4 +1,5 @@
 "use client";
+import { locales, localeNames, resolveLocale } from "../domain/locale";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Actions, Disclosure, Group, Row, Switch, Unit } from "./form";
 import { useRouter } from "next/navigation";
@@ -56,7 +57,12 @@ const applePushContentLabels = {
 
 // The configuration of one project as the REST API offers it: read with its
 // version, checked or saved as a whole, and the changes waiting for approval.
-const readSchema = z.object({ version: z.number(), config: configDocument });
+const readSchema = z
+  .object({ version: z.number(), config: configDocument, locale: z.enum(locales).optional() })
+  .transform((row) => ({
+    ...row,
+    config: { ...row.config, defaultLanguage: row.locale ?? row.config.defaultLanguage },
+  }));
 const outgoingSchema = z.array(
   z.object({ id: z.string(), name: z.string(), direction: z.string(), status: z.string() }),
 );
@@ -183,7 +189,8 @@ function showConfigValue(
     (modesOf[notification.kind] as readonly string[]).includes(value)
   )
     return t(modeLabel(notification.kind, value as RecipientMode) as never);
-  if (key === "defaultLanguage") return value === "de" ? "Deutsch (de)" : "English (en)";
+  if (key === "defaultLanguage")
+    return typeof value === "string" ? localeNames[resolveLocale(value)] : "–";
   if (typeof value === "string" && value.length === 0) return t("configValueEmpty");
   return typeof value === "string" ? value : "–";
 }
@@ -286,6 +293,7 @@ export function Configuration({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           config: draft,
+          localeAware: true,
           expectedVersion: version,
           idempotencyKey: crypto.randomUUID(),
         }),
@@ -422,11 +430,14 @@ export function Configuration({
               value={draft.defaultLanguage}
               disabled={!canWrite}
               onChange={(event) => {
-                set("defaultLanguage", event.target.value === "de" ? "de" : "en");
+                set("defaultLanguage", resolveLocale(event.target.value));
               }}
             >
-              <option value="en">English</option>
-              <option value="de">Deutsch</option>
+              {locales.map((code) => (
+                <option key={code} value={code}>
+                  {localeNames[code]}
+                </option>
+              ))}
             </select>
           )}
         </Row>
