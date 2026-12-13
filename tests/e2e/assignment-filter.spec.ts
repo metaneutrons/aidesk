@@ -1,5 +1,7 @@
-import { expect, test } from "./fixtures";
+import { expect, freshDesk, test } from "./fixtures";
 import { z } from "zod";
+
+test.use({ desk: freshDesk });
 
 test("the assignment menu follows the visible team and next stays in the filtered list", async ({
   page,

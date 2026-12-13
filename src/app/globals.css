@@ -4854,6 +4854,21 @@ section.notifications {
 .assignment-menu button:hover {
     background: var(--control);
 }
+/* Keep the toolbar on one line above the two-row tablet layout. */
+@media (min-width: 1101px) and (max-width: 1440px) {
+    .topbar:has(.assignment-filter) {
+        gap: 8px;
+        padding-inline: 16px;
+    }
+    .topbar:has(.assignment-filter) .topbar-actions {
+        gap: 6px;
+    }
+    .topbar .assignment-filter[data-active="false"] span,
+    .topbar:has(.assignment-filter) .new-outbound-mail-trigger span,
+    .topbar:has(.assignment-filter) .next-ticket span {
+        display: none;
+    }
+}
 @media (max-width: 760px) {
     .topbar .assignment-filter {
         max-width: 100%;
