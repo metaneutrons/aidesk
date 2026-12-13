@@ -15,6 +15,7 @@ import {
 } from "./db/schema";
 import { attachmentRefusal, safeFilename } from "../domain/attachments";
 import { putObject } from "./storage";
+import { supportedLocale } from "../domain/locale";
 import { detectLanguage } from "../domain/language";
 import { DomainError } from "./errors";
 import { emitEvent } from "./webhooks";
@@ -269,7 +270,7 @@ export async function portalConversation(
   // The translation of a message into the language of the page, when a person had one made and
   // the message has not changed since: shown as what it is, next to the message.
   const shown = new Map<string, string>();
-  const target = language?.toLowerCase().split("-")[0];
+  const target = supportedLocale(language);
   if (target && conversation.length > 0) {
     const ready = await db()
       .select()

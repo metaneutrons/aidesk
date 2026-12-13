@@ -1,3 +1,4 @@
+import { locales, type Locale } from "../../domain/locale";
 import { checkResult, verdicts } from "../../domain/inbound-protection";
 import { nativeProtocolRange } from "./native-protocol";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { aiWorkStates, stopLevels } from "../../domain/agent-work";
 import { actions } from "../../domain/permissions";
 import { deletionEligibility } from "../../domain/project-exports";
 import { priorities } from "../../domain/triage";
-import { translationStatuses } from "../../domain/translation";
+import { translationFailureCodes, translationStatuses } from "../../domain/translation";
 import { webhookFormats } from "../../domain/webhooks";
 import { agentRuns, agents, ingress, messages, projects, tickets } from "../db/schema";
 import { isoDate, rowSchema } from "./rows";
@@ -471,7 +472,12 @@ export const textEntry = z.object({
   description: z.string(),
   placeholders: z.array(z.string()),
   required: z.array(z.string()),
-  languages: z.object({ en: textLanguage, de: textLanguage }),
+  languages: z.object(
+    Object.fromEntries(locales.map((code) => [code, textLanguage])) as Record<
+      Locale,
+      typeof textLanguage
+    >,
+  ),
 });
 export const textVersion = z.object({
   version: z.number(),
@@ -717,7 +723,10 @@ export const translationOut = z.object({
   machine: z.literal(true),
   model: z.string().nullable(),
   profileRevision: z.number().int().nullable(),
-  error: z.string().nullable(),
+  error: z
+    .enum(translationFailureCodes)
+    .nullable()
+    .describe("Stable failure code, null unless failed"),
   markdown: z.string().nullable(),
   html: z.string().nullable(),
 });

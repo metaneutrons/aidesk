@@ -37,7 +37,7 @@ export const TranslationsRoutes: Route[] = [
     path: "/messages/{messageId}/translations",
     tag: "Translations",
     summary:
-      "The translations of a message with their state (queued, ready, failed, stale), the model and the revision of the profile that made them, and the reason of a failure",
+      "The translations of a message with their state (queued, ready, failed, stale), the model and the revision of the profile that made them, and a stable failure code",
     access: "ticket.read",
     response: list(out.translationOut),
     run: ({ principal, params }) => listTranslations(principal, params.messageId ?? ""),

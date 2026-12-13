@@ -14,6 +14,7 @@ export async function getProfile(principal: Principal) {
   const [row] = await db()
     .select({
       name: user.name,
+      locale: user.locale,
       displayName: user.displayName,
       signature: user.signature,
       timeZone: user.timeZone,
@@ -30,6 +31,7 @@ export async function setProfile(principal: Principal, input: unknown) {
     await tx
       .update(user)
       .set({
+        ...(values.locale !== undefined ? { locale: values.locale } : {}),
         ...(values.displayName !== undefined ? { displayName: values.displayName } : {}),
         ...(values.signature !== undefined ? { signature: values.signature } : {}),
         ...(values.timeZone !== undefined ? { timeZone: values.timeZone } : {}),

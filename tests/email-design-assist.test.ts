@@ -1,3 +1,4 @@
+import { locales } from "../src/domain/locale";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -43,12 +44,14 @@ const manager: Principal = {
 const reader: Principal = { ...manager, grants: [{ projectId, actions: ["project.read"] }] };
 const logo =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#3344aa"/></svg>';
+const translated = (prefix: string) =>
+  Object.fromEntries(locales.map((language) => [language, prefix ? prefix + " " + language : ""]));
 const draft = {
   accent: "#3344aa",
   fontFamily: "sans",
-  headerTexts: { de: "Kundendienst", en: "Support" },
-  signature: { de: "Mit freundlichen Grüßen", en: "Kind regards" },
-  footer: { de: "", en: "" },
+  headerTexts: { ...translated("Support"), de: "Kundendienst", en: "Support" },
+  signature: { ...translated("Team"), de: "Mit freundlichen Grüßen", en: "Kind regards" },
+  footer: translated(""),
 };
 
 beforeAll(async () => {
@@ -173,10 +176,20 @@ it("validates the proposal, isolates raw SVG, and queues an unsaved design snaps
     "I cannot create a design",
     ...[
       { ...draft, logoUrl: "https://example.test/other.png" },
-      { ...draft, signature: { de: "Besuchen Sie https://example.test/neuer-link", en: "" } },
+      {
+        ...draft,
+        signature: {
+          ...draft.signature,
+          nl: "Besuchen Sie https://example.test/neuer-link",
+          en: "",
+        },
+      },
       { ...draft, headerTexts: { en: "Missing German" } },
-      { ...draft, headerTexts: { en: "Heading\nwith a second line", de: "Überschrift" } },
-      { ...draft, footer: { en: "<script>alert(1)</script>", de: "" } },
+      {
+        ...draft,
+        headerTexts: { ...draft.headerTexts, pl: "Heading\nwith a second line", de: "Überschrift" },
+      },
+      { ...draft, footer: { ...draft.footer, da: "<script>alert(1)</script>", de: "" } },
     ].map((answer) => JSON.stringify(answer)),
   ]) {
     generate.mockResolvedValueOnce({
@@ -210,6 +223,12 @@ it("validates the proposal, isolates raw SVG, and queues an unsaved design snaps
   expect(generate.mock.lastCall?.[0].prompt).toContain("Previous");
   expect(generate.mock.lastCall?.[0].prompt).toContain("Design a formal brand.");
   expect(generate.mock.lastCall?.[0].prompt).not.toContain("<svg");
+  expect(generate.mock.lastCall?.[0].system).toContain(locales.join(", "));
+  for (const language of locales) {
+    const preview = await previewEmail(manager, projectId, { language, config: result.config });
+    expect(preview.text).toContain(result.config.headerTexts?.[language]);
+    expect(preview.text).toContain(result.config.signature[language]);
+  }
   expect(result.config).toMatchObject({ ...draft, logoAssetId: expect.any(String) });
   expect(await listEmailDesigns(reader, projectId)).toEqual([]);
   const entries = await db().select().from(audit).where(eq(audit.projectId, projectId));
@@ -259,6 +278,7 @@ it("validates the proposal, isolates raw SVG, and queues an unsaved design snaps
     text: `\`\`\`json\n${JSON.stringify({
       ...draft,
       signature: {
+        ...draft.signature,
         de: `[Kundendienst](${allowedLink})`,
         en: `[Support](${allowedLink})`,
       },

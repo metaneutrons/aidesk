@@ -1,3 +1,4 @@
+import { resolveLocale } from "../domain/locale";
 import { redactRecord } from "../domain/audit";
 import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
@@ -78,7 +79,7 @@ export function configOf(row: Pick<Row, "name" | "color" | "defaultLanguage" | "
   return configDocument.parse({
     name: row.name,
     color: row.color,
-    defaultLanguage: row.defaultLanguage === "de" ? "de" : "en",
+    defaultLanguage: resolveLocale(row.defaultLanguage),
     acknowledgements: settings.acknowledgements === true,
     portalLinks: settings.portalLinks === true,
     approvalPolicy: settings.approvalPolicy === "direct" ? "direct" : "review",

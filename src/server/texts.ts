@@ -35,7 +35,9 @@ function parseTarget(key: string, language: string): { key: TextKeyName; languag
   if (!isTextKey(key))
     throw new ZodError([{ code: "custom", path: ["key"], message: "Unknown key" }]);
   if (!isTextLanguage(language))
-    throw new ZodError([{ code: "custom", path: ["language"], message: "Use en or de" }]);
+    throw new ZodError([
+      { code: "custom", path: ["language"], message: "Unsupported project text language" },
+    ]);
   return { key, language };
 }
 // The latest version of a text and what it says (null when it returns to the

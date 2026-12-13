@@ -136,7 +136,12 @@ test("keeps a generated suggestion in its project until it is previewed and expl
   await expect.poll(() => writes).toBe(0);
   await expect(section.getByRole("button", { name: "Use: Version 1" })).toHaveCount(0);
 
-  await section.getByLabel("Language of the preview").selectOption("de");
+  const language = section.getByLabel("Language for editing and preview");
+  await language.selectOption("pt-PT");
+  await form.getByLabel("Header text (Português (Portugal))").fill("Apoio");
+  await language.selectOption("en");
+  await expect(form.getByLabel("Header text (English)")).toHaveValue("Generated English header");
+  await language.selectOption("de");
   await expect(form.getByLabel("Accent color")).toHaveValue("#224466");
   await form.getByRole("button", { name: "Send test mail of draft" }).click();
   await testMailObserved;
@@ -144,7 +149,11 @@ test("keeps a generated suggestion in its project until it is previewed and expl
   expect(testMailPayload?.config).toMatchObject({
     accent: "#224466",
     logoAssetId,
-    headerTexts: { en: "Generated English header", de: "Generierte deutsche Kopfzeile" },
+    headerTexts: {
+      en: "Generated English header",
+      de: "Generierte deutsche Kopfzeile",
+      "pt-PT": "Apoio",
+    },
   });
   expect(testMailPayload?.version).toBeUndefined();
   await projectChoice.selectOption({ label: gamma.name });

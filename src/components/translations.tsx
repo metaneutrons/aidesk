@@ -83,6 +83,9 @@ export function Translations({
     if (!response?.ok) setFailed(true);
     await load();
   }
+  const unavailable = (code: string) =>
+    items?.some((item) => item.language === code && item.current && item.status !== "failed") ===
+    true;
   const targets = translationTargets(messageLanguage, defaultLanguage);
   const defaultTarget = translationDefaultTarget(messageLanguage, defaultLanguage);
   const unsupportedDefault = preferredTranslationLanguage(defaultLanguage) === undefined;
@@ -92,25 +95,30 @@ export function Translations({
         {unsupportedDefault && (
           <small className="muted">{t("translationDefaultUnavailable")}</small>
         )}
-        {targets.map((code) => (
+        {defaultTarget && (
           <button
-            key={code}
             type="button"
             className="secondary"
-            disabled={
-              items?.some(
-                (item) => item.language === code && item.current && item.status !== "failed",
-              ) === true
-            }
-            onClick={() => {
-              void request(code);
-            }}
+            disabled={unavailable(defaultTarget)}
+            onClick={() => void request(defaultTarget)}
           >
-            {t(code === defaultTarget ? "translateIntoDefault" : "translateInto", {
-              language: languageName(locale, code),
-            })}
+            {t("translateIntoDefault", { language: languageName(locale, defaultTarget) })}
           </button>
-        ))}
+        )}
+        <select
+          value=""
+          aria-label={t("translationsToggle")}
+          onChange={(event) => void request(event.target.value)}
+        >
+          <option value="" disabled>
+            {t("translationsToggle")}…
+          </option>
+          {targets.map((code) => (
+            <option key={code} value={code} disabled={unavailable(code)}>
+              {languageName(locale, code)}
+            </option>
+          ))}
+        </select>
         {canRemove && items !== null && items.length > 0 && (
           <button
             type="button"

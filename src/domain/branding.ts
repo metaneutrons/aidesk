@@ -1,3 +1,4 @@
+import { locales } from "./locale";
 import { z } from "zod";
 export const logoMaxBytes = 256 * 1024;
 // How a project brands its customer page. Every field can be left out (unchanged) or be null (removed). The colour
@@ -22,7 +23,7 @@ export const brandingInput = z
       .nullable()
       .optional(),
     language: z
-      .enum(["en", "de"])
+      .enum(locales)
       .nullable()
       .optional()
       .describe("Fixes the language of the page; without it the browser's wins"),
@@ -44,7 +45,11 @@ export const brandingOut = z.object({
   displayName: z.string().nullable(),
   headerText: z.string().nullable(),
   accentColor: z.string().nullable(),
-  language: z.enum(["en", "de"]).nullable(),
+  language: z
+    .enum(["en", "de"])
+    .nullable()
+    .describe("Legacy two-language selection. Use locale for all supported languages."),
+  locale: z.string().nullable().describe("Configured interface locale, null follows the browser"),
   hasLogo: z.boolean(),
   updatedAt: z.string().nullable(),
 });

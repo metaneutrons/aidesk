@@ -67,7 +67,7 @@ export const EmailDesignsRoutes: Route[] = [
     method: "POST",
     path: "/projects/{projectId}/designs/generate",
     tag: "Email designs",
-    summary: "Generate an editable bilingual mail design draft using the project's AI profile",
+    summary: "Generate an editable mail design draft in all supported languages using the project's AI profile",
     access: "project.manage",
     rateLimited: true,
     body: emailDesignGenerateInput,

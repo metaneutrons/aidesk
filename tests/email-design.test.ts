@@ -71,7 +71,7 @@ describe("design configuration", () => {
       { logoUrl: "https://user:secret@assets.example.test/logo.png" },
       { logoUrl: "javascript:alert(1)" },
       { logoUrl: `https://example.test/${"a".repeat(500)}` },
-      { footer: { fr: "Bonjour" } },
+      { footer: { it: "Ciao" } },
       { footer: { en: "x".repeat(501) } },
       { signature: { en: "x".repeat(1001) } },
       { html: "<b>raw</b>" },
@@ -86,6 +86,9 @@ describe("design configuration", () => {
     expect(localized({ en: "English" }, "de", "en")).toBe("English");
     expect(localized({ en: "English" }, "de", "de")).toBeNull();
     expect(localized({ de: "  " }, "de", "en")).toBeNull();
+    expect(localized({ "pt-PT": "Olá" }, "pt_BR", "en")).toBe("Olá");
+    expect(localized({ fr: "Salut" }, "fr-CA", "en")).toBe("Salut");
+    expect(localized({ de: "Hallo", en: "Hi" }, "pl", "de")).toBe("Hallo");
     expect(localized({}, "en", "en")).toBeNull();
   });
 });
@@ -320,6 +323,6 @@ describe("preview", () => {
     await expect(previewEmail(manager, randomUUID(), {})).rejects.toMatchObject({
       code: "not_found",
     });
-    await expect(previewEmail(manager, projectId, { language: "fr" })).rejects.toThrow();
+    await expect(previewEmail(manager, projectId, { language: "it" })).rejects.toThrow();
   });
 });

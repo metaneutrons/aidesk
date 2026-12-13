@@ -1,3 +1,4 @@
+import { messagesFor } from "../../../i18n/catalogs";
 import { textOn } from "../../../domain/branding";
 import { getLimits } from "../../../server/limits";
 import type { Metadata } from "next";
@@ -11,8 +12,6 @@ import { portalHost } from "../../../server/portal-domains";
 import { activeTexts } from "../../../server/texts";
 import { portalMessageKeys } from "../../../domain/texts";
 import { Portal } from "../../../components/portal";
-import english from "../../../i18n/en.json";
-import german from "../../../i18n/de.json";
 export const dynamic = "force-dynamic";
 // The link is the credential: it is not indexed and not sent on as a referrer.
 export const metadata: Metadata = {
@@ -45,7 +44,7 @@ export default async function PortalPage({ params }: { params: Promise<{ token: 
         "projectId"
       >)
     : null;
-  const messages: Record<string, string> = { ...(locale === "de" ? german : english) };
+  const messages: Record<string, string> = { ...(await messagesFor(locale)) };
   for (const [key, messageKey] of Object.entries(portalMessageKeys)) {
     const text = own[key];
     if (text !== undefined) messages[messageKey] = text;

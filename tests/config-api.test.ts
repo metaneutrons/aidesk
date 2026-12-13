@@ -189,7 +189,7 @@ describe("texts over REST", () => {
       "/text",
     ]);
     expect(
-      (await call(manager, "PUT", `${base}/acknowledgement/fr`, { text: "x", expectedVersion: 0 }))
+      (await call(manager, "PUT", `${base}/acknowledgement/it`, { text: "x", expectedVersion: 0 }))
         .body.issues[0].pointer,
     ).toBe("/language");
     expect(

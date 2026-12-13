@@ -34,7 +34,7 @@ export const emailDesignGenerateResponse = z.object({
 });
 
 // The provider can propose presentation and copy. Logo references are assigned locally.
-const bothLanguages = (limit: number, min = 0) => {
+const localizedCopy = (limit: number, min = 0) => {
   const field = z
     .string()
     .max(limit)
@@ -45,15 +45,17 @@ const bothLanguages = (limit: number, min = 0) => {
 const proposal = z.strictObject({
   accent: emailDesignConfig.shape.accent.unwrap(),
   fontFamily: emailDesignConfig.shape.fontFamily.unwrap(),
-  headerTexts: bothLanguages(emailDesignLimits.header, 1),
-  footer: bothLanguages(emailDesignLimits.footer),
-  signature: bothLanguages(emailDesignLimits.signature),
+  headerTexts: localizedCopy(emailDesignLimits.header, 1),
+  footer: localizedCopy(emailDesignLimits.footer),
+  signature: localizedCopy(emailDesignLimits.signature),
 });
 
 const system = [
   "Design the reusable outgoing mail appearance for this support project.",
   'Return a single JSON object with exactly these keys: accent (six-digit hex with #), fontFamily ("sans", "serif", or "mono"), headerTexts, footer, signature.',
-  "Each of headerTexts, footer and signature must contain exactly de and en. Each header must be a nonempty single line. Empty strings are allowed for optional copy.",
+  `Each of headerTexts, footer and signature must be a JSON object with exactly these keys: ${locales.join(", ")}. Write each value in its corresponding language. Use European Portuguese for pt-PT.`,
+  "Use the same meaning and tone across languages. Keep brand names and contact details unchanged. Each header must be a nonempty single line. Empty strings are allowed for optional copy. Keep copy concise.",
+  `Character limits per language: header ${String(emailDesignLimits.header)}, footer ${String(emailDesignLimits.footer)}, signature ${String(emailDesignLimits.signature)}.`,
   "Use plain text in the header and footer. Use only text and simple Markdown in signatures. Never return HTML, SVG, an image, or a logo reference.",
   "Use the requested German register. Default to formal Sie for direct address unless informal du was explicitly requested or used in the existing design.",
   "Preserve existing wording and facts unless the operator asks to change them. Use only supplied identities, contact details, links and claims. Do not invent promises, guarantees, legal text or placeholders.",
@@ -111,7 +113,7 @@ function parseProposal(text: string, allowedLinks: ReadonlySet<string>) {
     result.data.headerTexts,
     result.data.footer,
     result.data.signature,
-  ].flatMap(({ de, en }) => [de, en]);
+  ].flatMap((translations) => Object.values(translations));
   // Existing or explicitly supplied links may be reused. Model-invented destinations may not.
   if (
     localizedText.some(

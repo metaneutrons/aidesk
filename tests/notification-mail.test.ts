@@ -1,3 +1,4 @@
+import { messagesFor } from "../src/i18n/catalogs";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -166,19 +167,19 @@ afterAll(async () => {
   await sqlClient().end();
 });
 describe("the text of the mail", () => {
-  it("names the kind, the number and the subject, writes a hostile subject as plain text, and keeps the header on one line", () => {
+  it("names the kind, the number and the subject, writes a hostile subject as plain text, and keeps the header on one line", async () => {
     const values = {
       project: "Support\r\nBcc: spy@example.test",
       number: 12,
       subject: "[Pay now](http://evil.test) *bold* <b>x</b>\r\nBcc: spy@example.test",
       url: "https://desk.example.test/tickets/abc",
     };
-    const subject = notificationMailSubject("en", "overdue", values);
+    const subject = notificationMailSubject(await messagesFor("en"), "overdue", values);
     expect(subject).toBe(
       "[Support Bcc: spy@example.test] Overdue: #12 [Pay now](http://evil.test) *bold* <b>x</b> Bcc: spy@example.test",
     );
     expect(subject).not.toMatch(/[\r\n]/);
-    const body = notificationMailMarkdown("de", "mention", values);
+    const body = notificationMailMarkdown(await messagesFor("de"), "mention", values);
     expect(body).toContain("**Du wurdest erwähnt**");
     expect(body).toContain("(https://desk.example.test/tickets/abc)");
     expect(body).toContain("\\[Pay now\\]\\(http://evil\\.test\\) \\*bold\\* \\<b\\>x\\</b\\>");

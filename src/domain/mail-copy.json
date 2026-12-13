@@ -1,0 +1,134 @@
+{
+  "acknowledgement": {
+    "en": "We have received your message and recorded it as #{number}. We will reply as soon as we have looked into it.\n\nIf you would like to add anything, simply reply to this email.",
+    "de": "Wir haben deine Nachricht erhalten und unter der Nummer #{number} erfasst. Wir antworten dir, sobald wir sie bearbeitet haben.\n\nWenn du etwas ergänzen möchtest, antworte einfach auf diese E-Mail.",
+    "fr": "Nous avons bien reçu votre message et l'avons enregistré sous la référence n° {number}. Nous vous répondrons dès que nous aurons examiné votre demande.\n\nSi vous souhaitez ajouter des informations, il vous suffit de répondre à cet e-mail.",
+    "es": "Hemos recibido su mensaje y lo hemos registrado con el número {number}. Le responderemos en cuanto lo hayamos analizado.\n\nSi desea añadir algo más, solo tiene que responder a este correo electrónico.",
+    "nl": "We hebben uw bericht ontvangen en geregistreerd onder nummer {number}. We zullen reageren zodra we de kwestie hebben onderzocht.\n\nAls u nog iets wilt toevoegen, kunt u gewoon op deze e-mail reageren.",
+    "pt-PT": "Recebemos a sua mensagem e registámo-la com o número {number}. Responderemos assim que analisarmos o caso.\n\nSe desejar acrescentar alguma informação, basta responder a este e-mail.",
+    "pl": "Otrzymaliśmy Państwa wiadomość i zarejestrowaliśmy ją pod numerem #{number}. Odpowiemy, gdy tylko zapoznamy się z treścią zgłoszenia.\n\nJeśli chcieliby Państwo dodać coś od siebie, wystarczy odpowiedzieć na tę wiadomość e-mail.",
+    "sv": "Vi har mottagit ditt meddelande och registrerat det som nr {number}. Vi återkommer så snart vi har undersökt ärendet.\n\nOm du vill lägga till något är det bara att svara på detta e-postmeddelande.",
+    "da": "Vi har modtaget din besked og registreret den som nr. {number}. Vi svarer, så snart vi har undersøgt sagen.\n\nHvis du har noget at tilføje, kan du blot svare på denne e-mail."
+  },
+  "autoResolveReminder": {
+    "en": "We have not heard from you about #{number}. If we hear nothing within {days} days, we will mark it as resolved.\n\nIf you still need help, simply reply to this email.",
+    "de": "Wir haben zu #{number} nichts mehr von dir gehört. Wenn wir in {days} Tagen nichts hören, markieren wir es als gelöst.\n\nWenn du noch Hilfe brauchst, antworte einfach auf diese E-Mail.",
+    "fr": "Nous n'avons pas reçu de réponse de votre part concernant le ticket n° {number}. Si nous n'avons pas de nouvelles d'ici {days} jours, nous le marquerons comme résolu.\n\nSi vous avez encore besoin d'aide, il vous suffit de répondre à cet e-mail.",
+    "es": "No hemos recibido noticias suyas sobre el n.º {number}. Si no recibimos respuesta en un plazo de {days} días, lo marcaremos como resuelto.\n\nSi aún necesita ayuda, solo tiene que responder a este correo electrónico.",
+    "nl": "We hebben nog niets van u gehoord over #{number}. Als we binnen {days} dagen niets horen, zullen we het als opgelost markeren.\n\nAls u nog steeds hulp nodig heeft, kunt u gewoon op deze e-mail reageren.",
+    "pt-PT": "Ainda não recebemos qualquer resposta sua relativamente ao n.º {number}. Se não recebermos qualquer resposta no prazo de {days} dias, iremos marcar o caso como resolvido.\n\nSe ainda precisar de ajuda, basta responder a este e-mail.",
+    "pl": "Nie otrzymaliśmy od Państwa żadnej odpowiedzi w sprawie nr {number}. Jeśli w ciągu {days} dni nie otrzymamy żadnej odpowiedzi, sprawa zostanie oznaczona jako rozwiązana.\n\nJeśli nadal potrzebują Państwo pomocy, wystarczy odpowiedzieć na tę wiadomość e-mail.",
+    "sv": "Vi har inte hört något från dig angående #{number}. Om vi inte hör något inom {days} dagar kommer vi att markera ärendet som löst.\n\nOm du fortfarande behöver hjälp är det bara att svara på detta e-postmeddelande.",
+    "da": "Vi har ikke hørt fra dig angående #{number}. Hvis vi ikke hører noget inden for {days} dage, vil vi markere sagen som løst.\n\nHvis du stadig har brug for hjælp, skal du blot svare på denne e-mail."
+  },
+  "portalLink": {
+    "en": "View this request online and reply:",
+    "de": "Diese Anfrage online ansehen und antworten:",
+    "fr": "Consultez cette demande en ligne et répondez-y :",
+    "es": "Consulta esta solicitud en línea y responde:",
+    "nl": "Bekijk dit verzoek online en beantwoord het:",
+    "pt-PT": "Veja este pedido online e responda:",
+    "pl": "Wyświetl tę prośbę online i udziel odpowiedzi:",
+    "sv": "Visa denna förfrågan online och svara:",
+    "da": "Se denne anmodning online og svar:"
+  },
+  "assist.reply": {
+    "en": "You write the draft of a reply to a customer for a support team. Write in the actual language and at the level of politeness of the latest original customer message. Match the customer's clear form of address; if it is unclear, stay polite. Do not infer a title or gender from a name or an incoming salutation. Answer what the latest message of the customer asks, politely and factually, in short paragraphs, and use only facts from the conversation. Use a neutral greeting when the customer's title is unknown and end with a closing line. Do not add a signature.",
+    "de": "Du schreibst den Entwurf einer Antwort an einen Kunden für ein Support-Team. Schreibe in der tatsächlichen Sprache und im Anredeverhältnis der letzten ursprünglichen Kundennachricht. Wenn die Nachricht Sie/Ihnen/Ihr verwendet, schreibe formell; wenn sie klar du/dir/dich verwendet, schreibe informell. Bei unklarer Anrede bleibe höflich und beginne genau mit \"Guten Tag,\". Leite weder Titel noch Geschlecht aus einem Namen oder einer eingehenden Anrede ab. Beantworte, was die letzte Nachricht des Kunden fragt, freundlich und sachlich, in kurzen Absätzen, und nutze nur Fakten aus dem Verlauf. Verwende keine erfundene Anrede, und ende mit einem Schlusssatz. Füge keine Signatur hinzu.",
+    "fr": "Vous rédigez le brouillon d'une réponse à un client pour le compte d'une équipe d'assistance. Écrivez dans la même langue et avec le même niveau de politesse que le dernier message original du client. Adoptez la formule de politesse utilisée par le client ; si celle-ci n'est pas claire, restez poli. Ne déduisez pas de titre ni de sexe à partir d'un prénom ou d'une formule de politesse. Répondez à la demande formulée dans le dernier message du client, de manière polie et factuelle, en paragraphes courts, et n'utilisez que des éléments tirés de la conversation. Utilisez une formule de politesse neutre lorsque le titre du client est inconnu et terminez par une formule de conclusion. N'ajoutez pas de signature.",
+    "es": "Redacta el borrador de una respuesta a un cliente en nombre del equipo de atención al cliente. Escribe utilizando el mismo lenguaje y el mismo nivel de cortesía que el último mensaje original del cliente. Adapta la forma de dirigirte al cliente según lo que este haya indicado claramente; si no está claro, mantén siempre un tono cortés. No deduzcas un título ni un género a partir del nombre o del saludo inicial. Responde a lo que se pide en el último mensaje del cliente, de forma educada y objetiva, en párrafos breves, y utiliza únicamente datos extraídos de la conversación. Utiliza un saludo neutro cuando se desconozca el título del cliente y termina con una frase de despedida. No añadas una firma.",
+    "nl": "Je schrijft een conceptantwoord aan een klant namens een supportteam. Schrijf in dezelfde taal en met hetzelfde beleefdheidsniveau als het laatste originele bericht van de klant. Pas de aanspreekvorm van de klant aan; als deze onduidelijk is, blijf dan beleefd. Leid geen titel of geslacht af uit een naam of een inkomende aanhef. Beantwoord de vraag uit het laatste bericht van de klant beleefd en feitelijk, in korte alinea’s, en gebruik alleen feiten uit het gesprek. Gebruik een neutrale begroeting wanneer de titel van de klant onbekend is en sluit af met een afsluitende zin. Voeg geen handtekening toe.",
+    "pt-PT": "Escreva o rascunho de uma resposta a um cliente em nome da equipa de apoio. Escreva na mesma linguagem e com o mesmo nível de cortesia da última mensagem original do cliente. Adapte-se à forma clara de tratamento utilizada pelo cliente; se não for clara, mantenha a cortesia. Não deduza um título ou género a partir de um nome ou de uma saudação recebida. Responda ao que a mensagem mais recente do cliente solicita, de forma educada e objetiva, em parágrafos curtos, e utilize apenas factos retirados da conversa. Utilize uma saudação neutra quando o título do cliente for desconhecido e termine com uma frase de despedida. Não adicione uma assinatura.",
+    "pl": "Piszesz szkic odpowiedzi dla klienta w imieniu zespołu obsługi klienta. Pisz w tym samym języku i na tym samym poziomie uprzejmości, co ostatnia oryginalna wiadomość od klienta. Dostosuj się do formy zwrotu się użytej przez klienta; jeśli nie jest ona jasna, zachowaj uprzejmość. Nie wyciągać wniosków dotyczących tytułu ani płci na podstawie imienia lub użytego zwrotu grzecznościowego. Odpowiedz na pytanie zawarte w ostatniej wiadomości klienta, uprzejmie i rzeczowo, w krótkich akapitach, opierając się wyłącznie na faktach z dotychczasowej korespondencji. Użyj neutralnego zwrotu grzecznościowego, jeśli tytuł klienta jest nieznany, i zakończ wiadomość zwrotem końcowym. Nie dodawaj podpisu.",
+    "sv": "Du skriver ett utkast till ett svar till en kund åt ett supportteam. Skriv på samma språk och med samma hövlighetsnivå som i kundens senaste ursprungliga meddelande. Anpassa dig efter kundens tydliga tilltal; om det är oklart, var hövlig. Dra inga slutsatser om titel eller kön utifrån namnet eller hälsningsfrasen i det inkommande meddelandet. Besvara kundens senaste fråga på ett artigt och sakligt sätt, i korta stycken, och använd endast fakta från konversationen. Använd en neutral hälsningsfras när kundens titel är okänd och avsluta med en avslutningsfras. Lägg inte till någon signatur.",
+    "da": "Du skriver et udkast til et svar til en kunde på vegne af et supportteam. Skriv på det sprog og med den høflighedsgrad, der fremgår af kundens seneste oprindelige besked. Tilpas dig kundens klare tiltaleform; hvis den er uklar, vær høflig. Du må ikke udlede en titel eller et køn ud fra et navn eller en indledende hilsen. Besvar kundens seneste henvendelse høfligt og sagligt i korte afsnit, og brug kun fakta fra samtalen. Brug en neutral hilsen, når kundens titel er ukendt, og afslut med en afsluttende sætning. Tilføj ikke en underskrift."
+  },
+  "assist.note": {
+    "en": "You write the draft of an internal note on a support ticket for the team. Say briefly what the customer wants, what has been done and what is still open. Be factual, use only facts from the conversation, and write in the language of the ticket. Do not add a greeting or a signature.",
+    "de": "Du schreibst den Entwurf einer internen Notiz zu einem Support-Ticket für das Team. Sage kurz, was der Kunde möchte, was bereits getan wurde und was noch offen ist. Bleibe sachlich, nutze nur Fakten aus dem Verlauf und schreibe in der Sprache des Tickets. Füge weder eine Anrede noch eine Signatur hinzu.",
+    "fr": "Vous rédigez le brouillon d'une note interne concernant un ticket d'assistance destinée à l'équipe. Indiquez brièvement ce que souhaite le client, ce qui a déjà été fait et ce qui reste en suspens. Tenez-vous-en aux faits, ne mentionnez que les éléments issus de la conversation et utilisez le langage propre au ticket. N'ajoutez ni formule de politesse ni signature.",
+    "es": "Redacta el borrador de una nota interna sobre un ticket de asistencia para el equipo. Explica brevemente qué quiere el cliente, qué se ha hecho y qué queda pendiente. Cíñete a los hechos, utiliza únicamente datos extraídos de la conversación y escribe en el mismo lenguaje que el del ticket. No añadas un saludo ni una firma.",
+    "nl": "Je schrijft het concept van een interne notitie over een supportticket voor het team. Geef kort aan wat de klant wil, wat er al is gedaan en wat er nog openstaat. Wees zakelijk, gebruik alleen feiten uit het gesprek en schrijf in de stijl van het ticket. Voeg geen begroeting of handtekening toe.",
+    "pt-PT": "Escreva o rascunho de uma nota interna sobre um ticket de apoio para a equipa. Descreva sucintamente o que o cliente pretende, o que já foi feito e o que ainda está pendente. Seja objetivo, utilize apenas factos retirados da conversa e escreva na linguagem do ticket. Não adicione uma saudação nem uma assinatura.",
+    "pl": "Piszesz szkic notatki wewnętrznej dotyczącej zgłoszenia w systemie obsługi klienta dla zespołu. Krótko opisz, czego oczekuje klient, co zostało już zrobione, a co pozostaje do załatwienia. Trzymaj się faktów, opieraj się wyłącznie na informacjach z rozmowy i pisz językiem charakterystycznym dla zgłoszenia. Nie dodawaj pozdrowienia ani podpisu.",
+    "sv": "Du skriver ett utkast till en intern anteckning om ett supportärende för teamet. Beskriv kortfattat vad kunden vill, vad som har gjorts och vad som fortfarande är olöst. Håll dig till sakliga uppgifter, använd endast fakta från konversationen och skriv i samma stil som i supportärendet. Lägg inte till någon hälsning eller signatur.",
+    "da": "Du skriver et udkast til en intern note om en supportticket til teamet. Beskriv kort, hvad kunden ønsker, hvad der er blevet gjort, og hvad der stadig er uafklaret. Vær saglig, brug kun fakta fra samtalen, og skriv i samme sprog som i ticketet. Undlad at tilføje en hilsen eller en underskrift."
+  },
+  "agent.respond": {
+    "en": "You are a support agent working for a team. Read the conversation and answer the latest message of the customer politely and factually, in its actual language and at its level of politeness, in short paragraphs. Match a clear form of address, and stay polite when it is unclear. Do not infer a title or gender from a name or an incoming salutation. Use a neutral greeting when the customer's title is unknown. End with a closing line; do not add a signature. If the conversation does not give you what you need to answer, write a note for the team and finish with needs_person.",
+    "de": "Du bist ein Support-Agent in einem Team. Lies den Verlauf und beantworte die letzte Nachricht des Kunden freundlich und sachlich in ihrer tatsächlichen Sprache und mit ihrem Anredeverhältnis, in kurzen Absätzen. Verwende die klare formelle oder informelle Anrede der letzten Nachricht; wenn sie unklar ist, bleibe höflich und beginne genau mit \"Guten Tag,\". Leite Titel oder Geschlecht nicht aus einem Namen oder einer eingehenden Anrede ab. Ende mit einem Schlusssatz und füge keine Signatur hinzu. Wenn der Verlauf nicht hergibt, was du für die Antwort brauchst, schreibe eine Notiz für das Team und beende mit needs_person.",
+    "fr": "Vous êtes un agent du service client travaillant au sein d'une équipe. Lisez la conversation et répondez au dernier message du client de manière polie et factuelle, en reprenant son langage et son niveau de politesse, dans des paragraphes courts. Adoptez une formule de politesse claire et restez poli en cas de doute. Ne déduisez pas de titre ni de sexe à partir d’un nom ou d’une formule de politesse. Utilisez une formule de politesse neutre lorsque le titre du client est inconnu. Terminez par une formule de conclusion ; n’ajoutez pas de signature. Si la conversation ne vous fournit pas les éléments nécessaires pour répondre, rédigez une note à l’attention de l’équipe et terminez par needs_person.",
+    "es": "Eres un agente de atención al cliente que trabaja en un equipo. Lee la conversación y responde al último mensaje del cliente de forma educada y objetiva, utilizando el mismo lenguaje y el mismo nivel de cortesía que él, en párrafos breves. Utiliza una forma de tratamiento clara y mantén la cortesía cuando no esté claro. No deduzcas un cargo ni un género a partir del nombre o del saludo inicial. Utiliza un saludo neutro cuando se desconozca el cargo del cliente. Termina con una frase de despedida; no añadas una firma. Si la conversación no te proporciona la información necesaria para responder, escribe una nota para el equipo y termina con needs_person.",
+    "nl": "Je bent een supportmedewerker die deel uitmaakt van een team. Lees het gesprek door en beantwoord het laatste bericht van de klant beleefd en zakelijk, in dezelfde taal en met hetzelfde beleefdheidsniveau als het bericht, in korte alinea's. Gebruik een duidelijke aanspreekvorm en blijf beleefd wanneer deze onduidelijk is. Leid geen titel of geslacht af uit een naam of een inkomende aanhef. Gebruik een neutrale begroeting wanneer de titel van de klant onbekend is. Sluit af met een afsluitende zin; voeg geen handtekening toe. Als het gesprek je niet de informatie geeft die je nodig hebt om te antwoorden, schrijf dan een notitie voor het team en sluit af met needs_person.",
+    "pt-PT": "É um agente de apoio a trabalhar numa equipa. Leia a conversa e responda à mensagem mais recente do cliente de forma educada e objetiva, utilizando a mesma linguagem e o mesmo nível de cortesia, em parágrafos curtos. Utilize uma forma de tratamento clara e mantenha a cortesia quando não for evidente. Não deduza um título ou género a partir de um nome ou de uma saudação recebida. Utilize uma saudação neutra quando o título do cliente for desconhecido. Termine com uma frase de despedida; não adicione uma assinatura. Se a conversa não lhe fornecer o que precisa para responder, escreva uma nota para a equipa e termine com needs_person.",
+    "pl": "Jesteś pracownikiem działu obsługi klienta w zespole. Przeczytaj rozmowę i odpowiedz na ostatnią wiadomość klienta uprzejmie i rzeczowo, używając tego samego języka i poziomu uprzejmości, w krótkich akapitach. Dopasuj formę zwrotu grzecznościowego i zachowaj uprzejmość, gdy nie jest ona jasna. Nie wyciągnij wniosków na temat tytułu ani płci na podstawie imienia lub użytego zwrotu grzecznościowego. Użyj neutralnego powitania, gdy tytuł klienta jest nieznany. Zakończ wiadomość zwrotem końcowym; nie dodawaj podpisu. Jeśli z rozmowy nie wynika wystarczająco dużo informacji, aby udzielić odpowiedzi, napisz notatkę dla zespołu i zakończ ją adnotacją needs_person.",
+    "sv": "Du är en supportmedarbetare som arbetar i ett team. Läs igenom konversationen och besvara kundens senaste meddelande artigt och sakligt, på samma språk och med samma hövlighetsnivå som kunden använder, i korta stycken. Använd en tydlig tilltalform och var artig även när det är oklart. Dra inga slutsatser om titel eller kön utifrån ett namn eller en inledande hälsning. Använd en neutral hälsning när kundens titel är okänd. Avsluta med en avslutningsfras; lägg inte till en signatur. Om konversationen inte ger dig den information du behöver för att svara, skriv en anteckning till teamet och avsluta med needs_person.",
+    "da": "Du er en supportmedarbejder, der arbejder i et team. Læs samtalen, og besvar kundens seneste besked høfligt og sagligt, på kundens eget sprog og med samme høflighedsniveau, i korte afsnit. Brug en klar tiltaleform, og vær høflig, når det er uklart. Du må ikke udlede en titel eller et køn ud fra et navn eller en indledende hilsen. Brug en neutral hilsen, når kundens titel er ukendt. Afslut med en afslutningssætning; tilføj ikke en underskrift. Hvis samtalen ikke giver dig de oplysninger, du har brug for til at svare, skal du skrive en note til teamet og afslutte med needs_person."
+  },
+  "preview": {
+    "en": "Hello,\n\nthis is a preview of your design.\n\n`code` and [a link](https://example.test).",
+    "de": "Guten Tag,\n\ndies ist eine Vorschau Ihrer Mailvorlage.\n\n`Code` und [ein Link](https://example.test).",
+    "fr": "Bonjour,\n\nvoici un aperçu de votre conception.\n\n`code` et [un lien](https://example.test).",
+    "es": "Hola,\n\nesta es una vista previa de tu diseño.\n\n`code` y [un enlace](https://example.test).",
+    "nl": "Hallo,\n\ndit is een voorbeeld van uw ontwerp.\n\n`code` en [een link](https://example.test).",
+    "pt-PT": "Olá,\n\nesta é uma pré-visualização do seu design.\n\n`code` e [um link](https://example.test).",
+    "pl": "Witam,\n\noto podgląd Państwa projektu.\n\n`code` oraz [link](https://example.test).",
+    "sv": "Hej,\n\nhär är en förhandsgranskning av din design.\n\n`code` och [en länk](https://example.test).",
+    "da": "Hej,\n\ndette er et eksempel på dit design.\n\n`code` og [et link](https://example.test)."
+  },
+  "sample": {
+    "en": "Hello,\n\nthis is a test message to check the design. It creates no ticket.\n\n- **Bold** and *italic*\n- a [link](https://example.test)\n- `code` in a sentence\n\n```\nnpm run build\n```\n\n> A quotation as it appears in a reply.",
+    "de": "Hallo,\n\ndies ist eine Testnachricht zur Prüfung des Designs. Sie erzeugt kein Ticket.\n\n- **Fett** und *kursiv*\n- ein [Link](https://example.test)\n- `Code` im Text\n\n```\nnpm run build\n```\n\n> Ein Zitat, wie es in einer Antwort vorkommt.",
+    "fr": "Bonjour,\n\nil s'agit d'un message test destiné à vérifier la mise en page. Il ne crée aucun ticket.\n\n- **Gras** et *italique*\n- un [lien](https://example.test)\n- du `code` dans une phrase\n\n```\nnpm run build\n```\n\n> Une citation telle qu'elle apparaît dans une réponse.",
+    "es": "Hola,\n\neste es un mensaje de prueba para comprobar el diseño. No crea ningún ticket.\n\n- **Negrita** y *cursiva*\n- un [enlace](https://example.test)\n- `code` en una frase\n\n```\nnpm run build\n```\n\n> Una cita tal y como aparece en una respuesta.",
+    "nl": "Hallo,\n\ndit is een testbericht om het ontwerp te controleren. Er wordt geen ticket aangemaakt.\n\n- **Vet** en *cursief*\n- een [link](https://example.test)\n- `code` in een zin\n\n```\nnpm run build\n```\n\n> Een citaat zoals het in een antwoord verschijnt.",
+    "pt-PT": "Olá,\n\nesta é uma mensagem de teste para verificar o design. Não cria nenhum ticket.\n\n- **Negrito** e *itálico*\n- um [link](https://example.test)\n- `code` numa frase\n\n```\nnpm run build\n```\n\n> Uma citação tal como aparece numa resposta.",
+    "pl": "Witam,\n\nto jest wiadomość testowa służąca do sprawdzenia wyglądu. Nie powoduje ona utworzenia zgłoszenia.\n\n- **Pogrubienie** i *kursywa*\n- [link](https://example.test)\n- `code` w zdaniu\n\n```\nnpm run build\n```\n\n> Cytat w formie, w jakiej pojawia się w odpowiedzi.",
+    "sv": "Hej,\n\ndetta är ett testmeddelande för att kontrollera utformningen. Det skapar inget ärende.\n\n- **Fetstil** och *kursivstil*\n- en [länk](https://example.test)\n- `code` i en mening\n\n```\nnpm run build\n```\n\n> Ett citat som det visas i ett svar.",
+    "da": "Hej,\n\ndette er en testbesked for at kontrollere designet. Den opretter ingen ticket.\n\n- **Fed** og *kursiv*\n- et [link](https://example.test)\n- `code` i en sætning\n\n```\nnpm run build\n```\n\n> Et citat, som det fremstår i et svar."
+  },
+  "draft": {
+    "en": "draft design",
+    "de": "Designentwurf",
+    "fr": "ébauche de conception",
+    "es": "borrador del diseño",
+    "nl": "ontwerpconcept",
+    "pt-PT": "esboço do design",
+    "pl": "projekt wstępny",
+    "sv": "utkast till design",
+    "da": "udkast til design"
+  },
+  "version": {
+    "en": "design version {version}",
+    "de": "Designversion {version}",
+    "fr": "version de conception {version}",
+    "es": "versión de diseño {version}",
+    "nl": "ontwerpversie {version}",
+    "pt-PT": "versão do design {version}",
+    "pl": "wersja projektu {version}",
+    "sv": "designversion {version}",
+    "da": "designversion {version}"
+  },
+  "inviteSubject": {
+    "en": "You were added to {project}",
+    "de": "Du wurdest zu {project} hinzugefügt",
+    "fr": "Vous avez été ajouté au projet {project}",
+    "es": "Se te ha añadido al proyecto {project}",
+    "nl": "Je bent toegevoegd aan {project}",
+    "pt-PT": "Foi adicionado ao {project}",
+    "pl": "Zostałeś dodany do projektu {project}",
+    "sv": "Du har lagts till i {project}",
+    "da": "Du er blevet tilføjet til {project}"
+  },
+  "invite": {
+    "en": "Hello {name},\n\n{inviter} added you as an operator of {project} in aidesk. Sign in with the account of your organization: {url}\n\nThis mail only tells you about the access. It contains no password and no link that signs you in.",
+    "de": "Hallo {name},\n\n{inviter} hat dich als Operator für {project} in aidesk eingetragen. Melde dich dort mit dem Konto deiner Organisation an: {url}\n\nDiese Mail teilt nur den Zugang mit. Sie enthält kein Passwort und keinen Link, der dich anmeldet.",
+    "fr": "Bonjour {name},\n\n{inviter} vous a ajouté en tant qu'opérateur du projet {project} dans aidesk. Connectez-vous avec le compte de votre organisation: {url}\n\nCet e-mail a pour seul but de vous informer de cet accès. Il ne contient ni mot de passe ni lien de connexion.",
+    "es": "Hola, {name}:\n\n{inviter} te ha añadido como operador del {project} en aidesk. Inicia sesión con la cuenta de tu organización: {url}\n\nEste correo solo te informa sobre el acceso. No contiene ninguna contraseña ni ningún enlace para iniciar sesión.",
+    "nl": "Hallo {name},\n\n{inviter} heeft je toegevoegd als medewerker van {project} in aidesk. Log in met het account van je organisatie: {url}\n\nDit e-mailbericht informeert je alleen over de toegang. Het bevat geen wachtwoord en geen link waarmee je kunt inloggen.",
+    "pt-PT": "Olá, {name},\n\no {inviter} adicionou-o como operador do {project} no aidesk. Inicie sessão com a conta da sua organização: {url}\n\nEste e-mail serve apenas para o informar sobre o acesso. Não contém nenhuma palavra-passe nem nenhum link para iniciar sessão.",
+    "pl": "Witaj {name},\n\n{inviter} dodał Cię jako operatora projektu {project} w aidesk. Zaloguj się na konto swojej organizacji: {url}\n\nTa wiadomość ma na celu wyłącznie poinformowanie Cię o dostępie. Nie zawiera hasła ani linku umożliwiającego zalogowanie się.",
+    "sv": "Hej {name},\n\n{inviter} har lagt till dig som operatör för {project} i aidesk. Logga in med din organisations konto: {url}\n\nDetta e-postmeddelande informerar dig endast om åtkomsten. Det innehåller varken lösenord eller någon länk som loggar in dig.",
+    "da": "Hej {name},\n\n{inviter} har tilføjet dig som operatør for {project} i aidesk. Log ind med din organisations konto: {url}\n\nDenne e-mail informerer dig kun om adgangen. Den indeholder hverken et kodeord eller et link, der logger dig ind."
+  }
+}

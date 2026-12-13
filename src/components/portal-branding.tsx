@@ -1,20 +1,13 @@
 "use client";
+import { locales, localeNames } from "../domain/locale";
 import { SettingsLoadState, type LoadProblem } from "./settings-resource";
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
 import { Actions, Group, Row } from "./form";
-import { logoMaxBytes } from "../domain/branding";
+import { brandingOut as brandingSchema, logoMaxBytes } from "../domain/branding";
 // How the customer page of a project looks: its name, a line of text, the colour of the buttons, the language and
 // the logo. What is left empty is not shown, and the page looks as it did before.
-const brandingSchema = z.object({
-  displayName: z.string().nullable(),
-  headerText: z.string().nullable(),
-  accentColor: z.string().nullable(),
-  language: z.enum(["en", "de"]).nullable(),
-  hasLogo: z.boolean(),
-  updatedAt: z.string().nullable(),
-});
 type Branding = z.infer<typeof brandingSchema>;
 type Message = "saved" | "logoSaved" | "logoRemoved" | "logoTooLarge" | "logoType" | "error";
 const toBase64 = (bytes: Uint8Array) => {
@@ -47,7 +40,7 @@ export function PortalBranding({
     setDisplayName(branding.displayName ?? "");
     setHeaderText(branding.headerText ?? "");
     setAccent(branding.accentColor ?? "");
-    setLanguage(branding.language ?? "");
+    setLanguage(branding.locale ?? "");
   };
   // In development React runs the effect twice; the answer of the first run is dropped, so that it does not replace
   // what a person has begun to type.
@@ -84,7 +77,7 @@ export function PortalBranding({
     displayName.trim() !== (stored.displayName ?? "") ||
     headerText.trim() !== (stored.headerText ?? "") ||
     accent.trim().toLowerCase() !== (stored.accentColor ?? "") ||
-    language !== (stored.language ?? "");
+    language !== (stored.locale ?? "");
   async function save() {
     setMessage(null);
     const response = await fetch(`/api/v1/projects/${projectId}/portal-branding`, {
@@ -215,8 +208,11 @@ export function PortalBranding({
                   }}
                 >
                   <option value="">{t("brandingLanguageAuto")}</option>
-                  <option value="en">English</option>
-                  <option value="de">Deutsch</option>
+                  {locales.map((code) => (
+                    <option key={code} value={code}>
+                      {localeNames[code]}
+                    </option>
+                  ))}
                 </select>
               )}
             </Row>

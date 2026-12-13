@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { locales } from "./locale";
-import { baseLanguage, textKeys } from "./texts";
+import { locales, resolveLocale, supportedLocale } from "./locale";
+import copy from "./mail-copy.json";
 // The configurable part of a project's outgoing mail. Content comes from the
 // message; a design only chooses how it is presented, never what is sent, and
 // holds no raw HTML.
@@ -52,7 +52,8 @@ export function localized(
   fallback: string,
 ): string | null {
   const pick = (code: string) => {
-    const value = texts[code.toLowerCase().split("-")[0] ?? ""]?.trim();
+    const locale = supportedLocale(code);
+    const value = locale && texts[locale]?.trim();
     if (!value) return null;
     return value;
   };
@@ -61,5 +62,5 @@ export function localized(
 // The line above the footer that leads the recipient to the ticket page. The
 // project may replace the text.
 export function portalLinkText(language: string, own?: string): string {
-  return own ?? textKeys.portalLink.defaults[baseLanguage(language)];
+  return own ?? copy.portalLink[resolveLocale(language)];
 }

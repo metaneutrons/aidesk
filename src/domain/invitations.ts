@@ -1,3 +1,6 @@
+import { locales, type Locale } from "./locale";
+import copy from "./mail-copy.json";
+import { fillText } from "./texts";
 import { z } from "zod";
 import { actions } from "./permissions";
 // The invitation of an operator by address: a person who manages a project adds a person by name and address with
@@ -11,7 +14,7 @@ export const invitationInput = z
       .array(z.enum(actions))
       .max(actions.length)
       .transform((values) => [...new Set(values)]),
-    language: z.enum(["en", "de"]).optional(),
+    language: z.enum(locales).optional(),
     sendMail: z.boolean().default(true),
   })
   .strict();
@@ -30,13 +33,11 @@ export const invitationOut = z.object({
     ),
 });
 export const invitationsPerDay = 20;
-export const invitationSubject = (language: "en" | "de", project: string) =>
-  language === "de" ? `Du wurdest zu ${project} hinzugefügt` : `You were added to ${project}`;
+export const invitationSubject = (language: Locale, project: string) =>
+  fillText(copy.inviteSubject[language], { project });
 export function invitationMarkdown(
-  language: "en" | "de",
+  language: Locale,
   values: { name: string; inviter: string; project: string; url: string },
 ): string {
-  return language === "de"
-    ? `Hallo ${values.name},\n\n${values.inviter} hat dich als Operator für ${values.project} in aidesk eingetragen. Melde dich dort mit dem Konto deiner Organisation an: ${values.url}\n\nDiese Mail teilt nur den Zugang mit. Sie enthält kein Passwort und keinen Link, der dich anmeldet.`
-    : `Hello ${values.name},\n\n${values.inviter} added you as an operator of ${values.project} in aidesk. Sign in with the account of your organization: ${values.url}\n\nThis mail only tells you about the access. It contains no password and no link that signs you in.`;
+  return fillText(copy.invite[language], values);
 }

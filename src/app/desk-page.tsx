@@ -1,3 +1,4 @@
+import { messagesFor } from "../i18n/catalogs";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { identify } from "../server/principal";
@@ -20,8 +21,6 @@ import { allowedProjectIds, permits } from "../domain/permissions";
 import { settingsPath, ticketUrl } from "../domain/navigation";
 import { renderLogin } from "./login/render-login";
 import { Desk } from "../components/desk";
-import english from "../i18n/en.json";
-import german from "../i18n/de.json";
 
 export type DeskSearchParams = Record<string, string | string[] | undefined>;
 
@@ -91,7 +90,7 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
   return (
     <NextIntlClientProvider
       locale={locale}
-      messages={locale === "de" ? german : english}
+      messages={await messagesFor(locale)}
       timeZone={operator.timeZone ?? "UTC"}
     >
       {/* The desk keeps its own title in the head. The title of the metadata is taken out while the desk refreshes
@@ -111,7 +110,6 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
           operator={{ ...operator, id: principal.id }}
           initialTicketId={ticketId}
           initialLocale={locale}
-          localePreference={operator.locale}
           serverTime={serverTime}
           initialUnread={notified.unread}
           initialViews={saved.views}

@@ -152,7 +152,8 @@ describe("automatic mail detection", () => {
     expect(acknowledgementText("de", 42)).toMatch(/deine Nachricht.*antworten dir/s);
     expect(acknowledgementText("de", 42)).not.toMatch(/\b(Sie|Ihre|Ihnen)\b/);
     expect(acknowledgementText("en-GB", 7)).toContain("recorded it as #7");
-    expect(acknowledgementText("fr", 7)).toContain("recorded it as #7");
+    expect(acknowledgementText("fr-CA", 7)).toContain("Nous avons");
+    expect(acknowledgementText("it", 7)).toContain("recorded it as #7");
   });
 });
 describe("project settings", () => {

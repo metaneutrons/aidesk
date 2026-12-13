@@ -1,5 +1,10 @@
-import { translationRegisterInstruction, type GermanRegister } from "./language";
-import { locales, type Locale } from "./locale";
+import { aiFailures } from "./ai";
+import {
+  spokenLanguageName,
+  translationRegisterInstruction,
+  type GermanRegister,
+} from "./language";
+import { locales, supportedLocale, type Locale } from "./locale";
 
 // What a translation must carry over unchanged: code, links, addresses and
 // placeholders. Meaning is judged by qualification of the real provider (M4);
@@ -194,13 +199,20 @@ export function checkProtected(source: string, translated: string): ProtectedChe
     numbersAdded,
   };
 }
+export const translationFailureCodes = [
+  ...aiFailures,
+  "ticket_junk",
+  "not_allowed",
+  "context_limit",
+  "truncated",
+  "implausible_length",
+  "protected_content_changed",
+  "translation_failed",
+] as const;
+export type TranslationFailureCode = (typeof translationFailureCodes)[number];
+
 export const translationStatuses = ["queued", "ready", "failed", "stale"] as const;
 export type TranslationStatus = (typeof translationStatuses)[number];
-
-const supportedLocale = (language: string | null | undefined): Locale | undefined => {
-  const base = language?.toLowerCase().split(/[-_]/)[0];
-  return locales.find((locale) => locale === base);
-};
 
 // The most recent customer message is the text a reply answers. Keep its
 // detected language even when it differs from the ticket's original language.
@@ -219,7 +231,7 @@ export function latestIncomingLanguage(
 // default first when it is supported and differs from the source; otherwise
 // leave every available target as a manual choice.
 export function translationTargets(sourceLanguage: string, preferredLanguage: string): Locale[] {
-  const source = sourceLanguage.toLowerCase().split(/[-_]/)[0];
+  const source = supportedLocale(sourceLanguage);
   const targets = locales.filter((locale) => locale !== source);
   const preferred = translationDefaultTarget(sourceLanguage, preferredLanguage);
   return preferred ? [preferred, ...targets.filter((locale) => locale !== preferred)] : targets;
@@ -230,7 +242,7 @@ export function translationDefaultTarget(
   preferredLanguage: string,
 ): Locale | undefined {
   const preferred = supportedLocale(preferredLanguage);
-  const source = sourceLanguage.toLowerCase().split(/[-_]/)[0];
+  const source = supportedLocale(sourceLanguage);
   return preferred && preferred !== source ? preferred : undefined;
 }
 
@@ -247,9 +259,7 @@ export const translateLimits = {
   shortest: 0.2,
   longest: 5,
 } as const;
-const languageNames: Record<string, string> = { en: "English", de: "German" };
-export const languageName = (code: string): string =>
-  languageNames[code.toLowerCase().split("-")[0] ?? ""] ?? code;
+export const languageName = spokenLanguageName;
 export function translateSystem(options: {
   boundary: string;
   // The language of the text, or null when it is not known and the model finds it out.

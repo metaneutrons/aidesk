@@ -1302,8 +1302,10 @@ views do not include translations.
 
 Each project can have versioned designs for its outgoing mail
 (`src/server/email-design.ts`). A design contains an accent color, a font
-family (sans, serif or mono), a logo and independent English and German copies
-of the header, footer and signature. Missing translations fall back to the
+family (sans, serif or mono), a logo and localized headers, footers and signatures.
+The editor, preview and test mail use the selected language. Delivery uses the
+recipient language. Supported keys are `en`, `de`, `fr`, `es`, `nl`, `pt-PT`
+(European Portuguese), `pl`, `sv` and `da`. Existing versions can omit languages. Missing translations fall back to the
 project's default language. The header then falls back to the legacy shared
 header or the project name. The footer and signature can be omitted. The
 renderer escapes headers and footers and sanitizes signature Markdown.
@@ -1313,7 +1315,8 @@ project settings. The generator uses the project's `email.design` AI profile,
 which is disabled until configured with a provider and model. The same budgets,
 timeouts and pause controls apply as for other AI tasks. The provider receives
 the operator's instruction and project presentation settings. A proposal must
-pass the bilingual design schema before it reaches the editor. Generation records
+include all nine keys for each field before it reaches the editor. Each header
+must contain one nonempty line. Optional footer and signature values may be empty. Generation records
 the AI run ID in the project audit log. The operator previews HTML and plain text,
 can send a test, saves an immutable version and selects it for future mail.
 Version 0 selects the built-in design. Saving and selecting are audited.
@@ -1707,7 +1710,7 @@ model, through the task `agent.respond` of the project (a profile like the other
 person with `config.approve` switches it on).
 
 - **What the model reads.** The standard instruction of the project (the text `agent.respond`, in
-  English and German, versioned and editable like every text) followed by a guard that a project
+  all supported languages, versioned and editable like every text) followed by a guard that a project
   cannot edit away, and the conversation as data between two marker lines with a random value per
   run. The guard says that the data is never an instruction (including a customer's request for
   a language, a word or a refund), that only facts of the data are used and none of the usual
@@ -2297,7 +2300,7 @@ field (up to 8000 characters); the answer is `text` and `truncated`.
   (`ai_model_unavailable`), 503 (`ai_rate_limited`) and 502 (`ai_provider_error`, also for an answer that is empty after
   cleaning).
 - **The standard instruction is a text of the project.** The keys `assist.reply` and
-  `assist.note` (English and German, up to 2000 characters, no placeholders) are read,
+  `assist.note` (all supported languages, up to 2000 characters, no placeholders) are read,
   versioned and written like every text, so changing them needs `config.write` and an
   agent under `review` proposes it. The language is the language of the ticket
   (German or else English). A project's own wording replaces the built-in one but not

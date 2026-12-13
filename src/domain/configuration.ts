@@ -1,3 +1,4 @@
+import { locales } from "./locale";
 import { z } from "zod";
 import {
   defaultBusinessEnd,
@@ -28,7 +29,7 @@ export const configDocument = z
   .object({
     name: z.string().trim().min(1).max(100),
     color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    defaultLanguage: z.enum(["en", "de"]),
+    defaultLanguage: z.enum(locales),
     // Whether a new ticket is acknowledged to the customer by mail.
     acknowledgements: z.boolean(),
     // Whether outgoing mail carries a link to the customer's page for the ticket.

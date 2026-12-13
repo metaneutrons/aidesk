@@ -1,3 +1,5 @@
+import { locales, resolveLocale } from "../domain/locale";
+import copy from "../domain/mail-copy.json";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -157,7 +159,7 @@ export async function designForVersion(
 // can read the project; a draft configuration needs the right to manage it.
 export const previewInput = z.object({
   markdown: z.string().min(1).max(20_000).optional(),
-  language: z.enum(["en", "de"]).default("en"),
+  language: z.enum(locales).default("en"),
   version: z.number().int().min(0).optional(),
   config: z.unknown().optional(),
 });
@@ -184,11 +186,7 @@ export async function previewEmail(principal: Principal, projectId: string, inpu
     projectId: project,
     preview: true,
     project: row.name,
-    markdown:
-      values.markdown ??
-      (values.language === "de"
-        ? "Guten Tag,\n\ndies ist eine Vorschau Ihrer Mailvorlage.\n\n`Code` und [ein Link](https://example.test)."
-        : "Hello,\n\nthis is a preview of your design.\n\n`code` and [a link](https://example.test)."),
+    markdown: values.markdown ?? copy.preview[values.language],
     language: values.language,
     color: row.color,
     fallbackLanguage: row.defaultLanguage,
@@ -200,9 +198,7 @@ export async function previewEmail(principal: Principal, projectId: string, inpu
 // The sample text of a test mail: a heading, formatting, a list, code and a
 // link, so the design can be judged in a real mail program.
 export function sampleMarkdown(language: string): string {
-  return language === "de"
-    ? "Hallo,\n\ndies ist eine Testnachricht zur Prüfung des Designs. Sie erzeugt kein Ticket.\n\n- **Fett** und *kursiv*\n- ein [Link](https://example.test)\n- `Code` im Text\n\n```\nnpm run build\n```\n\n> Ein Zitat, wie es in einer Antwort vorkommt."
-    : "Hello,\n\nthis is a test message to check the design. It creates no ticket.\n\n- **Bold** and *italic*\n- a [link](https://example.test)\n- `code` in a sentence\n\n```\nnpm run build\n```\n\n> A quotation as it appears in a reply.";
+  return copy.sample[resolveLocale(language)];
 }
 // A test mail of a design to the address of the person who asks, sent through
 // the project's outgoing connection by the worker. The recipient cannot be
@@ -212,7 +208,7 @@ const testLimit = 10;
 export const testMailInput = z
   .object({
     version: z.number().int().min(0).optional(),
-    language: z.enum(["en", "de"]).default("en"),
+    language: z.enum(locales).default("en"),
     config: emailDesignConfig.optional(),
   })
   .strict()

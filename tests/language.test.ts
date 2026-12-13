@@ -18,6 +18,17 @@ const german =
 const english =
   "Hello, I have had a problem with the login since yesterday and I cannot sign in anymore. Please let me know if you need more information about this.";
 describe("language detection", () => {
+  it.each([
+    ["fr", "Bonjour, je vous remercie pour votre aide avec cette demande."],
+    ["es", "Hola, tengo un problema con mi cuenta y necesito ayuda, gracias."],
+    ["nl", "Ik heb een probleem met mijn account, kunt u mij helpen?"],
+    ["pt-PT", "Olá, tenho um problema com a minha conta e não consigo entrar."],
+    ["pl", "Dzień dobry, mam pytanie i proszę o pomoc w tej sprawie."],
+    ["sv", "Hej, jag behöver hjälp med mitt konto och kan inte logga in."],
+    ["da", "Hej, jeg har brug for hjælp med min konto og kan ikke logge ind."],
+  ])("detects %s in customer mail", (language, text) => {
+    expect(detectLanguage(text).language).toBe(language);
+  });
   it("names the language of ordinary sentences", () => {
     expect(detectLanguage(german)).toMatchObject({ language: "de", reason: "reliable" });
     expect(detectLanguage(english)).toMatchObject({ language: "en", reason: "reliable" });

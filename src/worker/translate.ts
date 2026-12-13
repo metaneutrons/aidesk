@@ -6,6 +6,7 @@ import {
   translateLimits,
   translatePrompt,
   translateSystem,
+  type TranslationFailureCode,
 } from "../domain/translation";
 import { cleanText } from "../domain/untrusted";
 import { runAiTask, type AiDeps } from "../server/ai-run";
@@ -76,7 +77,7 @@ export async function runTranslations(
   }
   const done = async (outcome: string) =>
     finish({ status: "succeeded", leaseUntil: null }, outcome);
-  const failed = async (code: string) => {
+  const failed = async (code: TranslationFailureCode) => {
     await failTranslation(row.translation.id, code).catch(() => undefined);
     await done(code);
     return true;

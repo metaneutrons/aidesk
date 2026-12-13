@@ -1,4 +1,4 @@
-import type { Locale } from "../domain/locale";
+import { supportedLocale, type Locale } from "../domain/locale";
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -31,8 +31,8 @@ const view = (row: Row | undefined) => ({
   displayName: row?.displayName ?? null,
   headerText: row?.headerText ?? null,
   accentColor: row?.accentColor ?? null,
-  language:
-    row?.language === "en" ? ("en" as const) : row?.language === "de" ? ("de" as const) : null,
+  language: row?.language === "en" || row?.language === "de" ? row.language : null,
+  locale: supportedLocale(row?.language) ?? null,
   hasLogo: Boolean(row?.logoKey),
   updatedAt: row?.updatedAt.toISOString() ?? null,
 });
@@ -147,6 +147,6 @@ export async function getBrandedPortalPage(
   const grant = await resolvePortalGrant(token, host);
   if (!grant) throw new DomainError("not_found", 404);
   const branding = await brandingOfPage(grant.projectId);
-  const locale = branding.language ?? browserLocale;
+  const locale = branding.locale ?? browserLocale;
   return { branding, locale, view: await portalConversation(grant, locale) };
 }

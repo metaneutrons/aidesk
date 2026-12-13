@@ -167,13 +167,20 @@ describe("what is set for the page", () => {
     expect(await brandingOfPage(projectA)).toMatchObject({ displayName: "Example Support" });
     expect(await brandingOfPage(projectB)).toMatchObject({ displayName: null });
   });
+  it("stores regional locales while keeping the legacy response stable", async () => {
+    expect(await setBranding(manager, projectA, { language: "pt-PT" })).toMatchObject({
+      locale: "pt-PT",
+      language: null,
+    });
+    await setBranding(manager, projectA, { language: null });
+  });
   it("refuses a colour that is not six hexadecimal digits, a language that is not offered, a text that is too long, a field that is not known and nothing", () => {
     for (const input of [
       { accentColor: "red" },
       { accentColor: "#fff" },
       { accentColor: "#12345g" },
       { accentColor: "rgb(0,0,0)" },
-      { language: "fr" },
+      { language: "it" },
       { displayName: "x".repeat(81) },
       { headerText: "x".repeat(301) },
       { logo: "x" },

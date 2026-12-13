@@ -84,12 +84,19 @@ afterAll(async () => {
   await sqlClient().end();
 });
 describe("the profile of an operator", () => {
+  it("saves a locale, preserves it on partial updates and supports the browser default", async () => {
+    const operator = person(ids.kim);
+    await setProfile(operator, { locale: "pt-PT" });
+    expect(await setProfile(operator, { timeZone: null })).toMatchObject({ locale: "pt-PT" });
+    expect(await setProfile(operator, { locale: null })).toMatchObject({ locale: null });
+  });
   it("is set and read back, trimmed, and an empty value removes it", async () => {
     expect(await getProfile(person(ids.kim))).toEqual({
       name: "Account kim",
       displayName: null,
       signature: null,
       timeZone: null,
+      locale: null,
     });
     expect(
       await setProfile(person(ids.kim), {
@@ -101,6 +108,7 @@ describe("the profile of an operator", () => {
       displayName: "Kim Example",
       signature: "Kim Example\nSupport team",
       timeZone: null,
+      locale: null,
     });
     // A field that is left out stays, a field that is empty goes.
     expect(await setProfile(person(ids.kim), { displayName: "" })).toMatchObject({

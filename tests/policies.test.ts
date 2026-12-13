@@ -6,7 +6,8 @@ import {
   permits,
   type Principal,
 } from "../src/domain/permissions";
-import { effectiveLocale, negotiateLocale, resolveLocale } from "../src/domain/locale";
+import { messagesFor } from "../src/i18n/catalogs";
+import { locales, effectiveLocale, negotiateLocale, resolveLocale } from "../src/domain/locale";
 import { responseAge, responseState } from "../src/domain/response-clock";
 import { seal, unseal } from "../src/server/crypto";
 import { markdownHtml } from "../src/server/markdown";
@@ -22,7 +23,6 @@ import { extractReply } from "../src/domain/extraction";
 import { operatorRoles, roleOf, tokenRoles, within } from "../src/domain/roles";
 import { DomainError } from "../src/server/errors";
 import english from "../src/i18n/en.json";
-import german from "../src/i18n/de.json";
 import { validateCatalog } from "../src/domain/catalogs";
 import {
   safeReturnTo,
@@ -159,7 +159,7 @@ describe("response obligations", () => {
 });
 describe("locale negotiation", () => {
   it("selects supported languages by preference and quality", () => {
-    expect(negotiateLocale("fr, de-DE;q=0.8, en;q=0.4")).toBe("de");
+    expect(negotiateLocale("fr, de-DE;q=0.8, en;q=0.4")).toBe("fr");
     expect(negotiateLocale("en;q=0.5,de;q=0.9")).toBe("de");
     expect(negotiateLocale("en,de")).toBe("en");
     expect(negotiateLocale("de;q=0,en;q=0.9")).toBe("en");
@@ -168,23 +168,32 @@ describe("locale negotiation", () => {
     expect(negotiateLocale("")).toBe("en");
     expect(negotiateLocale("de-DE;foo=bar;q=0.7")).toBe("de");
     expect(resolveLocale("DE_at")).toBe("de");
-    expect(resolveLocale("fr")).toBe("en");
+    expect(resolveLocale("fr")).toBe("fr");
     expect(resolveLocale(undefined)).toBe("en");
   });
   it("prefers a stored choice and otherwise follows the browser", () => {
     expect(effectiveLocale(null, "de-DE,de;q=0.9")).toBe("de");
-    expect(effectiveLocale(null, "fr-FR")).toBe("en");
+    expect(effectiveLocale(null, "fr-FR")).toBe("fr");
     expect(effectiveLocale(null, null)).toBe("en");
     expect(effectiveLocale("en", "de-DE")).toBe("en");
     expect(effectiveLocale("de", "en-US")).toBe("de");
   });
-  it("provides matching, nonempty MVP UI catalogues", () => {
-    expect(() => {
-      validateCatalog(english, german);
-    }).not.toThrow();
-    expect(Object.keys(german).sort()).toEqual(Object.keys(english).sort());
-    for (const value of [...Object.values(english), ...Object.values(german)])
-      expect(value.trim()).not.toBe("");
+  it.each(locales)("provides a complete UI catalogue for %s", async (locale) => {
+    expect(negotiateLocale(locale)).toBe(locale);
+    const messages = await messagesFor(locale);
+    validateCatalog(english, messages);
+    for (const key of Object.keys(english) as (keyof typeof english)[]) {
+      const parameters = (message: string) =>
+        [...message.matchAll(/(?<!one |other |few |many |=0 )\{([a-zA-Z0-9_]+)(?:\}|,)/g)]
+          .map((match) => match[1])
+          .sort();
+      expect(parameters(messages[key]), key).toEqual(parameters(english[key]));
+    }
+  });
+  it("maps regional variants to the supported language", () => {
+    expect(resolveLocale("pt_PT")).toBe("pt-PT");
+    expect(negotiateLocale("pt-BR,fr;q=0.8")).toBe("pt-PT");
+    expect(negotiateLocale("it-IT,es-MX;q=0.8")).toBe("es");
   });
   it("rejects missing, extra, empty and malformed messages", () => {
     expect(() => {

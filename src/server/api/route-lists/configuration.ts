@@ -188,7 +188,7 @@ export const ConfigurationRoutes: Route[] = [
     path: "/projects/{projectId}/texts/{key}/{language}",
     tag: "Texts",
     summary:
-      "Set the project's wording of a text in en or de, or return it to the built-in wording with null. Applies at once (200) or, for an agent under the review policy, becomes a proposal (202). Every change is a new version",
+      "Set the project's wording of a text in a supported locale, or return it to the built-in wording with null. Applies at once (200) or, for an agent under the review policy, becomes a proposal (202). Every change is a new version",
     access: "config.write",
     query: validateQuery,
     body: textWrite,
@@ -360,7 +360,7 @@ export const ConfigurationRoutes: Route[] = [
     path: "/projects/{projectId}/texts/{key}/translate",
     tag: "Texts",
     summary:
-      "Suggest the standard text of the project in the other language, from the wording that is in use. Nothing is saved",
+      "Suggest the standard text of the project in the selected language, from the wording that is in use. Nothing is saved",
     access: "config.write",
     body: translateTemplateInput,
     response: z.object({ text: z.string() }),
