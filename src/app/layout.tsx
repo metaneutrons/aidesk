@@ -9,8 +9,8 @@ import { conversationMinWidth, listWidthLimits, paneLayoutScript } from "../doma
 import "./globals.css";
 import "../components/operator-device-pairing.css";
 export const metadata: Metadata = {
-  title: "aidesk",
-  description: "Shared support inbox for multiple projects.",
+  title: "PostAIngang",
+  description: "Less inbox. More done. For personal and team use!",
 };
 // Applies an explicit appearance choice and the stored layout of the panes before the first paint. Without one,
 // the stylesheet follows the operating system through color-scheme.

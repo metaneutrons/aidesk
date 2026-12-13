@@ -180,7 +180,7 @@ export async function mcpRequest(request: Request): Promise<Response> {
     if (origin && origin !== new URL(env().APP_URL).origin) throw new DomainError("forbidden", 403);
     const principal = await identify(request.headers);
     const server = new McpServer(
-      { name: "aidesk", version: "0.1.0" },
+      { name: "PostAIngang", version: "0.1.0" },
       { instructions: agentGuide },
     );
     registerLegacyRouteTools(server, principal);

@@ -26,7 +26,7 @@ const refused = () =>
 export function passkeys2FA() {
   const origin = new URL(env().APP_URL);
   return passkey({
-    rpName: "aidesk",
+    rpName: "PostAIngang",
     rpID: origin.hostname,
     origin: origin.origin,
     // Discoverable credentials with user verification: what is called a passkey.

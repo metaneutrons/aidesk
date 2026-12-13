@@ -15,7 +15,7 @@ test("canonical and legacy ticket links preserve deep links through sign-in and 
   await page.goto(canonical);
   // The sign-in is shown at the address of the ticket, which keeps its query.
   await expect(page).toHaveURL(new RegExp(`/tickets/${ticket}\\?${query}$`));
-  await expect(page.getByRole("heading", { name: "Sign in to aidesk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to PostAIngang" })).toBeVisible();
   await openPasswordSignIn(page);
   await page.getByLabel("Email address").fill(desk.email);
   await page.getByLabel("Password").fill(desk.password);

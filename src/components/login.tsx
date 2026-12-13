@@ -1,4 +1,5 @@
 "use client";
+import { Wordmark } from "./wordmark";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRight, KeyRound, Layers3, LoaderCircle } from "lucide-react";
@@ -141,10 +142,10 @@ export function Login({
         <span className="brand-mark">
           <Layers3 size={22} />
         </span>
-        aidesk
+        <Wordmark />
       </div>
       <section className="login-card">
-        <div className="eyebrow">{development ? t("development") : "aidesk"}</div>
+        <div className="eyebrow">{development ? t("development") : "PostAIngang"}</div>
         <h1>{t("loginTitle")}</h1>
         {step === "code" && passkeyOffered && !withCode ? (
           <div>

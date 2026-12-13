@@ -115,7 +115,7 @@ export async function testAiProfile(
         : [
             `This is an explicit synthetic model invocation check for the ${task} profile.`,
             "Do not send messages, change records, use tools, or perform any product action.",
-            "Return exactly: AIdesk test OK",
+            "Return exactly: PostAIngang test OK",
           ].join(" "),
       prompt: visionTest
         ? "Name the colour of the attached uniform square."
@@ -138,7 +138,7 @@ export async function testAiProfile(
     outcome.ok &&
     (visionTest
       ? outcome.text.trim().toLowerCase() === "red"
-      : outcome.text.trim() === "AIdesk test OK");
+      : outcome.text.trim() === "PostAIngang test OK");
   const status = succeeded ? "succeeded" : "failed";
   const code = outcome.ok ? (succeeded ? null : "unexpected_response") : outcome.code;
   await db()

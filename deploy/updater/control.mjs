@@ -13,7 +13,7 @@ const intervalSeconds = Number(process.env.POLL_INTERVAL_SECONDS ?? 3600);
 const operationTimeoutMs = Number(process.env.UPDATE_TIMEOUT_SECONDS ?? 900) * 1000;
 const port = Number(process.env.CONTROL_PORT ?? 8080);
 const releaseApi =
-  process.env.RELEASE_API ?? "https://api.github.com/repos/metaneutrons/aidesk/releases/latest";
+  process.env.RELEASE_API ?? "https://api.github.com/repos/metaneutrons/postaingang/releases/latest";
 const composeProject = process.env.COMPOSE_PROJECT ?? "aidesk";
 const appService = process.env.APP_SERVICE ?? "app";
 // Own image version, baked in at build time (Dockerfile ARG UPDATER_VERSION).

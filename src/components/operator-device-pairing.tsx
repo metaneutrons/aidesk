@@ -44,8 +44,8 @@ function formatRemaining(milliseconds: number): string {
 }
 
 function pairingLink(pairing: Pairing): string {
-  // Pairing deep-link contract: aidesk://pair?server=<origin>&code=<one-use code>.
-  const link = new URL("aidesk://pair");
+  // Pairing deep-link contract: postaingang://pair?server=<origin>&code=<one-use code>.
+  const link = new URL("postaingang://pair");
   link.searchParams.set("server", pairing.serverOrigin);
   link.searchParams.set("code", pairing.code);
   return link.toString();

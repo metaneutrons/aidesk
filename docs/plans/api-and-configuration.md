@@ -1,6 +1,6 @@
 # Initiative plan: API definition and AI-editable configuration
 
-Epic: [#68](https://github.com/metaneutrons/aidesk/issues/68).
+Epic: [#68](https://github.com/metaneutrons/postaingang/issues/68).
 Decision state: accepted 2026-10-13 by the product owner in chat: the REST API
 publishes a machine-readable definition, every configuration and template of
 every project is reachable through it, and AI changes are drafts that a human
@@ -104,7 +104,7 @@ version, and the design routes move to the route table.
 
 ### C1: API definition from a route table
 
-Execution: [C1 #69](https://github.com/metaneutrons/aidesk/issues/69).
+Execution: [C1 #69](https://github.com/metaneutrons/postaingang/issues/69).
 Dependencies: none.
 Outcome: one source for routes, schemas, permissions and the published definition.
 
@@ -123,7 +123,7 @@ Outcome: one source for routes, schemas, permissions and the published definitio
 
 ### C2: Configuration core
 
-Execution: [C2 #70](https://github.com/metaneutrons/aidesk/issues/70).
+Execution: [C2 #70](https://github.com/metaneutrons/postaingang/issues/70).
 Dependencies: C1.
 Outcome: safe, versioned, permissioned configuration writes with the approval policy.
 
@@ -145,7 +145,7 @@ Outcome: safe, versioned, permissioned configuration writes with the approval po
 
 ### C3: Connections and texts
 
-Execution: [C3 #71](https://github.com/metaneutrons/aidesk/issues/71).
+Execution: [C3 #71](https://github.com/metaneutrons/postaingang/issues/71).
 Dependencies: C2.
 Outcome: the remaining configuration reachable through the same mechanism.
 
@@ -169,7 +169,7 @@ Outcome: the remaining configuration reachable through the same mechanism.
 
 ### C4: Parity and the remaining gaps
 
-Execution: [C4 #72](https://github.com/metaneutrons/aidesk/issues/72).
+Execution: [C4 #72](https://github.com/metaneutrons/postaingang/issues/72).
 Dependencies: C1, C2.
 Outcome: MCP and REST cover the same operations; ticket work is complete over REST.
 
@@ -199,7 +199,7 @@ Outcome: MCP and REST cover the same operations; ticket work is complete over RE
 
 ### C5: Files for agents
 
-Execution: [C5 #93](https://github.com/metaneutrons/aidesk/issues/93).
+Execution: [C5 #93](https://github.com/metaneutrons/postaingang/issues/93).
 Dependencies: C4. C5-A4 also depends on the AI execution layer of M4
 ([M4-A9 and M4-A10](initial-product.md)).
 Outcome: an agent can read what a customer sent as a file, with the same care as
@@ -254,7 +254,7 @@ visible.
 
 ### C6: AI connections and task profiles
 
-Execution: [C6 #101](https://github.com/metaneutrons/aidesk/issues/101).
+Execution: [C6 #101](https://github.com/metaneutrons/postaingang/issues/101).
 Dependencies: C3 (connections, texts), C4. It supplies the configuration layer of
 the AI execution work of [M4](initial-product.md) (M4-A9, M4-A10); their
 qualification with two real providers stays with M4.

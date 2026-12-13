@@ -24,7 +24,7 @@ To check an image by hand:
 ```bash
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/metaneutrons/aidesk/\.github/workflows/release-image\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+  --certificate-identity-regexp '^https://github\.com/metaneutrons/postaingang/\.github/workflows/release-image\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
   ghcr.io/metaneutrons/aidesk:X.Y.Z
 ```
 

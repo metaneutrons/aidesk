@@ -8,12 +8,12 @@ function genericNotification() {
     .startsWith("de");
   return german
     ? {
-        title: "Aidesk",
-        body: "Öffne Aidesk, um deine Benachrichtigungen zu prüfen.",
+        title: "PostAIngang",
+        body: "Öffne PostAIngang, um deine Benachrichtigungen zu prüfen.",
       }
     : {
-        title: "Aidesk",
-        body: "Open Aidesk to check your notifications.",
+        title: "PostAIngang",
+        body: "Open PostAIngang to check your notifications.",
       };
 }
 

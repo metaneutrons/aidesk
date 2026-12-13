@@ -73,9 +73,9 @@ describe("browser Web Push worker", () => {
 
     expect(notices).toEqual([
       {
-        title: "Aidesk",
+        title: "PostAIngang",
         options: {
-          body: "Öffne Aidesk, um deine Benachrichtigungen zu prüfen.",
+          body: "Öffne PostAIngang, um deine Benachrichtigungen zu prüfen.",
           tag: "aidesk-notification-wakeup",
           data: { path: "/" },
         },

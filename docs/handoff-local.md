@@ -5,21 +5,21 @@ documentation-only `main` branch. No merge or release is needed to work locally.
 
 ## Source and authority
 
-- Repository: <https://github.com/metaneutrons/aidesk>.
+- Repository: <https://github.com/metaneutrons/postaingang>.
 - Working branch: `feat/docker-development-foundation`.
-- Open draft: [PR #7](https://github.com/metaneutrons/aidesk/pull/7).
+- Open draft: [PR #7](https://github.com/metaneutrons/postaingang/pull/7).
 - Qualified application baseline: `daf76d2f2e60eed5c5fc5011fb73881a3a6d305d`.
   This handoff is a subsequent documentation change on the same branch.
-- [Successful baseline CI](https://github.com/metaneutrons/aidesk/actions/runs/38161414225).
+- [Successful baseline CI](https://github.com/metaneutrons/postaingang/actions/runs/38161414225).
 - [Product plan](plans/initial-product.md) owns requirements and acceptance;
   [UX concept](design/ux.md) owns interaction examples. The plan authority linked
   by the issues is revision `b0393ba566708af393fca45883f0052ddb3d9821`.
-- [Epic #1](https://github.com/metaneutrons/aidesk/issues/1) and milestones
-  [M1 #2](https://github.com/metaneutrons/aidesk/issues/2),
-  [M2 #3](https://github.com/metaneutrons/aidesk/issues/3),
-  [M3 #4](https://github.com/metaneutrons/aidesk/issues/4),
-  [M4 #5](https://github.com/metaneutrons/aidesk/issues/5), and
-  [M5 #6](https://github.com/metaneutrons/aidesk/issues/6) own execution evidence.
+- [Epic #1](https://github.com/metaneutrons/postaingang/issues/1) and milestones
+  [M1 #2](https://github.com/metaneutrons/postaingang/issues/2),
+  [M2 #3](https://github.com/metaneutrons/postaingang/issues/3),
+  [M3 #4](https://github.com/metaneutrons/postaingang/issues/4),
+  [M4 #5](https://github.com/metaneutrons/postaingang/issues/5), and
+  [M5 #6](https://github.com/metaneutrons/postaingang/issues/6) own execution evidence.
   All remain open; checked execution steps are not whole-milestone acceptance.
 
 ## First local start
@@ -30,7 +30,7 @@ commands. For a new checkout:
 ```sh
 mkdir -p ~/Source
 cd ~/Source
-git clone --branch feat/docker-development-foundation https://github.com/metaneutrons/aidesk.git
+git clone --branch feat/docker-development-foundation https://github.com/metaneutrons/postaingang.git
 cd aidesk
 sh scripts/dev.sh up --build -d
 ```

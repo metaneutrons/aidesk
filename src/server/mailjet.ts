@@ -170,7 +170,7 @@ export async function probeMailjet(
   timeoutMs: number,
 ): Promise<void> {
   const probe: MailjetMail = {
-    fromName: "aidesk",
+    fromName: "PostAIngang",
     to: config.from,
     subject: "Connection test",
     html: "<p>Connection test</p>",

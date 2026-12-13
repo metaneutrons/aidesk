@@ -95,8 +95,8 @@ export function startReceiver(options: ReceiverOptions): Promise<RunningReceiver
   const counted = new Map<string, string>();
   const perRemote = new Map<string, number>();
   const server = new SMTPServer({
-    name: options.name ?? "aidesk",
-    banner: "aidesk mail receiver",
+    name: options.name ?? "PostAIngang",
+    banner: "PostAIngang mail receiver",
     authOptional: true,
     disabledCommands: ["AUTH"],
     hideSTARTTLS: !options.tlsKeyFile || !options.tlsCertFile,

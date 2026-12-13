@@ -95,7 +95,7 @@ test("signs in a provisioned operator through SAML and rejects a replayed respon
   await replayContext?.close();
   expect(JSON.parse(fixture("sso-sign-ins", desk.sso.saml))).toMatchObject({ count: 1 });
 });
-test("rejects an IdP user without an aidesk account and does not create one", async ({
+test("rejects an IdP user without a PostAIngang account and does not create one", async ({
   page,
   desk,
 }) => {
@@ -164,5 +164,5 @@ test("ends access when the operator is disabled", async ({ page, desk }) => {
   fixture("disable", desk.sso.oidc);
   expect((await page.request.get("/api/v1/projects")).status()).toBe(401);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Sign in to aidesk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to PostAIngang" })).toBeVisible();
 });

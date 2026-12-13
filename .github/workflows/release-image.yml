@@ -18,7 +18,7 @@ env:
   REGISTRY: ghcr.io
   # What the signature of the image must say: this workflow, run for a release tag of this repository.
   COSIGN_ISSUER: https://token.actions.githubusercontent.com
-  COSIGN_IDENTITY: ^https://github\.com/metaneutrons/aidesk/\.github/workflows/release-image\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$
+  COSIGN_IDENTITY: ^https://github\.com/metaneutrons/postaingang/\.github/workflows/release-image\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$
 
 jobs:
   guard:

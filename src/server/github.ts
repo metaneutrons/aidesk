@@ -32,7 +32,7 @@ export async function githubRequest(
       headers: {
         Authorization: `Bearer ${secret.token}`,
         Accept: "application/vnd.github+json",
-        "User-Agent": "aidesk",
+        "User-Agent": "PostAIngang",
         ...(call.body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(call.body === undefined ? {} : { body: JSON.stringify(call.body) }),

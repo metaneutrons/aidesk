@@ -6,7 +6,7 @@
 
 set -Eeuo pipefail
 
-readonly RELEASE_API="${RELEASE_API:-https://api.github.com/repos/metaneutrons/aidesk/releases/latest}"
+readonly RELEASE_API="${RELEASE_API:-https://api.github.com/repos/metaneutrons/postaingang/releases/latest}"
 readonly TARGET_VERSION="${TARGET_VERSION:-}"
 readonly IMAGE_REPOSITORY="${IMAGE_REPOSITORY:-ghcr.io/metaneutrons/aidesk}"
 readonly UPDATER_IMAGE_REPOSITORY="${UPDATER_IMAGE_REPOSITORY:-ghcr.io/metaneutrons/aidesk-updater}"
@@ -34,7 +34,7 @@ readonly READINESS_URL="${READINESS_URL:-http://app:3000/api/health/ready}"
 readonly READINESS_TIMEOUT_SECONDS="${READINESS_TIMEOUT_SECONDS:-120}"
 # Both images are built and signed by the same workflow, on the tag of a release.
 readonly COSIGN_ISSUER="https://token.actions.githubusercontent.com"
-readonly COSIGN_IDENTITY_REGEXP='^https://github\.com/metaneutrons/aidesk/\.github/workflows/release-image\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+readonly COSIGN_IDENTITY_REGEXP='^https://github\.com/metaneutrons/postaingang/\.github/workflows/release-image\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
 # A detached helper replaces the updater, checks it and puts the old one back if it fails.
 readonly AUTO_UPDATE_UPDATER="${AUTO_UPDATE_UPDATER:-true}"
 readonly UPDATER_SWAP_TIMEOUT_SECONDS="${UPDATER_SWAP_TIMEOUT_SECONDS:-180}"

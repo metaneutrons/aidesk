@@ -18,7 +18,7 @@ import { auditPasskeySignIn, guardPasskeyRoutes, passkeys2FA, passkeyStatus } fr
 import { discardOAuthIdToken } from "./oauth-token-retention";
 function createAuth() {
   return betterAuth({
-    appName: "aidesk",
+    appName: "PostAIngang",
     baseURL: env().APP_URL,
     // The current secret and, during a rotation, the previous one; values that carry no version are read with the
     // oldest secret (see `secrets.ts`).
@@ -80,7 +80,7 @@ function createAuth() {
     // created); see `sso-provisioning.ts` and the /sign-in/sso guard.
     plugins: [
       sso({ domainVerification: { enabled: true }, disableImplicitSignUp: false }),
-      twoFactor({ issuer: "aidesk" }),
+      twoFactor({ issuer: "PostAIngang" }),
       passkeys2FA(),
       passkeyStatus(),
     ],

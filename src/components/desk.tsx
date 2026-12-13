@@ -1,4 +1,5 @@
 "use client";
+import { Wordmark } from "./wordmark";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -220,7 +221,7 @@ function SenderChecks({
                   : t("checksResult", {
                       method: checkMethods[entry.source] ?? entry.source,
                       result: entry.result ?? "none",
-                      by: entry.by ?? "aidesk",
+                      by: entry.by ?? "PostAIngang",
                     })}
             </li>
           ))}
@@ -1023,7 +1024,7 @@ export function Desk({
             <span className="brand-mark">
               <Layers3 size={20} />
             </span>
-            aidesk
+            <Wordmark />
           </a>
           <nav aria-label={t("folders")}>
             {folderItems.map(({ view: destination, icon: Icon }) => (

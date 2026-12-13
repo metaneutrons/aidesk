@@ -364,7 +364,7 @@ test("creates a managed agent without a token and revokes it", async ({ page, de
   await openSettings(page, "Agents and tokens", desk.projects.alpha.name);
   await page.getByLabel("Token name").fill("Settings managed agent");
   await page.getByLabel("Access").selectOption("respond");
-  await page.getByLabel("Run by aidesk (managed agent, no token)").check();
+  await page.getByLabel("Run by PostAIngang (managed agent, no token)").check();
   // A managed agent has no end date.
   await expect(page.getByLabel("Valid for")).toHaveCount(0);
   await page.getByRole("button", { name: "Create managed agent" }).click();
