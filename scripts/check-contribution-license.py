@@ -149,6 +149,24 @@ def publish(repo, sha, state, description):
     )
 
 
+def show_instructions(repo):
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not summary:
+        return
+    with open(summary, "a", encoding="utf-8") as out:
+        out.write(
+            "## PostAIngang contribution licence\n\n"
+            f"Read the [contribution terms](https://github.com/{repo}/blob/main/CONTRIBUTING.md#contribution-licence). "
+            "External contributors grant Apache-2.0 rights to everyone for their own contributions.\n\n"
+            "Each external PR author, commit author and named co-author must post the following "
+            "line from their own GitHub account as a separate, unedited top-level PR comment. "
+            "If you made a typo, post a new comment.\n\n"
+            f"```text\n{DECLARATION}\n```\n\n"
+            "Sign off your commits with `git commit -s`. Include a matching `Signed-off-by:` "
+            "trailer for each named co-author.\n"
+        )
+
+
 def run(repo, number):
     pr_path = f"repos/{repo}/pulls/{number}"
     comments_path = f"repos/{repo}/issues/{number}/comments?per_page=100"
@@ -172,6 +190,7 @@ def run(repo, number):
             if acceptance_logins(comments) != acceptance_logins(pages(comments_path)):
                 problems.append("The CLA declarations changed during the check.")
         if problems:
+            show_instructions(repo)
             for problem in problems:
                 print(f"::error::{problem}")
             publish(repo, head_sha, "failure", "Contribution licence check failed. See CONTRIBUTING.md.")
