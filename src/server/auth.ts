@@ -14,7 +14,7 @@ import { getLimits } from "./limits";
 import { passwordSignInAllowed } from "./owner";
 import { auditSsoSignIn } from "./sso-audit";
 import { assertSsoProvisioning, auditSsoProvisioned, providerOfSignIn } from "./sso-provisioning";
-import { auditPasskeySignIn, guardPasskeyRoutes, passkeys2FA, passkeyStatus } from "./passkey";
+import { auditPasskeySignIn, guardPasskeyRoutes, ownerPasskeys, passkeyStatus } from "./passkey";
 import { discardOAuthIdToken } from "./oauth-token-retention";
 function createAuth() {
   return betterAuth({
@@ -81,7 +81,7 @@ function createAuth() {
     plugins: [
       sso({ domainVerification: { enabled: true }, disableImplicitSignUp: false }),
       twoFactor({ issuer: "PostAIngang" }),
-      passkeys2FA(),
+      ownerPasskeys(),
       passkeyStatus(),
     ],
     hooks: {

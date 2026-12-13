@@ -4,10 +4,7 @@ import { APIError, createAuthEndpoint, getSessionFromCtx } from "better-auth/api
 import { db } from "./db";
 import { audit, passkey as passkeys, user } from "./db/schema";
 import { env } from "./env";
-// A passkey is the second factor of an owner, after the password and in place of the code of the
-// authenticator app; the code and the backup codes stay as the way back. It is never a way in on its
-// own: the verification of an assertion needs the pending step that the password sign-in leaves, the
-// passkey has to be that user's, and the user has to have been verified by the device.
+// A verified, discoverable owner credential can start a sign-in or complete a password step.
 type Verification = NonNullable<NonNullable<PasskeyOptions["authentication"]>["afterVerification"]>;
 type Context = Parameters<Verification>[0]["ctx"];
 const pendingCookie = "two_factor";
@@ -23,7 +20,7 @@ async function pendingStep(ctx: Context): Promise<{ userId: string; key: string 
 }
 const refused = () =>
   new APIError("UNAUTHORIZED", { message: "Invalid passkey", code: "PASSKEY_NOT_ACCEPTED" });
-export function passkeys2FA() {
+export function ownerPasskeys() {
   const origin = new URL(env().APP_URL);
   return passkey({
     rpName: "PostAIngang",
@@ -34,15 +31,21 @@ export function passkeys2FA() {
     authentication: {
       afterVerification: async ({ ctx, verification, clientData }) => {
         const pending = await pendingStep(ctx);
-        if (!pending) throw refused();
         const [owned] = await db()
           .select({ userId: passkeys.userId })
           .from(passkeys)
-          .where(eq(passkeys.credentialID, clientData.id))
+          .innerJoin(user, eq(user.id, passkeys.userId))
+          .where(
+            and(
+              eq(passkeys.credentialID, clientData.id),
+              eq(user.active, true),
+              eq(user.owner, true),
+            ),
+          )
           .limit(1);
-        // Only the passkey of the user who passed the password counts, and only with the user verified.
-        if (owned?.userId !== pending.userId || !verification.authenticationInfo.userVerified)
-          throw refused();
+        if (!owned || !verification.authenticationInfo.userVerified) throw refused();
+        if (!pending) return;
+        if (owned.userId !== pending.userId) throw refused();
         // The step is used up by this assertion.
         const consumed = await ctx.context.internalAdapter
           .consumeVerificationValue(pending.key)
@@ -73,13 +76,7 @@ export function passkeyStatus() {
     },
   } as const;
 }
-// Only owners have passkeys (they are the ones with a local credential), and one asks for an
-// assertion only in the pending step of a password.
 export async function guardPasskeyRoutes(path: string, ctx: Context): Promise<void> {
-  if (path === "/passkey/generate-authenticate-options") {
-    if (!(await pendingStep(ctx))) throw refused();
-    return;
-  }
   if (path === "/passkey/generate-register-options" || path === "/passkey/verify-registration") {
     const session = await getSessionFromCtx(ctx);
     if (!session) throw new APIError("UNAUTHORIZED", { message: "Sign in first" });

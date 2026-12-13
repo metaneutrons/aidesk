@@ -112,8 +112,9 @@ export function Login({
       const response = await post("/passkey/verify-authentication", { response: assertion });
       if (!response.ok) throw new Error("passkey_refused");
       window.location.assign(returnTo);
-    } catch {
-      setFailed("passkey");
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "NotAllowedError"))
+        setFailed("passkey");
       setBusy(false);
     }
   }
@@ -222,6 +223,22 @@ export function Login({
           </form>
         ) : (
           <>
+            <button
+              type="button"
+              className="primary"
+              disabled={!hydrated || busy}
+              onClick={() => {
+                void verifyPasskey();
+              }}
+            >
+              <KeyRound size={17} aria-hidden />
+              {t("signInPasskey")}
+            </button>
+            {failed === "passkey" && (
+              <p role="alert" className="error">
+                {t("passkeyError")}
+              </p>
+            )}
             {providers.length > 0 && (
               <div className="login-providers">
                 {providers.map((providerId) => (

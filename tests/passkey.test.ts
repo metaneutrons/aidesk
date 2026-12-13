@@ -18,8 +18,6 @@ import { auth } from "../src/server/auth";
 import { env } from "../src/server/env";
 import { totp } from "../src/server/owner";
 import { assertion, softPasskey, type SoftPasskey } from "./support/webauthn";
-// A passkey is the second factor after the password: it confirms the pending step of that user, with
-// the user verified by the device, and it never signs anybody in alone.
 const origin = new URL(env().APP_URL);
 const base = origin.origin;
 const rpId = origin.hostname;
@@ -162,13 +160,38 @@ describe("a passkey as the second factor", () => {
       .from(audit)
       .where(and(eq(audit.actorId, ownerId), eq(audit.action, "owner.recovery_sign_in")));
     expect(entry?.detail).toEqual({ method: "passkey" });
-    // The step of the password is gone: no second assertion, and no new options.
+    // The password step has been consumed.
     expect((await c.call("/owner-passkey/status")).status).toBe(401);
-    expect((await c.call("/passkey/generate-authenticate-options")).status).toBe(401);
   });
-  it("does not sign anybody in without the password step", async () => {
+  it("accepts a user-verified owner passkey without a password", async () => {
     const c = client();
-    expect((await c.call("/passkey/generate-authenticate-options")).status).toBe(401);
+    const response = await c.call("/passkey/verify-authentication", {
+      method: "POST",
+      body: { response: sign(ownerKey, await challengeOf(c)) },
+    });
+    expect(response.ok).toBe(true);
+    expect(hasSession(c)).toBe(true);
+  });
+  it.each(["inactive", "operator", "unverified"])(
+    "rejects direct sign-in for %s",
+    async (reason) => {
+      const c = client();
+      const challenge = await challengeOf(c);
+      if (reason !== "unverified")
+        await db()
+          .update(user)
+          .set(reason === "inactive" ? { active: false } : { owner: false })
+          .where(eq(user.id, ownerId));
+      const result = await c.call("/passkey/verify-authentication", {
+        method: "POST",
+        body: { response: sign(ownerKey, challenge, { verified: reason !== "unverified" }) },
+      });
+      expect(result.ok).toBe(false);
+      expect(hasSession(c)).toBe(false);
+    },
+  );
+  it("requires a fresh challenge even without a password step", async () => {
+    const c = client();
     expect((await c.call("/owner-passkey/status")).status).toBe(401);
     const loose = await c.call("/passkey/verify-authentication", {
       method: "POST",

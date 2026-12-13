@@ -114,8 +114,7 @@ export const twoFactor = pgTable(
   },
   (t) => [index("two_factor_user_idx").on(t.userId), index("two_factor_secret_idx").on(t.secret)],
 );
-// Passkeys of owners, from the passkey plugin of Better Auth. A passkey is the second factor after the
-// password; it is never a way in on its own.
+// Discoverable owner credentials for direct sign-in or password confirmation.
 export const passkey = pgTable(
   "auth_passkey",
   {
