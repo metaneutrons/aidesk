@@ -633,7 +633,7 @@ async function probe(row: Row): Promise<void> {
           headers: {
             Authorization: `Bearer ${secret.token}`,
             Accept: "application/vnd.github+json",
-            "User-Agent": "aidesk",
+            "User-Agent": "PostAIngang",
           },
         });
     } else if (key === "docs:knowledge") {

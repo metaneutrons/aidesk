@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="resources/icon-512.png" width="128" height="128" alt="aidesk icon" />
+  <img src="resources/icon-512.png" width="128" height="128" alt="PostAIngang icon" />
 </p>
 
-<h1 align="center">aidesk</h1>
+<h1 align="center">PostAIngang</h1>
 
 <p align="center">
   <strong>A shared support desk for solo developers and small teams: project-specific email, private customer portals, and AI that works under rules you set. REST and MCP included.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/metaneutrons/aidesk/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/metaneutrons/aidesk/ci.yml?branch=main&amp;event=push&amp;label=ci&amp;logo=github" alt="CI status on main" /></a>
+  <a href="https://github.com/metaneutrons/postaingang/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/metaneutrons/postaingang/ci.yml?branch=main&amp;event=push&amp;label=ci&amp;logo=github" alt="CI status on main" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later" /></a>
   <img src="https://img.shields.io/badge/status-in%20development-orange" alt="Status: in development" />
   <img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs" alt="Next.js 16" />
@@ -23,7 +23,7 @@
 
 ## What it is
 
-Support for several projects usually ends up in one shared mailbox, or in a helpdesk built for a company ten times the size. `aidesk` is the small version: one desk for up to ten projects and a handful of operators, where every project keeps its own sender address, mail design, customer page, permissions and rules.
+Support for several projects usually ends up in one shared mailbox, or in a helpdesk built for a company ten times the size. `PostAIngang` is the small version: one desk for up to ten projects and a handful of operators, where every project keeps its own sender address, mail design, customer page, permissions and rules.
 
 The same operations are open to people, scripts and AI agents. The web interface, the REST API and the MCP server run on one set of operations, and what an agent may change is decided per project: under the default `review` policy an agent's changes to configuration, texts and connections are proposals that a person approves, and a project can switch to `direct` when it trusts its agents.
 
@@ -46,10 +46,10 @@ The same operations are open to people, scripts and AI agents. The web interface
 
 ## Status
 
-`aidesk` is under development and is not a production deployment. The desk includes single sign-on, AI tasks and knowledge sources. Recorded qualification runs exercised classification, extraction, translation, draft assistance and managed agents against real model providers. The milestone issues track acceptance for deployment, hosting and recovery. See the [AI qualification results](docs/qualification/m4-ai-fixtures.md).
+`PostAIngang` is under development and is not a production deployment. The desk includes single sign-on, AI tasks and knowledge sources. Recorded qualification runs exercised classification, extraction, translation, draft assistance and managed agents against real model providers. The milestone issues track acceptance for deployment, hosting and recovery. See the [AI qualification results](docs/qualification/m4-ai-fixtures.md).
 
-- [Epic: aidesk v1](https://github.com/metaneutrons/aidesk/issues/1) with its five milestones
-- [Epic: API definition and AI-editable configuration](https://github.com/metaneutrons/aidesk/issues/68)
+- [Epic: PostAIngang v1](https://github.com/metaneutrons/postaingang/issues/1) with its five milestones
+- [Epic: API definition and AI-editable configuration](https://github.com/metaneutrons/postaingang/issues/68)
 
 Nothing here claims a feature the code does not have: the [capability ledger](docs/capabilities.md) lists, for every operation, which surfaces offer it and where they differ on purpose.
 
@@ -109,8 +109,8 @@ paired device can make another one or start a device pairing.
 You need Docker with Compose v2 and OpenSSL.
 
 ```bash
-git clone https://github.com/metaneutrons/aidesk.git
-cd aidesk
+git clone https://github.com/metaneutrons/postaingang.git
+cd postaingang
 sh scripts/dev.sh up --build -d
 ```
 
@@ -142,7 +142,7 @@ sign-in (realm `aidesk`; admin user `admin` with `KEYCLOAK_ADMIN_PASSWORD`). On
 the sign-in page, enter an IdP email and choose Continue with SSO. The IdP
 accounts use `DEV_SSO_USER_PASSWORD`: `alice@oidc.aidesk.test` signs in through
 OIDC as an Orbit operator, `bob@saml.aidesk.test` through SAML with read and note
-access to Harbor, and `mallory@oidc.aidesk.test` has no aidesk account and is
+access to Harbor, and `mallory@oidc.aidesk.test` has no PostAIngang account and is
 refused. `scripts/dev.sh` adds missing development secrets to an existing
 `.env.development` without changing present values.
 
@@ -189,7 +189,7 @@ Work is planned in versioned plans and tracked in milestone issues; see [CONTRIB
 
 ## License
 
-`aidesk` is licensed under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+`PostAIngang` is licensed under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
 
 New contributions are licensed to everyone under Apache-2.0 through the
 [Contribution Licence v1](CONTRIBUTION-LICENSE.md) ([German version](CONTRIBUTION-LICENSE.de.md)).

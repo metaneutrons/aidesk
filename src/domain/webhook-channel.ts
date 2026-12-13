@@ -46,8 +46,8 @@ const openLabel: Record<ChannelLanguage, string> = {
   de: "Ticket öffnen",
 };
 const pingNote: Record<ChannelLanguage, string> = {
-  en: "This channel receives notifications of this project from aidesk.",
-  de: "Dieser Kanal erhält Benachrichtigungen zu diesem Projekt von aidesk.",
+  en: "This channel receives notifications of this project from PostAIngang.",
+  de: "Dieser Kanal erhält Benachrichtigungen zu diesem Projekt von PostAIngang.",
 };
 // A mention needs the name right behind the `@`; the zero-width space (U+200B) separates them.
 const breakMentions = (value: string): string => value.replace(/@/g, "@​");

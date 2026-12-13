@@ -1,4 +1,5 @@
 "use client";
+import { Wordmark } from "./wordmark";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRight, Layers3, LoaderCircle } from "lucide-react";
@@ -68,7 +69,7 @@ export function OwnerSetup({ claimed }: { claimed: boolean }) {
         <span className="brand-mark">
           <Layers3 size={22} />
         </span>
-        aidesk
+        <Wordmark />
       </div>
       <section className="login-card">
         <h1>{t("setupTitle")}</h1>

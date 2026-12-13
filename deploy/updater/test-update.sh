@@ -43,7 +43,7 @@ assert grep -Fq -- "--env-file $STACK_ENV_FILE" "$PROBE"
 assert grep -Fq -- "--project-name aidesk" "$PROBE"
 unset -f docker
 
-assert test "$RELEASE_API" = "https://api.github.com/repos/metaneutrons/aidesk/releases/latest"
+assert test "$RELEASE_API" = "https://api.github.com/repos/metaneutrons/postaingang/releases/latest"
 
 # Docker makes a directory of a bind source that is missing. That must fail in the preflight,
 # before a backup or a deployment. The variables expand in the inner shell.

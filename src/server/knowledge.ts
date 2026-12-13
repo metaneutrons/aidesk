@@ -125,7 +125,7 @@ async function fromGithub(
       {
         Authorization: `Bearer ${secret.token}`,
         Accept: "application/vnd.github+json",
-        "User-Agent": "aidesk",
+        "User-Agent": "PostAIngang",
       },
       config.developmentOnly,
     );

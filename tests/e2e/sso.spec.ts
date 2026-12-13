@@ -164,5 +164,5 @@ test("ends access when the operator is disabled", async ({ page, desk }) => {
   fixture("disable", desk.sso.oidc);
   expect((await page.request.get("/api/v1/projects")).status()).toBe(401);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Sign in to aidesk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to PostAIngang" })).toBeVisible();
 });

@@ -2,7 +2,7 @@
 // clients as the instructions of the server and kept as docs/api/agent-guide.md.
 // The test suite compares all three, so the copies cannot drift.
 export const agentGuide = [
-  "# aidesk guide for agents",
+  "# PostAIngang guide for agents",
   "",
   "## What to read first",
   "",

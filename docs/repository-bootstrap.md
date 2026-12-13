@@ -34,7 +34,7 @@ secret scanning with push protection, private vulnerability reporting,
 vulnerability alerts followed by automated security fixes, the default-branch
 ruleset and the immutable `v*` tag ruleset. The default-branch ruleset requires
 `CI Success`, the aggregate name observed in the successful
-[Node 26 CI run](https://github.com/metaneutrons/aidesk/actions/runs/38160850493)
+[Node 26 CI run](https://github.com/metaneutrons/postaingang/actions/runs/38160850493)
 on commit `2329abacc9188397abab7110da3587bd2371b608`, with zero approval votes
 for a solo-maintained repository, resolved discussions, linear history and
 squash-only merges. No tag was created.

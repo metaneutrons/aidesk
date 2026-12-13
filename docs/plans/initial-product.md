@@ -1,6 +1,6 @@
 # Initiative plan: aidesk initial product
 
-Epic: [#1](https://github.com/metaneutrons/aidesk/issues/1).
+Epic: [#1](https://github.com/metaneutrons/postaingang/issues/1).
 Decision state: agreed product direction; implementation tracking authorized
 on 2026-10-11. Configurable defaults are design decisions, not implemented
 settings or achieved service levels.
@@ -16,7 +16,7 @@ operating multiple projects. The initial target is up to ten projects, 1,000
 tickets per month and one to three operators. Project-specific email identities,
 portal addresses, permissions and automation rules are first-class concepts.
 
-Measured baseline before tracking documentation on 2026-10-11: the `metaneutrons/aidesk` checkout and remote
+Measured baseline before tracking documentation on 2026-10-11: the `metaneutrons/postaingang` checkout and remote
 contained no commits or application files. Git read access works. Node 24.19.0 and
 pnpm 11.25.0 are available. pnpm registry requests and writable store/cache
 configuration were verified. No application build, SSO flow or deployment has
@@ -514,7 +514,7 @@ resending. Changing one handler must not silently alter the other.
 
 ### M1: Foundation, identity and authorization
 
-Milestone issue: [M1 #2](https://github.com/metaneutrons/aidesk/issues/2).
+Milestone issue: [M1 #2](https://github.com/metaneutrons/postaingang/issues/2).
 Dependencies: none; actual IdP configuration is required for SSO qualification.
 Outcome: a buildable foundation, central policy and initial REST/MCP entry points.
 
@@ -542,7 +542,7 @@ Outcome: a buildable foundation, central policy and initial REST/MCP entry point
 
 ### M2: Ticket core and complete email processing
 
-Milestone issue: [M2 #3](https://github.com/metaneutrons/aidesk/issues/3).
+Milestone issue: [M2 #3](https://github.com/metaneutrons/postaingang/issues/3).
 Dependencies: M1.
 Outcome: durable tickets and complete email round-trips with clean content and
 traceable delivery state across both inbound and both outbound adapters.
@@ -601,7 +601,7 @@ traceable delivery state across both inbound and both outbound adapters.
 
 ### M3: Operator experience and project portals
 
-Milestone issue: [M3 #4](https://github.com/metaneutrons/aidesk/issues/4).
+Milestone issue: [M3 #4](https://github.com/metaneutrons/postaingang/issues/4).
 Dependencies: M1 and M2 for integrated core workflows; design begins independently.
 M3-A7 through M3-A11 require the relevant implemented M4 operations for real
 workflow qualification, not a fully accepted M4 issue. UI and M4 execution
@@ -660,7 +660,7 @@ Outcome: an actionable dashboard, shared filtered desk and private customer port
 
 ### M4: MCP, API, knowledge and autonomous AI
 
-Milestone issue: [M4 #5](https://github.com/metaneutrons/aidesk/issues/5).
+Milestone issue: [M4 #5](https://github.com/metaneutrons/postaingang/issues/5).
 Dependencies: M1 and M2. Full parity requires implemented M3 controls/routes and
 declarations, not acceptance/closure of the whole M3 milestone. M4 operations
 unblock M3's integrated AI/GitHub/settings checks. Collect current cross-surface
@@ -752,7 +752,7 @@ Outcome: remote control, project-scoped knowledge and governed multi-provider AI
 
 ### M5: Deployment and operational qualification
 
-Milestone issue: [M5 #6](https://github.com/metaneutrons/aidesk/issues/6).
+Milestone issue: [M5 #6](https://github.com/metaneutrons/postaingang/issues/6).
 Dependencies: M1 through M4.
 Outcome: the qualified product runs as a Docker Compose deployment (also under a
 platform such as Coolify) with measured recovery and actionable operational health.
@@ -907,7 +907,7 @@ exists yet; this plan makes no cost or deadline commitment.
   field gets the same button (assumed not, since the portal speaks for the
   customer), and whether editing the standard prompts needs `config.write` only.
 - 2026-10-24: Waivers for the acceptance in M11 (M11-A2), decided by the product owner on the proposals in the table
-  of the M11 issue ([comment of 24 October](https://github.com/metaneutrons/aidesk/issues/233#issuecomment-6380602743)).
+  of the M11 issue ([comment of 24 October](https://github.com/metaneutrons/postaingang/issues/233#issuecomment-6380602743)).
   Each is a limit that stays and that the acceptance names, not a defect that was found:
     - M2: SMTP2GO does not forward bounces. Consequence: delivery reports exist for transports whose return path reaches
       the project mailbox.

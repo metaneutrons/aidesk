@@ -95,7 +95,7 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
     >
       {/* The desk keeps its own title in the head. The title of the metadata is taken out while the desk refreshes
           after a save and put back a moment later; this one stays mounted, so the page always has a title. */}
-      <title>aidesk</title>
+      <title>PostAIngang</title>
       <TimeZone zone={operator.timeZone}>
         <Desk
           workspaceEnabled={workspaceEnabled}

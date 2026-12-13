@@ -1,8 +1,8 @@
 # Development handoff
 
 Current slice: Docker development foundation. Execution and qualification remain
-owned by [M1 #2](https://github.com/metaneutrons/aidesk/issues/2) and
-[M5 #6](https://github.com/metaneutrons/aidesk/issues/6); the product authority is
+owned by [M1 #2](https://github.com/metaneutrons/postaingang/issues/2) and
+[M5 #6](https://github.com/metaneutrons/postaingang/issues/6); the product authority is
 the [initial plan](plans/initial-product.md). This slice does not close a milestone.
 The [local implementation handoff](handoff-local.md) supplies checkout/start
 commands, migration boundaries and the next agent's continuation prompt.
@@ -1670,7 +1670,7 @@ model working for it may do, and no token that anyone knows (the stored hash is 
 that was thrown away). A person with `agent.manage` creates one with
 `POST /projects/{id}/agents/managed`, with grants that do not exceed their own and never
 `agent.manage` or `config.approve`; an agent cannot create agents, so MCP has no tool for it. The
-settings page creates one from the form that issues tokens: the box "Run by aidesk" hides the
+settings page creates one from the form that issues tokens: the box "Run by PostAIngang" hides the
 validity, posts to this route and shows the agent as "Managed agent" in the list, where it is
 revoked like a token. External agents with a
 token work as before and their model settings are not controlled by aidesk.

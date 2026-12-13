@@ -179,6 +179,15 @@ label {
     text-decoration: none;
     color: var(--text);
 }
+.wordmark {
+    white-space: nowrap;
+}
+.wordmark > span {
+    color: var(--accent-text);
+}
+.sidebar .wordmark {
+    font-size: 20px;
+}
 .desk-shell {
     display: flex;
     height: 100dvh;
