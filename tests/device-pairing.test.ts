@@ -125,6 +125,30 @@ afterAll(async () => {
 });
 
 describe("human device pairing", () => {
+  it("binds browser approval to the app verifier and displayed device, once", async () => {
+    const codeVerifier = "x".repeat(43);
+    const challenge = createHash("sha256").update(codeVerifier).digest("base64url");
+    const deviceName = "Mac";
+    const { code } = await createDevicePairing(principal(), { challenge, deviceName });
+    const attempt = (name: string, verifier?: string) =>
+      redeemDevicePairing(
+        { code, deviceName: name, codeVerifier: verifier },
+        request("browser-" + run),
+      );
+    for (const invalid of [
+      () => attempt(deviceName),
+      () => attempt("Other", codeVerifier),
+      () => attempt(deviceName, "z".repeat(43)),
+    ]) {
+      await expect(invalid()).rejects.toMatchObject({ code: "unauthenticated" });
+    }
+    await expect(attempt(deviceName, codeVerifier)).resolves.toMatchObject({
+      operator: { id: operatorId },
+    });
+    await expect(attempt(deviceName, codeVerifier)).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
+  });
   it("creates an origin-bound challenge and stores only its code digest", async () => {
     const challenge = await createDevicePairing(principal());
     const [stored] = await db()

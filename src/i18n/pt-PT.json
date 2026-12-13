@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Ligar este dispositivo?",
+  "connectWarning": "Continue apenas se iniciou a sessão na aplicação PostAIngang. Este dispositivo terá acesso aos seus pedidos.",
+  "connectApprove": "Ligar dispositivo",
+  "connectFailed": "Não foi possível estabelecer a ligação. Inicie novamente a sessão na aplicação.",
   "settingsLoadFailed": "Esta secção não pôde ser carregada.",
   "passkeyRemoveError": "Não foi possível confirmar a remoção. Verifique a chave e tente novamente.",
   "pushInventory": "Instalações automáticas",

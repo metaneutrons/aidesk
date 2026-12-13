@@ -1,4 +1,8 @@
 {
+  "connectTitle": "¿Conectar este dispositivo?",
+  "connectWarning": "Continúa solo si iniciaste la sesión desde la aplicación PostAIngang. Este dispositivo tendrá acceso a tus tickets.",
+  "connectApprove": "Conectar dispositivo",
+  "connectFailed": "No se pudo conectar. Vuelve a iniciar sesión desde la aplicación.",
   "settingsLoadFailed": "No se ha podido cargar esta sección.",
   "passkeyRemoveError": "No se ha podido confirmar la eliminación. Comprueba la clave e inténtalo de nuevo.",
   "pushInventory": "Instalaciones automáticas",

@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Połączyć to urządzenie?",
+  "connectWarning": "Kontynuuj tylko wtedy, gdy logowanie rozpoczęło się w Twojej aplikacji PostAIngang. Urządzenie uzyska dostęp do Twoich zgłoszeń.",
+  "connectApprove": "Połącz urządzenie",
+  "connectFailed": "Nie udało się połączyć. Zaloguj się ponownie w aplikacji.",
   "settingsLoadFailed": "Nie udało się załadować tej sekcji.",
   "passkeyRemoveError": "Nie udało się potwierdzić usunięcia. Sprawdź klucz i spróbuj ponownie.",
   "pushInventory": "Instalacje typu push",

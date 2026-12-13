@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Associer cet appareil ?",
+  "connectWarning": "Continuez uniquement si vous avez lancé la connexion dans l’application PostAIngang. Cet appareil aura accès à vos tickets.",
+  "connectApprove": "Associer l’appareil",
+  "connectFailed": "Échec de la connexion. Réessayez depuis l’application.",
   "settingsLoadFailed": "Cette section n'a pas pu être chargée.",
   "passkeyRemoveError": "La suppression n'a pas pu être confirmée. Vérifiez la clé et réessayez.",
   "pushInventory": "Installations par push",

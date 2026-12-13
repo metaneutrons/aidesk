@@ -12,9 +12,15 @@ const challengeLifetimeMs = 5 * 60_000;
 const attemptWindowMs = 10 * 60_000;
 const maxRedeemAttempts = 20;
 const codePattern = /^[A-Za-z0-9_-]{22}$/;
-const redeemInput = z.object({
+const proof = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const deviceName = z.string().trim().min(1).max(100);
+export const browserRequest = z.object({ state: proof, challenge: proof, deviceName }).strict();
+type Binding = Pick<z.infer<typeof browserRequest>, "challenge" | "deviceName">;
+
+export const redeemInput = z.object({
+  codeVerifier: proof.optional(),
   code: z.string().max(64),
-  deviceName: z.string().trim().min(1).max(100),
+  deviceName,
 });
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -33,7 +39,14 @@ function publicOrigin(): string {
   return new URL(env().APP_URL).origin;
 }
 
-export async function createDevicePairing(principal: Principal) {
+// Domain separation keeps a browser approval unusable on the manual redemption path.
+function pairingHash(code: string, binding?: Binding): string {
+  return binding
+    ? hash(JSON.stringify(["browser-s256", code, binding.challenge, binding.deviceName]))
+    : hash(code);
+}
+
+export async function createDevicePairing(principal: Principal, binding?: Binding) {
   requireBrowserHuman(principal);
   const code = randomBytes(16).toString("base64url");
   const now = new Date();
@@ -59,7 +72,12 @@ export async function createDevicePairing(principal: Principal) {
 
     const [challenge] = await tx
       .insert(devicePairingChallenges)
-      .values({ codeHash: hash(code), userId: principal.id, serverOrigin, expiresAt })
+      .values({
+        codeHash: pairingHash(code, binding),
+        userId: principal.id,
+        serverOrigin,
+        expiresAt,
+      })
       .returning({ id: devicePairingChallenges.id });
     if (!challenge) throw new DomainError("conflict", 409);
 
@@ -181,9 +199,15 @@ export async function redeemDevicePairing(input: unknown, request: Request) {
   const now = new Date();
   await countRedeemAttempt(request, now);
   const demo = demoPairing();
-  if (demo && sameCode(values.code, demo.code))
+  if (!values.codeVerifier && demo && sameCode(values.code, demo.code))
     return redeemDemoPairing(demo.email, values.deviceName);
   if (!codePattern.test(values.code)) throw new DomainError("unauthenticated", 401);
+  const binding = values.codeVerifier
+    ? {
+        challenge: createHash("sha256").update(values.codeVerifier).digest("base64url"),
+        deviceName: values.deviceName,
+      }
+    : undefined;
 
   const token = `aidesk_device_${randomBytes(32).toString("base64url")}`;
   const redeemed = await db().transaction(async (tx) => {
@@ -191,7 +215,7 @@ export async function redeemDevicePairing(input: unknown, request: Request) {
     const [challenge] = await tx
       .select()
       .from(devicePairingChallenges)
-      .where(eq(devicePairingChallenges.codeHash, hash(values.code)))
+      .where(eq(devicePairingChallenges.codeHash, pairingHash(values.code, binding)))
       .for("update")
       .limit(1);
 

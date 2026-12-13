@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Tilslut denne enhed?",
+  "connectWarning": "Fortsæt kun, hvis du startede login i PostAIngang-appen. Enheden får adgang til dine sager.",
+  "connectApprove": "Tilslut enhed",
+  "connectFailed": "Forbindelsen mislykkedes. Log ind igen i appen.",
   "settingsLoadFailed": "Dette afsnit kunne ikke indlæses.",
   "passkeyRemoveError": "Sletningen kunne ikke bekræftes. Kontroller nøglen, og prøv igen.",
   "pushInventory": "Push-installationer",

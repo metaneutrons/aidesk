@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Dieses Gerät verbinden?",
+  "connectWarning": "Fahre nur fort, wenn du die Anmeldung in der PostAIngang-App gestartet hast. Dieses Gerät erhält Zugriff auf deine Tickets.",
+  "connectApprove": "Gerät verbinden",
+  "connectFailed": "Verbindung fehlgeschlagen. Starte die Anmeldung erneut in der App.",
   "settingsLoadFailed": "Dieser Bereich konnte nicht geladen werden.",
   "passkeyRemoveError": "Das Entfernen wurde nicht bestätigt. Prüfe den Schlüssel und versuche es erneut.",
   "pushInventory": "Push-Installationen",
