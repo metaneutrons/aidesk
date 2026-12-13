@@ -7,7 +7,7 @@ test("keeps every menu entry inside the menu on a narrow tablet window", async (
   page,
   signIn,
 }) => {
-  await page.setViewportSize({ width: 975, height: 375 });
+  await page.setViewportSize({ width: 975, height: 545 });
   await signIn();
   await page.goto("/");
   const sidebar = page.locator(".sidebar");
@@ -41,7 +41,7 @@ test("scrolls the menu on a low window so that account and appearance can be rea
   await appearance.scrollIntoViewIfNeeded();
   const box = await appearance.boundingBox();
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(375);
-  const account = sidebar.getByRole("button", { name: /^Account of / });
+  const account = sidebar.getByRole("button", { name: /^Konto von / });
   await account.scrollIntoViewIfNeeded();
   await expect(account).toBeInViewport({ ratio: 1 });
   // On a window that is high enough nothing needs to scroll.

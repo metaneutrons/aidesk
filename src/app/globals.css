@@ -1245,7 +1245,7 @@ label {
     }
 }
 @media (min-width: 761px) {
-    /* On a low screen (a tablet in landscape with the browser bars) the menu scrolls, so that language and appearance
+    /* On a low screen (a tablet in landscape with the browser bars) the menu scrolls, so that account and appearance
        stay within reach. */
     .sidebar {
         overflow-y: auto;
