@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1](https://github.com/metaneutrons/postaingang/compare/v0.30.0...v0.30.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* use compact waiting labels across all inbox languages ([#413](https://github.com/metaneutrons/postaingang/issues/413)) ([7aca05e](https://github.com/metaneutrons/postaingang/commit/7aca05ea5af8a7e4f497cacf8dff7b57940426b3))
+
 ## [0.30.0](https://github.com/metaneutrons/postaingang/compare/v0.29.0...v0.30.0) (2026-12-13)
 
 
