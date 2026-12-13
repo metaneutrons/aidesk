@@ -95,7 +95,7 @@ test("signs in a provisioned operator through SAML and rejects a replayed respon
   await replayContext?.close();
   expect(JSON.parse(fixture("sso-sign-ins", desk.sso.saml))).toMatchObject({ count: 1 });
 });
-test("rejects an IdP user without an aidesk account and does not create one", async ({
+test("rejects an IdP user without a PostAIngang account and does not create one", async ({
   page,
   desk,
 }) => {
