@@ -62,6 +62,7 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
   const writing = useRef<Promise<void>>(Promise.resolve());
   const flight = useRef<AbortController | null>(null);
   const queued = useRef(false);
+  const localSaves = useRef(new WeakSet());
 
   const update = useCallback(
     (value: DraftCache) => {
@@ -192,6 +193,7 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
         if (!result.ok && !(result.status === 404 && pending.discarded))
           throw new Error("draft_sync_unavailable");
         const saved = result.ok ? operatorDraftResponse.parse(await result.json()) : null;
+        if (saved && !saved.discardedAt) localSaves.current.add(saved);
         const changed = pendingNow(id);
         const writes =
           changed === pending
@@ -254,7 +256,14 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
   function edit(id: string, draft: OperatorDraftWrite) {
     if (!enabled || !ready) return;
     const previous = current.current.pending[id];
-    const expectedVersion = previous ? previous.write.expectedVersion : draft.expectedVersion;
+    // An edit can beat the effect displaying our first successful save. Only advance
+    // a new draft to our own acknowledgement, never to a version read from another client.
+    const acknowledged = current.current.remote[id];
+    const expectedVersion = previous
+      ? previous.write.expectedVersion
+      : draft.expectedVersion === null && acknowledged && localSaves.current.has(acknowledged)
+        ? acknowledged.version
+        : draft.expectedVersion;
     update({
       ...current.current,
       pending: {
