@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { emailDesignConfig, emailDesignLimits } from "../domain/email-design";
+import { designResponseFields, emailDesignConfig, emailDesignLimits } from "../domain/email-design";
 import { locales } from "../domain/locale";
 import type { Principal } from "../domain/permissions";
 import { cleanText } from "../domain/untrusted";
@@ -29,7 +29,7 @@ export const emailDesignGenerateInput = z.strictObject({
   current: emailDesignConfig.optional(),
 });
 export const emailDesignGenerateResponse = z.object({
-  config: emailDesignConfig,
+  ...designResponseFields,
   runId: z.uuid(),
 });
 

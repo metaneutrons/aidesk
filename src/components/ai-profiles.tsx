@@ -54,6 +54,7 @@ const connectionSchema = z.object({
 const connectionsSchema = z.array(connectionSchema);
 const configContextSchema = z.object({
   config: z.object({ defaultLanguage: z.enum(locales) }),
+  locale: z.enum(locales).optional(),
 });
 const promptLanguageSchema = z.object({ default: z.string(), own: z.string().nullable() });
 const textPromptEntrySchema = z.object({
@@ -336,7 +337,8 @@ export function AiProfiles({
   }
 
   const [selectedLanguage, setSelectedLanguage] = useState<Locale>();
-  const defaultLanguage = configResource.data?.config.defaultLanguage ?? "en";
+  const defaultLanguage =
+    configResource.data?.locale ?? configResource.data?.config.defaultLanguage ?? "en";
   const language = selectedLanguage ?? defaultLanguage;
   const builtinPrompt = t("aiPromptBuiltIn");
   const projectText = (key: string, language: Locale) => {

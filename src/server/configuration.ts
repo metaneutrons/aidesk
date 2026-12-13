@@ -1,4 +1,4 @@
-import { resolveLocale } from "../domain/locale";
+import { legacyLocale, resolveLocale } from "../domain/locale";
 import { redactRecord } from "../domain/audit";
 import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
@@ -220,6 +220,11 @@ export async function putConfig(
     const query = tx.select().from(projects).where(eq(projects.id, project));
     const [row] = lock ? await query.for("update") : await query;
     if (!row) throw new DomainError("not_found", 404);
+    // A v1 client can echo the English fallback when editing unrelated fields.
+    const currentLocale = resolveLocale(row.defaultLanguage);
+    if (!request.localeAware && request.config.defaultLanguage === legacyLocale(currentLocale)) {
+      request.config.defaultLanguage = currentLocale;
+    }
     if (request.idempotencyKey && !options.validate) {
       const [earlier] = await tx
         .select()

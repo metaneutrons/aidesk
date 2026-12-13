@@ -1310,6 +1310,13 @@ project's default language. The header then falls back to the legacy shared
 header or the project name. The footer and signature can be omitted. The
 renderer escapes headers and footers and sanitizes signature Markdown.
 
+The v1 list and generation responses retain English and German maps in
+`config`. Prefer `localizedConfig` when present and send the complete design
+on save. Project settings expose the actual language in `locale`. Older
+clients see English in `config.defaultLanguage` for newly supported locales.
+Pass `localeAware: true` on configuration writes to explicitly choose English
+instead of echoing this fallback.
+
 Project managers can write a design manually or generate an editable draft in
 project settings. The generator uses the project's `email.design` AI profile,
 which is disabled until configured with a provider and model. The same budgets,

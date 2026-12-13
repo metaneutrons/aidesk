@@ -12,7 +12,12 @@ import {
   selectEmailDesign,
 } from "../src/server/email-design";
 import { renderEmail } from "../src/server/email";
-import { emailDesignConfig, localized } from "../src/domain/email-design";
+import {
+  designResponse,
+  designResponseFields,
+  emailDesignConfig,
+  localized,
+} from "../src/domain/email-design";
 import type { Principal } from "../src/domain/permissions";
 const projectId = randomUUID();
 const otherProject = randomUUID();
@@ -325,4 +330,14 @@ describe("preview", () => {
     });
     await expect(previewEmail(manager, projectId, { language: "it" })).rejects.toThrow();
   });
+});
+
+it("provides complete localized copy alongside v1 language maps", () => {
+  const copy = { de: "Hilfe", en: "Help", fr: "Aide", "pt-PT": "Ajuda" };
+  const result = designResponse({ config: { headerTexts: copy, footer: copy, signature: copy } });
+  const legacy = designResponseFields.config.parse(result.config);
+  for (const key of ["headerTexts", "footer", "signature"] as const) {
+    expect(legacy[key]).toEqual({ de: "Hilfe", en: "Help" });
+    expect(result.localizedConfig[key]).toEqual(copy);
+  }
 });

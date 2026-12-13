@@ -1,3 +1,4 @@
+import { legacyLocale } from "../../../domain/locale";
 import { z } from "zod";
 import { translateTemplate, translateTemplateInput } from "../../translate-text";
 import { configDecision, configWrite } from "../../../domain/configuration";
@@ -37,7 +38,15 @@ export const ConfigurationRoutes: Route[] = [
     summary: "The editable configuration of a project and the version to name when writing",
     access: "config.read",
     response: out.configRead,
-    run: ({ principal, params }) => getConfig(principal, params.projectId ?? ""),
+    run: async ({ principal, params }) => {
+      const result = await getConfig(principal, params.projectId ?? "");
+      const locale = result.config.defaultLanguage;
+      return {
+        ...result,
+        locale,
+        config: { ...result.config, defaultLanguage: legacyLocale(locale) },
+      };
+    },
   },
   {
     id: "config.put",

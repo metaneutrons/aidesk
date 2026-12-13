@@ -1760,14 +1760,7 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de",
-                            "fr",
-                            "es",
-                            "nl",
-                            "pt-PT",
-                            "pl",
-                            "sv",
-                            "da"
+                            "de"
                           ]
                         },
                         "acknowledgements": {
@@ -2109,6 +2102,21 @@
                         "holidays"
                       ],
                       "additionalProperties": false
+                    },
+                    "locale": {
+                      "description": "Actual project language. Takes precedence over config.defaultLanguage.",
+                      "type": "string",
+                      "enum": [
+                        "en",
+                        "de",
+                        "fr",
+                        "es",
+                        "nl",
+                        "pt-PT",
+                        "pl",
+                        "sv",
+                        "da"
+                      ]
                     }
                   },
                   "required": [
@@ -2541,6 +2549,10 @@
                       "holidays"
                     ],
                     "additionalProperties": false
+                  },
+                  "localeAware": {
+                    "description": "Set true when writing the actual project locale, including a deliberate switch to English.",
+                    "type": "boolean"
                   },
                   "expectedVersion": {
                     "type": "integer",
@@ -9179,6 +9191,90 @@
                               "type": "string",
                               "enum": [
                                 "en",
+                                "de"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
+                          "logoUrl": {
+                            "type": "string",
+                            "maxLength": 500,
+                            "format": "uri"
+                          },
+                          "logoAssetId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "footer": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 500
+                            }
+                          },
+                          "signature": {
+                            "default": {},
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
+                                "de"
+                              ]
+                            },
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 1000
+                            }
+                          }
+                        },
+                        "required": [
+                          "fontFamily",
+                          "footer",
+                          "signature"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "localizedConfig": {
+                        "description": "Complete design for clients supporting all project languages. Takes precedence over config.",
+                        "type": "object",
+                        "properties": {
+                          "accent": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-f]{6}$"
+                          },
+                          "fontFamily": {
+                            "default": "sans",
+                            "type": "string",
+                            "enum": [
+                              "sans",
+                              "serif",
+                              "mono"
+                            ]
+                          },
+                          "headerText": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "headerTexts": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "enum": [
+                                "en",
                                 "de",
                                 "fr",
                                 "es",
@@ -9684,6 +9780,90 @@
                   "type": "object",
                   "properties": {
                     "config": {
+                      "type": "object",
+                      "properties": {
+                        "accent": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        "fontFamily": {
+                          "default": "sans",
+                          "type": "string",
+                          "enum": [
+                            "sans",
+                            "serif",
+                            "mono"
+                          ]
+                        },
+                        "headerText": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "headerTexts": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 100
+                          }
+                        },
+                        "logoUrl": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "format": "uri"
+                        },
+                        "logoAssetId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "footer": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 500
+                          }
+                        },
+                        "signature": {
+                          "default": {},
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 1000
+                          }
+                        }
+                      },
+                      "required": [
+                        "fontFamily",
+                        "footer",
+                        "signature"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "localizedConfig": {
+                      "description": "Complete design for clients supporting all project languages. Takes precedence over config.",
                       "type": "object",
                       "properties": {
                         "accent": {
@@ -29381,33 +29561,11 @@
                         ]
                       },
                       "error": {
-                        "anyOf": [
-                          {
-                            "type": "string",
-                            "enum": [
-                              "ai_not_configured",
-                              "ai_disabled",
-                              "ai_budget_exceeded",
-                              "ai_timeout",
-                              "ai_model_unavailable",
-                              "ai_quota_exhausted",
-                              "ai_rate_limited",
-                              "ai_provider_error",
-                              "ai_paused",
-                              "ticket_junk",
-                              "not_allowed",
-                              "context_limit",
-                              "truncated",
-                              "implausible_length",
-                              "protected_content_changed",
-                              "translation_failed"
-                            ]
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ],
-                        "description": "Stable failure code, null unless failed"
+                        "description": "Stable failure code, null unless failed",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "markdown": {
                         "type": [

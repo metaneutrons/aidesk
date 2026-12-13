@@ -8,20 +8,41 @@ import {
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { z } from "zod";
-import { emailDesignConfig, emailDesignLimits } from "../domain/email-design";
+import {
+  emailDesignConfig,
+  emailDesignLimits,
+  type EmailDesignConfig,
+} from "../domain/email-design";
 import { Actions, Group, Row } from "./form";
 import { useZone } from "./time-zone";
 import { useSettingsLeaveGuard } from "./settings-leave-guard";
 
-const designSchema = z.object({
-  version: z.number(),
-  active: z.boolean(),
-  config: z.record(z.string(), z.unknown()),
-  createdAt: z.string(),
+const readDesign = <
+  T extends { config: EmailDesignConfig; localizedConfig?: EmailDesignConfig | undefined },
+>(
+  row: T,
+) => ({
+  ...row,
+  config: row.localizedConfig ?? row.config,
 });
+const designSchema = z
+  .object({
+    version: z.number(),
+    active: z.boolean(),
+    config: emailDesignConfig,
+    localizedConfig: emailDesignConfig.optional(),
+    createdAt: z.string(),
+  })
+  .transform(readDesign);
 type Design = z.infer<typeof designSchema>;
 const previewSchema = z.object({ version: z.number(), html: z.string(), text: z.string() });
-const generatedSchema = z.object({ config: emailDesignConfig, runId: z.uuid() });
+const generatedSchema = z
+  .object({
+    config: emailDesignConfig,
+    localizedConfig: emailDesignConfig.optional(),
+    runId: z.uuid(),
+  })
+  .transform(readDesign);
 const logoSchema = z.object({
   id: z.uuid(),
   preview: z.string().startsWith("data:image/png;base64,"),

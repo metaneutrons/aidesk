@@ -202,3 +202,23 @@ describe("texts over REST", () => {
     ).toEqual({ error: "stale_version" });
   });
 });
+
+it("keeps the v1 project language stable without losing the actual locale on legacy writes", async () => {
+  const path = `/projects/${projectId}/config`;
+  const read = async () => (await call(manager, "GET", path)).body;
+  const update = async (patch: object, localeAware?: boolean) => {
+    const current = await read();
+    const response = await call(manager, "PUT", path, {
+      config: { ...current.config, ...patch },
+      expectedVersion: current.version,
+      localeAware,
+    });
+    expect(response.status).toBe(200);
+  };
+  await update({ defaultLanguage: "pt-PT" }, true);
+  expect(await read()).toMatchObject({ locale: "pt-PT", config: { defaultLanguage: "en" } });
+  await update({ color: "#332244" });
+  expect(await read()).toMatchObject({ locale: "pt-PT", config: { color: "#332244" } });
+  await update({ defaultLanguage: "en" }, true);
+  expect(await read()).toMatchObject({ locale: "en" });
+});

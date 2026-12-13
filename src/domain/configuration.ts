@@ -151,6 +151,12 @@ export type ConfigDocument = z.infer<typeof configDocument>;
 export const configWrite = z
   .object({
     config: configDocument,
+    localeAware: z
+      .boolean()
+      .optional()
+      .describe(
+        "Set true when writing the actual project locale, including a deliberate switch to English.",
+      ),
     // The version that was read; a change made since is never overwritten unseen.
     expectedVersion: z.number().int().positive(),
     // A repeated request with the same key has the effect of one.

@@ -1,3 +1,7 @@
+// The original v1 response fields are closed enums. New clients use the additive fields.
+export const legacyLocales = ["en", "de"] as const;
+export const legacyLocale = (locale: string) =>
+  locale === "de" ? ("de" as const) : ("en" as const);
 export const localeNames = {
   en: "English",
   de: "Deutsch",

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { locales, resolveLocale, supportedLocale } from "./locale";
+import { legacyLocales, locales, resolveLocale, supportedLocale } from "./locale";
 import copy from "./mail-copy.json";
 // The configurable part of a project's outgoing mail. Content comes from the
 // message; a design only chooses how it is presented, never what is sent, and
@@ -43,6 +43,39 @@ export const emailDesignConfig = z
   })
   .strict();
 export type EmailDesignConfig = z.infer<typeof emailDesignConfig>;
+const legacyCopy = (limit: number) => z.partialRecord(z.enum(legacyLocales), text(limit));
+export const designResponseFields = {
+  config: emailDesignConfig.extend({
+    headerTexts: legacyCopy(emailDesignLimits.header).optional(),
+    footer: legacyCopy(emailDesignLimits.footer).default({}),
+    signature: legacyCopy(emailDesignLimits.signature).default({}),
+  }),
+  localizedConfig: emailDesignConfig
+    .optional()
+    .describe(
+      "Complete design for clients supporting all project languages. Takes precedence over config.",
+    ),
+};
+
+export function designResponse<T extends { config: unknown }>(row: T) {
+  const localizedConfig = emailDesignConfig.parse(row.config);
+  const legacy = (values: EmailDesignConfig["footer"]) =>
+    Object.fromEntries(
+      legacyLocales.flatMap((code) => (values[code] === undefined ? [] : [[code, values[code]]])),
+    );
+  const { headerTexts, footer, signature, ...common } = localizedConfig;
+  return {
+    ...row,
+    localizedConfig,
+    config: {
+      ...common,
+      ...(headerTexts ? { headerTexts: legacy(headerTexts) } : {}),
+      footer: legacy(footer),
+      signature: legacy(signature),
+    },
+  };
+}
+
 export const defaultDesign: EmailDesignConfig = emailDesignConfig.parse({});
 // The footer or signature for a recipient language, with the project's default
 // language as the explicit fallback.

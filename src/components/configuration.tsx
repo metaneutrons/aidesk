@@ -57,7 +57,12 @@ const applePushContentLabels = {
 
 // The configuration of one project as the REST API offers it: read with its
 // version, checked or saved as a whole, and the changes waiting for approval.
-const readSchema = z.object({ version: z.number(), config: configDocument });
+const readSchema = z
+  .object({ version: z.number(), config: configDocument, locale: z.enum(locales).optional() })
+  .transform((row) => ({
+    ...row,
+    config: { ...row.config, defaultLanguage: row.locale ?? row.config.defaultLanguage },
+  }));
 const outgoingSchema = z.array(
   z.object({ id: z.string(), name: z.string(), direction: z.string(), status: z.string() }),
 );
@@ -288,6 +293,7 @@ export function Configuration({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           config: draft,
+          localeAware: true,
           expectedVersion: version,
           idempotencyKey: crypto.randomUUID(),
         }),
