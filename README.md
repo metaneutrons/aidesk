@@ -1,46 +1,38 @@
-<p align="center">
-  <img src="resources/icon-512.png" width="128" height="128" alt="PostAIngang icon" />
-</p>
+<p align="center"><img src="resources/icon-512.png" width="112" alt="PostAIngang"></p>
 
 <h1 align="center">PostAIngang</h1>
 
-<p align="center">
-  <strong>A shared support desk for solo developers and small teams: project-specific email, private customer portals, and AI that works under rules you set. REST and MCP included.</strong>
-</p>
+<p align="center"><strong>AI inbox for teams &amp; projects</strong></p>
 
-<p align="center">
-  <a href="https://github.com/metaneutrons/postaingang/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/metaneutrons/postaingang/ci.yml?branch=main&amp;event=push&amp;label=ci&amp;logo=github" alt="CI status on main" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/status-in%20development-orange" alt="Status: in development" />
-  <img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs" alt="Next.js 16" />
-  <img src="https://img.shields.io/badge/PostgreSQL-Drizzle-336791?logo=postgresql&amp;logoColor=white" alt="PostgreSQL with Drizzle" />
-  <img src="https://img.shields.io/badge/Node.js-26-5fa04e?logo=nodedotjs&amp;logoColor=white" alt="Node.js 26" />
-  <a href="docs/api/openapi.json"><img src="https://img.shields.io/badge/OpenAPI-3.1-6ba539?logo=openapiinitiative&amp;logoColor=white" alt="OpenAPI 3.1" /></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-server-6f4ee8" alt="Model Context Protocol server" /></a>
-</p>
+A customer wrote to `support@` on Monday. By Friday, everyone on the team had read the email. Nobody had replied.
 
----
+PostAIngang brings email from multiple projects into one inbox. Each conversation becomes a ticket, so you can see who’s handling it, whether you’re waiting for a reply, and what still needs your attention.
 
-## What it is
+## Why the name?
 
-Support for several projects usually ends up in one shared mailbox, or in a helpdesk built for a company ten times the size. `PostAIngang` is the small version: one desk for up to ten projects and a handful of operators, where every project keeps its own sender address, mail design, customer page, permissions and rules.
+*Posteingang* is German for *inbox*. Replace the **ei** with **AI** and you get Post**AI**ngang. It sounds almost the same in German.
 
-The same operations are open to people, scripts and AI agents. The web interface, the REST API and the MCP server run on one set of operations, and what an agent may change is decided per project: under the default `review` policy an agent's changes to configuration, texts and connections are proposals that a person approves, and a project can switch to `direct` when it trusts its agents.
+## One inbox, separate identities
 
-| Part | What it does |
-|------|--------------|
-| Shared desk | Dashboard, project filters, search, tags, response clock, private notes, English and German interface. Web and Apple clients share Inbox, Reminders, Drafts, Resolved, Spam, and Trash. The Drafts folder can also filter by Reply, Internal note, and First email. |
-| Project settings | Customer portal addresses, outbound mail design, and Trash retention per project. The dashboard shows failed and delayed work for managed projects. |
-| Email | IMAP, Cloudflare Email Routing, an HTTPS endpoint or a built-in SMTP receiver in, SMTP or the Cloudflare Email Sending API out, threading, bounces, acknowledgements, junk handling, designed HTML and text mail |
-| New email | Start a ticket from the desk using the project’s outgoing address. Pick a previous contact or enter a new recipient. |
-| Customer portal | A private page per ticket reached through a personal link, with replies that arrive in the desk |
-| REST API | A published [OpenAPI 3.1 definition](docs/api/openapi.json) generated from one route table |
-| Operator workspace API | [Device pairing, cross-project queue, synchronized drafts and optional push](docs/plans/operator-workspace.md) |
-| MCP server | Streamable HTTP with project-scoped bearer tokens; tools come from the same route table |
-| Operations | Versioned configuration, texts and connections that people and agents can edit under the approval policy |
-| Webhooks | Signed events (new ticket, received message, status change, agent draft, proposed change) delivered to endpoints of a project, with retries |
-| Files for agents | Text attachments, the source of a mail and the text of PDF and Office files, read behind a separate right and handed over as untrusted |
-| AI layer | Connections to Anthropic, OpenAI and Google per project, task profiles that are off by default, and one boundary with a daily budget that runs a task |
+You can manage freelance work, personal correspondence, and a volunteer project side by side. Each project keeps its own sender address, email design, customer portal, and permissions.
+
+- **Working on your own?** Start with the next ticket across all projects. Set a reminder for later or pick up an unfinished draft.
+- **Sharing an inbox?** Filter by tickets assigned to you, someone else, or no one. Assign a ticket to a teammate and leave an internal note so they know where to pick up.
+- **Starting a conversation?** Write to a new or existing contact from the project’s address. The first message and subsequent replies stay together in one ticket.
+
+## AI when you need it
+
+Turn a few notes into a reply, revise a draft you’ve already started, or translate a conversation. For example, you can read a customer’s French email in English, draft your answer in English, and review the French translation before sending it.
+
+AI tasks are off by default. Choose a provider, configure prompts, and set daily token budgets for each project and task.
+
+## Run it where you choose
+
+Host PostAIngang on your own infrastructure or with a cloud provider you trust. Use the web interface or connect the Apple app on iPhone, iPad, or Mac. The app can bring projects from multiple servers into one inbox.
+
+Both interfaces support English, German, French, Spanish, Dutch, European Portuguese, Polish, Swedish, and Danish.
+
+[Quick start](#quick-start) · [REST API](docs/api/openapi.json) · [MCP and AI agents](docs/api/agent-guide.md) · [Contributing](CONTRIBUTING.md)
 
 ---
 
