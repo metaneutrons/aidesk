@@ -62,6 +62,7 @@ import { aiWorkStates, stopLevels } from "../domain/agent-work";
 import { areaOf, fromLocation, Settings } from "./settings";
 import { requestSettingsLeave } from "./settings-shell";
 import { Notifications } from "./notifications";
+import { AssignmentFilter } from "./assignment-filter";
 import { ProjectFilter } from "./project-filter";
 import { SavedViews } from "./saved-views";
 import type { SavedView } from "../domain/views";
@@ -774,6 +775,14 @@ export function Desk({
     for (const agent of project.assignmentOptions?.agents ?? [])
       choices.set("agent:" + agent.id, agent.name + " · " + project.name);
   }
+  const seenNames = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const name of choices.values()) {
+    if (seenNames.has(name)) duplicates.add(name);
+    seenNames.add(name);
+  }
+  for (const [key, name] of choices)
+    if (duplicates.has(name)) choices.set(key, name + " · " + key.slice(-5));
   const assignment =
     choices.size && (!pickedAssignment.includes(":") || choices.has(pickedAssignment))
       ? pickedAssignment
@@ -786,6 +795,11 @@ export function Desk({
       person === operator.id
         ? operator.name
         : choices.get(agent ? "agent:" + agent : "user:" + (person ?? ""));
+    const words = name?.split(" · ")[0]?.trim().split(/\s+/) ?? [];
+    const initials = [words[0], words.length > 1 ? words.at(-1) : undefined]
+      .map((word) => word?.[0])
+      .join("")
+      .toUpperCase();
     const label = name
       ? t(agent ? "assignedToAgent" : "assignedTo", { name })
       : agent
@@ -798,7 +812,7 @@ export function Desk({
         {agent ? (
           <Bot size={15} aria-hidden />
         ) : person ? (
-          (name?.trim().slice(0, 1).toUpperCase() ?? "•")
+          initials || "•"
         ) : (
           <UserRoundMinus size={15} aria-hidden />
         )}
@@ -1230,12 +1244,14 @@ export function Desk({
                 <button
                   type="button"
                   className="primary next-ticket"
+                  title={t("operatorNextTicket")}
+                  aria-label={t("operatorNextTicket")}
                   disabled={advancing}
                   onClick={() => {
                     void nextWork(currentTicket.current);
                   }}
                 >
-                  {t("operatorNextTicket")}
+                  <span>{t("operatorNextTicket")}</span>
                   <ArrowRight size={15} aria-hidden />
                 </button>
               )}
@@ -1264,38 +1280,15 @@ export function Desk({
                 <>
                   <ProjectFilter projects={projects} selected={filters} onChange={setFilters} />
                   {listView && choices.size > 0 && (
-                    <select
-                      className="assignment-filter"
-                      aria-label={t("assignmentFilter")}
+                    <AssignmentFilter
+                      choices={choices}
                       value={assignment}
-                      onChange={(event) => {
+                      onChange={(value) => {
                         autoOpened.current = true;
-                        setAssignment(event.target.value);
+                        setAssignment(value);
                         clearTicket(Boolean(selected));
                       }}
-                    >
-                      <option value="">
-                        {t("assignmentFilter")} · {t("filterAll")}
-                      </option>
-                      <option value="mine">{t("assignedMine")}</option>
-                      <option value="unassigned">{t("assigneeNone")}</option>
-                      <option value="others">{t("assignedOthers")}</option>
-                      <option value="agents">{t("assignedAgents")}</option>
-                      {["user:", "agent:"].map((prefix) => (
-                        <optgroup
-                          key={prefix}
-                          label={t(prefix === "user:" ? "assigneePeople" : "assigneeAgents")}
-                        >
-                          {[...choices]
-                            .filter(([key]) => key.startsWith(prefix))
-                            .map(([key, name]) => (
-                              <option key={key} value={key}>
-                                {name}
-                              </option>
-                            ))}
-                        </optgroup>
-                      ))}
-                    </select>
+                    />
                   )}
                   {view !== "draftFolder" && (
                     <SavedViews
@@ -1511,7 +1504,13 @@ export function Desk({
                             value: "overdue",
                             label: t("overdue"),
                             tone: "overdue",
-                            count: sum("overdue"),
+                            ...(!assignment &&
+                            !searching &&
+                            !priorityFilter &&
+                            !categoryFilter &&
+                            !tagFilter
+                              ? { count: sum("overdue") }
+                              : {}),
                           },
                         ]}
                       />
