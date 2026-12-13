@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/metaneutrons/postaingang/compare/v0.29.0...v0.30.0) (2026-12-13)
+
+
+### Features
+
+* rebrand the workspace and API as PostAIngang ([#411](https://github.com/metaneutrons/postaingang/issues/411)) ([3b45330](https://github.com/metaneutrons/postaingang/commit/3b453309c9c85bca8dd1a2be242316a4a59f9b0d))
+
 ## [0.29.0](https://github.com/metaneutrons/aidesk/compare/v0.28.0...v0.29.0) (2026-12-13)
 
 
