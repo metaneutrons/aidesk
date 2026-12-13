@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  Bot,
+  UserRoundMinus,
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
@@ -29,12 +31,18 @@ import { z } from "zod";
 import { MessageActions } from "./message-actions";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
-import { listOrders, ticketSchema, type InboxQuery, type ListOrder } from "../domain/inbox";
+import {
+  listOrders,
+  ticketSchema,
+  type InboxPage,
+  type InboxQuery,
+  type ListOrder,
+} from "../domain/inbox";
 import { readDeskQueue, useDeskQueue } from "./use-desk-queue";
 import { OperatorAttention, TicketBadge } from "./operator-attention";
 import { operatorAttention } from "../domain/operator-attention";
 import type { DeskQueueItem } from "../domain/desk-queue";
-import { useInbox } from "./use-inbox";
+import { fetchPage, useInbox } from "./use-inbox";
 import { calendarOf } from "../domain/business-hours";
 import { responseState } from "../domain/response-clock";
 import type { Locale } from "../domain/locale";
@@ -264,6 +272,10 @@ const conversationSchema = z.object({
 });
 type Ticket = z.infer<typeof ticketSchema>;
 interface Project {
+  assignmentOptions?: {
+    users: { id: string; name: string }[];
+    agents: { id: string; name: string }[];
+  };
   id: string;
   name: string;
   slug: string;
@@ -753,6 +765,46 @@ export function Desk({
     };
   }, [selected, queued, router]);
   const projectById = new Map(projects.map((project) => [project.id, project]));
+  const [pickedAssignment, setAssignment] = useState("");
+  const choices = new Map<string, string>();
+  for (const project of projects) {
+    if (filters.length && !filters.includes(project.id)) continue;
+    for (const person of project.assignmentOptions?.users ?? [])
+      if (person.id !== operator.id) choices.set("user:" + person.id, person.name);
+    for (const agent of project.assignmentOptions?.agents ?? [])
+      choices.set("agent:" + agent.id, agent.name + " · " + project.name);
+  }
+  const assignment =
+    choices.size && (!pickedAssignment.includes(":") || choices.has(pickedAssignment))
+      ? pickedAssignment
+      : "";
+  function assignmentBadge(ticket: Ticket) {
+    if (!choices.size) return null;
+    const person = ticket.assigneeUserId;
+    const agent = ticket.assigneeAgentId;
+    const name =
+      person === operator.id
+        ? operator.name
+        : choices.get(agent ? "agent:" + agent : "user:" + (person ?? ""));
+    const label = name
+      ? t(agent ? "assignedToAgent" : "assignedTo", { name })
+      : agent
+        ? t("assignedAgents")
+        : person
+          ? t("assignedOthers")
+          : t("assigneeNone");
+    return (
+      <span className="assignment-avatar" role="img" aria-label={label} title={label}>
+        {agent ? (
+          <Bot size={15} aria-hidden />
+        ) : person ? (
+          (name?.trim().slice(0, 1).toUpperCase() ?? "•")
+        ) : (
+          <UserRoundMinus size={15} aria-hidden />
+        )}
+      </span>
+    );
+  }
   const searching = search.trim().length >= 2;
   const plainQueue =
     workspaceEnabled &&
@@ -770,6 +822,7 @@ export function Desk({
     search,
     serverTime,
     order,
+    assignment,
   );
   const draftStamp = Object.values(drafts.cache.remote)
     .map((draft) => (draft ? `${draft.id}:${String(draft.version)}` : ""))
@@ -779,6 +832,7 @@ export function Desk({
     filters,
     `${String(serverTime)}:${String(now)}:${draftStamp}`,
     order,
+    assignment,
   );
   const attention = new Map(
     (queue.page?.items ?? []).flatMap((item) =>
@@ -792,22 +846,23 @@ export function Desk({
     : inboxRows.map((ticket) => ({ ticket, draftId: null }));
   const visible = displayed.flatMap((item) => (item.ticket ? [item.ticket] : []));
   const visibleDrafts = plainQueue ? queueItems.filter((item) => !item.ticketId) : [];
-  const localFirstEmails = plainQueue
-    ? Object.entries(drafts.cache.pending).flatMap(([id, pending]) => {
-        if (
-          pending?.write.kind !== "firstEmail" ||
-          pending.discarded ||
-          visibleDrafts.some((entry) => entry.draftId === id)
-        )
-          return [];
-        const { projectId, subject, recipientName, recipientEmail } = pending.write;
-        const project = draftProjects.find((entry) => entry.id === projectId);
-        if (!project || (filters.length > 0 && !filters.includes(projectId))) return [];
-        return [
-          { id, project: projectById.get(projectId), subject, recipientName, recipientEmail },
-        ];
-      })
-    : [];
+  const localFirstEmails =
+    plainQueue && !assignment
+      ? Object.entries(drafts.cache.pending).flatMap(([id, pending]) => {
+          if (
+            pending?.write.kind !== "firstEmail" ||
+            pending.discarded ||
+            visibleDrafts.some((entry) => entry.draftId === id)
+          )
+            return [];
+          const { projectId, subject, recipientName, recipientEmail } = pending.write;
+          const project = draftProjects.find((entry) => entry.id === projectId);
+          if (!project || (filters.length > 0 && !filters.includes(projectId))) return [];
+          return [
+            { id, project: projectById.get(projectId), subject, recipientName, recipientEmail },
+          ];
+        })
+      : [];
   const list = plainQueue ? queue : inbox;
   const pager = list;
   const hasMore = plainQueue ? Boolean(queue.page?.next) : Boolean(inbox.page?.cursor);
@@ -926,6 +981,21 @@ export function Desk({
     setAdvancing(true);
     setQueueError(false);
     try {
+      if (listView && !plainQueue) {
+        let cursor: InboxPage["cursor"] = null;
+        const controller = new AbortController();
+        do {
+          const page = await fetchPage(inbox.query, controller.signal, cursor);
+          const next = page.rows.find((row) => row.id !== excluding);
+          if (next) {
+            select(next.id);
+            return;
+          }
+          cursor = page.cursor;
+        } while (cursor);
+        clearTicket();
+        return;
+      }
       let cursor: string | undefined;
       do {
         const page = await readDeskQueue(queue.query, cursor);
@@ -1156,7 +1226,7 @@ export function Desk({
                   </span>
                 )}
               </span>
-              {workspaceEnabled && view === "inbox" && (
+              {workspaceEnabled && inboxScope && (
                 <button
                   type="button"
                   className="primary next-ticket"
@@ -1193,6 +1263,40 @@ export function Desk({
               {view !== "settings" && view !== "account" && view !== "notifications" && (
                 <>
                   <ProjectFilter projects={projects} selected={filters} onChange={setFilters} />
+                  {listView && choices.size > 0 && (
+                    <select
+                      className="assignment-filter"
+                      aria-label={t("assignmentFilter")}
+                      value={assignment}
+                      onChange={(event) => {
+                        autoOpened.current = true;
+                        setAssignment(event.target.value);
+                        clearTicket(Boolean(selected));
+                      }}
+                    >
+                      <option value="">
+                        {t("assignmentFilter")} · {t("filterAll")}
+                      </option>
+                      <option value="mine">{t("assignedMine")}</option>
+                      <option value="unassigned">{t("assigneeNone")}</option>
+                      <option value="others">{t("assignedOthers")}</option>
+                      <option value="agents">{t("assignedAgents")}</option>
+                      {["user:", "agent:"].map((prefix) => (
+                        <optgroup
+                          key={prefix}
+                          label={t(prefix === "user:" ? "assigneePeople" : "assigneeAgents")}
+                        >
+                          {[...choices]
+                            .filter(([key]) => key.startsWith(prefix))
+                            .map(([key, name]) => (
+                              <option key={key} value={key}>
+                                {name}
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  )}
                   {view !== "draftFolder" && (
                     <SavedViews
                       views={views}
@@ -1295,6 +1399,7 @@ export function Desk({
                 <button
                   className="metric"
                   onClick={() => {
+                    setAssignment("");
                     openMetric("unassigned");
                   }}
                 >
@@ -1397,7 +1502,7 @@ export function Desk({
                         value={view}
                         onChange={(scope) => {
                           if (selected) clearTicket(true);
-                          openMetric(scope);
+                          setView(scope);
                         }}
                         options={[
                           { value: "inbox", label: t("inboxActionable") },
@@ -1594,6 +1699,7 @@ export function Desk({
                                 }}
                               >
                                 <span className="ticket-row-top">
+                                  {assignmentBadge(ticket)}
                                   <strong>{ticket.requesterName}</strong>
                                   <span className={overdue(ticket) ? "urgent-text" : "muted"}>
                                     {age(ticket)}

@@ -13,6 +13,7 @@ export async function GET(request: Request) {
     const result = await readInbox(
       principal,
       inboxQuery.parse({
+        assignment: params.get("assignment") ?? undefined,
         view: params.get("view"),
         sort: params.get("sort") ?? undefined,
         projects: params.getAll("project"),

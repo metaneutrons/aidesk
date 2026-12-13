@@ -10,7 +10,7 @@ import {
 import { cancelAgentRuns, cancelRunsOfAgent, queueAgentRun, takeOver } from "./agent-runs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { signed } from "../domain/profile";
-import { actionsOf, peopleWith } from "./grants";
+import { actionsOf, peopleWith, projectPeople } from "./grants";
 import { notifyKind } from "./notifications";
 import { maxTags, normalizeTag, tagPattern } from "../domain/tags";
 import { supersedeOlder } from "./configuration";
@@ -78,10 +78,66 @@ const id = z.uuid();
 // `archived`: the archived projects are left out ("hide"), listed with the others ("include") or the only ones ("only").
 export type ArchivedFilter = "hide" | "include" | "only";
 const settingsProjectActionSet = new Set<Action>(settingsProjectActions);
+interface AssignmentEntry {
+  id: string;
+  name: string;
+}
+// Readers may see existing assignments on visible tickets. Only people who can
+// reassign work get the full list of eligible people and agents.
+async function assignmentDirectory(principal: Principal, readable: string[]) {
+  const ids = readable.filter((id) => permits(principal, id, "ticket.assign"));
+  const readers = readable.filter((id) => !permits(principal, id, "ticket.assign"));
+  const directory = new Map<string, { users: AssignmentEntry[]; agents: AssignmentEntry[] }>();
+  if (!readable.length) return directory;
+  const [people, bots, existing] = await Promise.all([
+    projectPeople(ids, "ticket.read"),
+    ids.length
+      ? db()
+          .select({
+            projectId: agents.projectId,
+            id: agents.id,
+            name: agents.name,
+            actions: agents.actions,
+            expiresAt: agents.expiresAt,
+          })
+          .from(agents)
+          .where(and(inArray(agents.projectId, ids), eq(agents.active, true)))
+          .orderBy(agents.name)
+      : [],
+    readers.length
+      ? db()
+          .selectDistinct({
+            projectId: tickets.projectId,
+            person: { id: user.id, name: user.name },
+            agent: { id: agents.id, name: agents.name },
+          })
+          .from(tickets)
+          .leftJoin(user, eq(user.id, tickets.assigneeUserId))
+          .leftJoin(agents, eq(agents.id, tickets.assigneeAgentId))
+          .where(
+            and(
+              inArray(tickets.projectId, readers),
+              isNull(tickets.junkAt),
+              isNull(tickets.trashedAt),
+            ),
+          )
+      : [],
+  ]);
+  for (const id of readable) directory.set(id, { users: people.get(id) ?? [], agents: [] });
+  const now = new Date();
+  for (const bot of bots)
+    if (bot.actions.includes("ticket.read") && bot.expiresAt > now)
+      directory.get(bot.projectId)?.agents.push({ id: bot.id, name: bot.name });
+  for (const row of existing) {
+    if (row.person) directory.get(row.projectId)?.users.push(row.person);
+    if (row.agent) directory.get(row.projectId)?.agents.push(row.agent);
+  }
+  return directory;
+}
 export async function listProjects(
   principal: Principal,
   archived: ArchivedFilter = "hide",
-  { includeDraftThreshold = false } = {},
+  { includeAssignments = false, includeDraftThreshold = false } = {},
 ) {
   const allowed = allowedProjectIds(principal);
   if (allowed.length === 0) return [];
@@ -117,12 +173,21 @@ export async function listProjects(
       ),
     )
     .orderBy(projects.name);
+  const readable =
+    includeAssignments && principal.kind === "human"
+      ? rows
+          .filter((row) => !row.archivedAt && permits(principal, row.id, "ticket.read"))
+          .map((row) => row.id)
+      : [];
+  const directory = await assignmentDirectory(principal, readable);
   return Promise.all(
     rows.map(async ({ settings, ...row }) => {
+      const assignmentOptions = directory.get(row.id);
       const { shortLabel, draftThresholdHours } = operatorProjectSettings({ ...row, settings });
       return {
         ...row,
         shortLabel,
+        ...(assignmentOptions ? { assignmentOptions } : {}),
         ...(includeDraftThreshold ? { draftThresholdHours } : {}),
         tagColors: colours.get(row.id) ?? {},
         clock: businessSettingsOf(settings),

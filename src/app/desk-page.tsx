@@ -55,7 +55,7 @@ export async function renderDeskPage(ticketId: string | null, parameters: DeskSe
   }
   const [projectList, settingsProjects, overview, operator, notified, saved, outboundProjects] =
     await Promise.all([
-      listProjects(principal, "hide", { includeDraftThreshold: true }),
+      listProjects(principal, "hide", { includeAssignments: true, includeDraftThreshold: true }),
       listSettingsProjects(principal),
       getOverview(principal),
       operatorInfo(principal),

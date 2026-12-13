@@ -58,6 +58,7 @@ const inboxViewPage = z.object({
   cursor: inboxViewCursor.nullable(),
 });
 const inboxViewQuery = z.object({
+  assignment: inboxQuery.shape.assignment,
   view: inboxView.describe("Which inbox view to read"),
   sort: z.enum(["urgent", "newest"]).default("urgent"),
   project: z.array(z.uuid()).max(50).optional().describe("Limit to these projects"),
@@ -88,12 +89,38 @@ export const TicketsRoutes: Route[] = [
     summary: "Search subject, requester, tags and every message of the authorized tickets",
     access: "ticket.read",
     query: z.object({
+      assignment: inboxQuery.shape.assignment,
+      view: inboxView.optional(),
       q: z.string().min(2).max(100).describe("Text to search for"),
       project: projects,
     }),
     response: list(out.searchHit),
-    run: ({ principal, query }) =>
-      searchTickets(principal, query.get("q"), query.getAll("project")),
+    run: async ({ principal, query }) => {
+      if (query.has("view")) {
+        const page = await readInbox(
+          principal,
+          inboxQuery.parse({
+            view: inboxView.parse(query.get("view")),
+            projects: query.getAll("project"),
+            text: z.string().trim().min(2).max(100).parse(query.get("q")),
+            assignment: query.get("assignment") ?? undefined,
+          }),
+        );
+        return page.rows.map((row) =>
+          out.searchHit.parse({
+            ...row,
+            updatedAt: row.updatedAt.toISOString(),
+            pendingSince: row.pendingSince?.toISOString() ?? null,
+          }),
+        );
+      }
+      return searchTickets(
+        principal,
+        query.get("q"),
+        query.getAll("project"),
+        query.get("assignment") ?? undefined,
+      );
+    },
   },
   {
     id: "tickets.inbox_views",
@@ -107,6 +134,7 @@ export const TicketsRoutes: Route[] = [
     response: inboxViewPage,
     run: async ({ principal, query }) => {
       const input = inboxViewQuery.parse({
+        assignment: query.get("assignment") ?? undefined,
         view: query.get("view"),
         sort: query.get("sort") ?? undefined,
         project: query.getAll("project"),
@@ -116,6 +144,7 @@ export const TicketsRoutes: Route[] = [
       });
       const cursor = input.cursor ? inboxViewCursor.parse(JSON.parse(input.cursor)) : undefined;
       const page = await readInbox(principal, {
+        assignment: input.assignment,
         view: input.view,
         sort: input.sort,
         projects: input.project ?? [],

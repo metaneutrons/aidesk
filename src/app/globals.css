@@ -754,6 +754,7 @@ label {
     font-size: 11px;
 }
 .ticket-row-top strong {
+    flex: 1;
     font-weight: 500;
 }
 .ticket-row-top,
@@ -4114,6 +4115,11 @@ section.notifications {
     .topbar-actions > .new-outbound-mail-trigger {
         order: 2;
     }
+    .topbar-actions > .assignment-filter {
+        order: 3;
+        flex: 1 1 12rem;
+        max-width: 100%;
+    }
     .topbar-actions > .project-filter {
         order: 3;
     }
@@ -4711,6 +4717,7 @@ section.notifications {
     letter-spacing: normal;
 }
 @media (max-width: 900px) {
+    .reading-ticket .assignment-filter,
     .reading-ticket .project-filter,
     .reading-ticket .saved-views {
         display: none;
@@ -4798,4 +4805,19 @@ section.notifications {
     .topbar.reading-ticket {
         gap: 4px;
     }
+}
+
+.assignment-filter {
+    max-width: min(100%, 18rem);
+    min-width: 0;
+}
+.assignment-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 1.45rem;
+    height: 1.45rem;
+    border-radius: 50%;
+    font-size: 0.72rem;
+    font-weight: 650;
+    background: color-mix(in srgb, currentColor 10%, transparent);
 }

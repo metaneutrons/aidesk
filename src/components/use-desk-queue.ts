@@ -59,8 +59,10 @@ export function useDeskQueue(
   projects: string[],
   revision: string | number,
   order: ListOrder = "urgent",
+  assignment = "",
 ) {
   const params = new URLSearchParams(projects.map((id) => ["project", id]));
+  if (assignment) params.set("assignment", assignment);
   if (order === "newest") params.set("sort", order);
   const query = params.toString();
   const key = query;

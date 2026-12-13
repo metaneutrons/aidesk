@@ -13,6 +13,8 @@ export const queueItemSchema = z.object({
   projectId: z.uuid(),
   shortLabel: z.string(),
   color: z.string(),
+  assigneeUserId: z.string().nullable().optional(),
+  assigneeAgentId: z.string().nullable().optional(),
   ticketId: z.uuid().nullable(),
   ticketNumber: z.number().int().nullable(),
   draftId: z.uuid().nullable(),

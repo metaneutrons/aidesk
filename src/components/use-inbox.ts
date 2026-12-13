@@ -15,7 +15,7 @@ type Load =
   | { key: string; state: "loading" | "error" }
   | ({ key: string; state: "ready" } & { page: Page; depth: number });
 
-async function fetchPage(query: string, signal: AbortSignal, cursor?: Page["cursor"]) {
+export async function fetchPage(query: string, signal: AbortSignal, cursor?: Page["cursor"]) {
   const params = new URLSearchParams(query);
   if (cursor) params.set("cursor", JSON.stringify(cursor));
   const response = await fetch(`/api/desk/inbox?${params.toString()}`, { signal });
@@ -32,6 +32,7 @@ export function useInbox(
   search: string,
   revision: number,
   order: ListOrder = "urgent",
+  assignment = "",
 ) {
   const params = new URLSearchParams();
   if (view) params.set("view", view);
@@ -39,6 +40,7 @@ export function useInbox(
   if (tag) params.set("tag", tag);
   if (priority) params.set("priority", priority);
   if (category) params.set("category", category);
+  if (assignment) params.set("assignment", assignment);
   if (order === "newest") params.set("sort", order);
   if (search.trim()) params.set("q", search.trim());
   const query = params.toString();
@@ -167,6 +169,7 @@ export function useInbox(
   }
   return {
     page,
+    query,
     facets: facets?.scope === scope ? facets : null,
     state: current?.state ?? "loading",
     loadingMore,

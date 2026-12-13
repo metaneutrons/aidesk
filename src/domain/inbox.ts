@@ -9,7 +9,16 @@ export const listOrders = ["urgent", "newest"] as const;
 export const listOrder = z.enum(listOrders);
 export type ListOrder = z.infer<typeof listOrder>;
 
+export const assignmentFilter = z.union([
+  z.enum(["mine", "others", "agents", "unassigned"]),
+  z.string().regex(/^user:.{1,256}$/),
+  z
+    .string()
+    .regex(/^agent:[0-9a-f-]{36}$/i)
+    .refine((value) => z.uuid().safeParse(value.slice(6)).success),
+]);
 export const inboxQuery = z.object({
+  assignment: assignmentFilter.optional(),
   view: z.enum([...viewLists, "unassigned", "remindersDue"]),
   sort: listOrder.default("urgent"),
   projects: z.array(z.uuid()).max(50),
