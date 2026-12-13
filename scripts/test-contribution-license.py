@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import runpy
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -218,6 +219,16 @@ class ContributionLicenceTests(unittest.TestCase):
         )
         self.assertTrue(check(pr("alice", [c]), [c], [other]))
         self.assertEqual(check(pr("alice", [c]), [c], [other, acceptance("alice")]), [])
+
+    def test_instructions_match_published_terms(self):
+        root = Path(__file__).resolve().parents[1]
+        for name in ("CONTRIBUTING.md", "CONTRIBUTION-LICENSE.md", "CONTRIBUTION-LICENSE.de.md"):
+            self.assertIn(DECLARATION, (root / name).read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as folder:
+            summary = Path(folder) / "summary.md"
+            with patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": str(summary)}):
+                CHECKER["show_instructions"]("metaneutrons/postaingang")
+            self.assertEqual(summary.read_text(encoding="utf-8").splitlines().count(DECLARATION), 1)
 
     def test_status_carries_the_v1_context(self):
         publish = CHECKER["publish"]

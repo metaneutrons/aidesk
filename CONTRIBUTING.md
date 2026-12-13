@@ -18,6 +18,9 @@ through reviewed plan changes, not a duplicated checklist in issue bodies.
 
 ## Contribution licence
 
+PostAIngang was previously called **aidesk**. The published v1 licence uses
+that name. The repository and acceptance text remain the same.
+
 You license your contributions to everyone under
 [Apache-2.0](LICENSES/Apache-2.0.txt) and retain your copyright. Apache-2.0
 allows reuse under its terms, including in proprietary products. The project
