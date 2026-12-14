@@ -550,9 +550,18 @@ test("filters draft kinds and opens an exact copy in the conversation editor", a
     const waiting = inboxViews.getByRole("button", { name: "Waiting", exact: true });
     await expect(actionable).toHaveAttribute("aria-pressed", "true");
     await expect(actionable.locator(".selectable-badge-check svg")).toBeVisible();
+    const labelPosition = () =>
+      actionable.locator(".selectable-badge-label").evaluate((label) => {
+        const { x, width } = label.getBoundingClientRect();
+        const badge = label.closest("button")!.getBoundingClientRect();
+        return { x, width, offset: x + width / 2 - (badge.x + badge.width / 2) };
+      });
+    const selectedPosition = await labelPosition();
+    expect(selectedPosition.offset).toBeCloseTo(0, 0);
     await overdue.click();
     await expect(overdue).toHaveAttribute("aria-pressed", "true");
     await expect(actionable).toHaveAttribute("aria-pressed", "false");
+    expect(await labelPosition()).toEqual(selectedPosition);
     await waiting.click();
     await expect(waiting).toHaveAttribute("aria-pressed", "true");
     await actionable.click();
