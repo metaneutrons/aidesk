@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.3](https://github.com/metaneutrons/postaingang/compare/v0.32.2...v0.32.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* collapse the ticket header and reply editor independently ([#429](https://github.com/metaneutrons/postaingang/issues/429)) ([7a78d35](https://github.com/metaneutrons/postaingang/commit/7a78d352ccc4ccf97a67fec6f78356ad8b1e86e1))
+
 ## [0.32.2](https://github.com/metaneutrons/postaingang/compare/v0.32.1...v0.32.2) (2026-12-14)
 
 
