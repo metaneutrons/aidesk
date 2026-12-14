@@ -1321,6 +1321,7 @@ export function Desk({
               initialTopic={entry?.topic ?? null}
               initialProject={entry?.project ?? null}
               workspaceEnabled={workspaceEnabled}
+              onAssignmentColorsChanged={refreshTicket}
             />
           ) : view === "overview" ? (
             <section className="overview">
@@ -1889,19 +1890,7 @@ export function Desk({
                             assignee={conversation.assignee}
                             aiWork={conversation.aiWork}
                             canAssign={conversation.actions.includes("ticket.assign")}
-                            onChanged={() => {
-                              void fetch(`/api/v1/tickets/${conversation.ticket.id}`)
-                                .then(async (response) => {
-                                  if (response.ok)
-                                    setConversation(
-                                      conversationSchema.parse(await response.json()),
-                                    );
-                                })
-                                .catch(() => undefined);
-                              transition(() => {
-                                router.refresh();
-                              });
-                            }}
+                            onChanged={refreshTicket}
                           />
                         )}
                         <p id="ticket-requester" hidden={headerCompact}>

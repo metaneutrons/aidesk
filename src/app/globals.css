@@ -5093,6 +5093,7 @@ section.notifications {
 .assignment-badge {
     position: relative;
     display: inline-flex;
+    flex-direction: row;
     align-items: center;
     gap: 8px;
     box-sizing: border-box;

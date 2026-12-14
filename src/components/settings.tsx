@@ -165,6 +165,7 @@ export function Settings({
   initialTopic,
   initialProject,
   workspaceEnabled,
+  onAssignmentColorsChanged,
 }: {
   // The account of the person, or the settings of the workspace and the projects.
   area: SettingsArea;
@@ -178,6 +179,7 @@ export function Settings({
   initialTopic: string | null;
   initialProject: string | null;
   workspaceEnabled: boolean;
+  onAssignmentColorsChanged: () => void;
 }) {
   const t = useTranslations();
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -440,6 +442,7 @@ export function Settings({
               send={send}
               act={act}
               load={load}
+              onAssignmentColorsChanged={onAssignmentColorsChanged}
             />
           </>
         );

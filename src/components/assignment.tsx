@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { Bot, ChevronDown, UserRoundMinus } from "lucide-react";
 import { z } from "zod";
 import type { AiWorkState, StopLevel } from "../domain/agent-work";
-import { operatorColor } from "../domain/operator-color";
 import { assignmentAvatarStyle, assignmentInitials } from "./assignment-avatar";
 // Who has a ticket, the state of the AI work on it, and what a person who may assign can do:
 // hand the ticket to somebody else, or stop and resume the managed agent on this ticket.
@@ -21,13 +20,7 @@ export interface AiWorkView {
   stoppedBy: StopLevel | null;
 }
 const assignees = z.object({
-  users: z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      color: operatorColor.nullable().optional(),
-    }),
-  ),
+  users: z.array(z.object({ id: z.string(), name: z.string() })),
   agents: z.array(z.object({ id: z.string(), name: z.string(), managed: z.boolean() })),
 });
 type Choices = z.infer<typeof assignees>;

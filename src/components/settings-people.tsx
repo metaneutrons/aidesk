@@ -41,6 +41,7 @@ export function People({
   send,
   act,
   load,
+  onAssignmentColorsChanged,
 }: {
   people: Person[] | null;
   loadFailed: boolean;
@@ -54,6 +55,7 @@ export function People({
   send: (path: string, body?: object) => Promise<Response>;
   act: (request: Promise<Response>, after: () => Promise<void>) => Promise<void>;
   load: () => Promise<void>;
+  onAssignmentColorsChanged: () => void;
 }) {
   const t = useTranslations();
   const [name, setName] = useState("");
@@ -81,6 +83,7 @@ export function People({
       Object.fromEntries(Object.entries(current).filter(([id]) => id !== person.id)),
     );
     await load();
+    onAssignmentColorsChanged();
     setSavingColor(null);
   };
   const saveGrant = (person: Person, projectId: string, next: Action[]) => {
