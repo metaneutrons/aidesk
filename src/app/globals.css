@@ -1176,7 +1176,7 @@ label {
     border-color: var(--accent);
     background: var(--accent-soft);
 }
-.login-option:has(.login-apple, .login-microsoft) {
+.login-option:has(.login-apple, .login-microsoft, .login-google) {
     /* Preserve contrast for the supplied full-colour and black-on-white marks. */
     background: white;
     color: #141414;
@@ -1186,6 +1186,11 @@ label {
     width: 30px;
     height: 42px;
     margin: -8px -5px;
+}
+.login-google {
+    background: url("./login/icons/google.svg") center / 40px 40px no-repeat;
+    width: 20px;
+    height: 20px;
 }
 .login-microsoft {
     background: url("./login/icons/microsoft.svg") center / contain no-repeat;

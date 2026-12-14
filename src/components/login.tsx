@@ -22,6 +22,8 @@ function providerPresentation(id: string) {
     case "entra-id":
     case "azure-ad":
       return { name: "Microsoft", icon: <span aria-hidden className="login-microsoft" /> };
+    case "google":
+      return { name: "Google", icon: <span aria-hidden className="login-google" /> };
     case "kanidm":
       return { name: "Kanidm", icon: <ShieldCheck size={19} aria-hidden /> };
     default:
