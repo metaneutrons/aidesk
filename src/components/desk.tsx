@@ -1,6 +1,6 @@
 "use client";
 import { Wordmark } from "./wordmark";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -20,6 +20,8 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PanelTopClose,
+  PanelTopOpen,
   Search,
   Settings as SettingsIcon,
   FileText,
@@ -28,7 +30,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { z } from "zod";
-import { MessageActions } from "./message-actions";
+import { MessageActions, senderChecksSchema } from "./message-actions";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
 import {
@@ -72,7 +74,6 @@ import { readPreference, writePreference } from "./ticket-draft";
 import { trashEntry } from "../domain/trash";
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
-import { checkFailures, checkMethods, checkReasons } from "./check-reasons";
 import { Trash } from "./trash";
 import { Tags } from "./tags";
 import { formatMailbox, TicketComposer } from "./ticket-composer";
@@ -115,25 +116,7 @@ const messageSchema = z.object({
   parserMarkdown: z.string().nullable(),
   junkCheck: z.enum(["clean", "uncertain", "failed"]).nullable(),
   // Older servers do not send the checks; they count as none.
-  checks: z
-    .object({
-      verdict: z.string(),
-      reasons: z.array(z.string()),
-      failed: z.boolean(),
-      results: z.array(
-        z.object({
-          source: z.string(),
-          verdict: z.string(),
-          result: z.string().nullable(),
-          by: z.string().nullable(),
-          failure: z.string().nullable(),
-          score: z.number().nullable().optional(),
-          symbols: z.array(z.string()).optional(),
-        }),
-      ),
-    })
-    .nullable()
-    .optional(),
+  checks: senderChecksSchema.nullish(),
   attachments: z.array(
     z.object({
       id: z.uuid(),
@@ -186,58 +169,6 @@ function formatSize(size: number, locale: string): string {
     unitDisplay: "short",
     maximumFractionDigits: 1,
   }).format(value);
-}
-// What the checks of the inbound connection found about a customer's mail: a line when they marked
-// it, recorded a failure or could not run, and the result of every check on request.
-function SenderChecks({
-  checks,
-}: {
-  checks: NonNullable<z.infer<typeof messageSchema>["checks"]>;
-}) {
-  const t = useTranslations();
-  const reasons = checks.reasons
-    .map((code) => {
-      const key = checkReasons[code];
-      return key ? t(key) : code;
-    })
-    .join("; ");
-  const marked = ["suspect", "spam", "reject"].includes(checks.verdict);
-  const failureText = (code: string) => {
-    const key = checkFailures[code];
-    return key ? t(key) : code;
-  };
-  return (
-    <>
-      {marked && <small className="attention">{t("checksMarked", { reasons })}</small>}
-      {!marked && reasons && <small className="muted">{t("checksRecorded", { reasons })}</small>}
-      {checks.failed && <small className="attention">{t("checksFailed")}</small>}
-      <details>
-        <summary className="muted">{t("checksDetails")}</summary>
-        <ul className="check-results">
-          {checks.results.map((entry) => (
-            <li key={entry.source}>
-              {entry.failure
-                ? t("checksResultFailed", {
-                    method: checkMethods[entry.source] ?? entry.source,
-                    failure: failureText(entry.failure),
-                  })
-                : typeof entry.score === "number"
-                  ? t("checksScore", {
-                      method: checkMethods[entry.source] ?? entry.source,
-                      score: entry.score.toFixed(1),
-                      rules: (entry.symbols ?? []).join(", ") || "–",
-                    })
-                  : t("checksResult", {
-                      method: checkMethods[entry.source] ?? entry.source,
-                      result: entry.result ?? "none",
-                      by: entry.by ?? "PostAIngang",
-                    })}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </>
-  );
 }
 const refusals: Record<string, string> = {
   attachment_type_blocked: "attachmentTypeBlocked",
@@ -349,6 +280,15 @@ type View =
   // The account of the person (profile, notifications, sign-in): behind their entry at the bottom of the menu.
   | "account";
 
+const roomyConversation = "(min-width: 901px) and (min-height: 1101px)";
+function watchConversationSize(change: () => void) {
+  const size = window.matchMedia(roomyConversation);
+  size.addEventListener("change", change);
+  return () => {
+    size.removeEventListener("change", change);
+  };
+}
+
 function hasTicketList(view: View): view is InboxQuery["view"] {
   return (
     view !== "draftFolder" &&
@@ -442,7 +382,13 @@ export function Desk({
   const [unreadNotifications, setUnreadNotifications] = useState(initialUnread);
   const folderNavigation = useDeskNavigation();
   // On a narrow screen the details of a ticket (assignee, tags, reminder, link) are closed until asked for.
-  const [inspector, setInspector] = useState(false);
+  const [inspectorPreference, setInspector] = useState<boolean | null>(null);
+  const roomy = useSyncExternalStore(
+    watchConversationSize,
+    () => window.matchMedia(roomyConversation).matches,
+    () => false,
+  );
+  const [collapsedHeader, setCollapsedHeader] = useState<string | null>(null);
   const pane = usePaneLayout();
   const listView = hasTicketList(view);
   const canViewWorkHealth = viewerGrants.some(
@@ -551,6 +497,8 @@ export function Desk({
   // Waiting longest first, or the newest arrival first.
   const [order, setOrder] = useState<ListOrder>("urgent");
   const [selected, setSelected] = useState(initialTicketId);
+  const headerCompact = selected !== null && collapsedHeader === selected;
+  const inspector = !headerCompact && (inspectorPreference ?? roomy);
   const [openDraft, setOpenDraft] = useState<{ id: string; stamp: number } | null>(null);
   const autoOpened = useRef(
     Boolean(initialTicketId ?? initialSettings ?? (start && start.list !== "inbox")),
@@ -877,6 +825,8 @@ export function Desk({
           ];
         })
       : [];
+  const listHasEntries =
+    visible.length > 0 || visibleDrafts.length > 0 || localFirstEmails.length > 0;
   const list = plainQueue ? queue : inbox;
   const pager = list;
   const hasMore = plainQueue ? Boolean(queue.page?.next) : Boolean(inbox.page?.cursor);
@@ -1655,11 +1605,13 @@ export function Desk({
                       </div>
                     ) : (
                       <>
-                        <div className="list-heading" role={searching ? "status" : undefined}>
-                          {searching && !inbox.page?.cursor
-                            ? t("filteredSearchResults", { count: visible.length })
-                            : t("ticketCount", { count: visible.length + visibleDrafts.length })}
-                        </div>
+                        {listHasEntries && (
+                          <div className="list-heading" role={searching ? "status" : undefined}>
+                            {searching && !inbox.page?.cursor
+                              ? t("filteredSearchResults", { count: visible.length })
+                              : t("ticketCount", { count: visible.length + visibleDrafts.length })}
+                          </div>
+                        )}
                         {displayed.map((entry) => {
                           if (!entry.ticket) {
                             if (!("draftSubject" in entry) || !entry.draftId) return null;
@@ -1785,22 +1737,23 @@ export function Desk({
                             </div>
                           );
                         })}
-                        {visible.length === 0 &&
-                          visibleDrafts.length === 0 &&
-                          localFirstEmails.length === 0 && (
-                            <div className="empty">
-                              <Inbox size={24} />
-                              <h3>
-                                {t(
-                                  searching
-                                    ? "noSearchResults"
-                                    : plainQueue
-                                      ? "inboxCaughtUp"
-                                      : "noTickets",
-                                )}
-                              </h3>
-                            </div>
-                          )}
+                        {!listHasEntries && (
+                          <div
+                            className="empty ticket-list-empty"
+                            role={searching ? "status" : undefined}
+                          >
+                            <Inbox aria-hidden />
+                            <h3>
+                              {t(
+                                searching
+                                  ? "noSearchResults"
+                                  : plainQueue
+                                    ? "inboxCaughtUp"
+                                    : "noTickets",
+                              )}
+                            </h3>
+                          </div>
+                        )}
                         {hasMore && (
                           <div className="list-more">
                             {pager.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
@@ -1842,9 +1795,9 @@ export function Desk({
                   <div className="empty">{t("loading")}</div>
                 ) : conversation ? (
                   <>
-                    <header className="conversation-header">
-                      {backToList}
-                      <div>
+                    <header className="conversation-header" data-compact={headerCompact}>
+                      <div className="conversation-toolbar">
+                        {backToList}
                         <div className="eyebrow">
                           <TicketBadge
                             project={projectById.get(conversation.ticket.projectId)}
@@ -1858,52 +1811,73 @@ export function Desk({
                             }
                           />
                         </div>
-                        <h2>{conversation.ticket.subject}</h2>
-                        <p>
+                        <span className="status-badge">
+                          {t(conversation.ticket.junkAt ? "junk" : conversation.ticket.status)}
+                        </span>
+                        <TicketQuickActions
+                          key={conversation.ticket.id}
+                          ticket={conversation.ticket}
+                          canClose={
+                            conversation.ticket.status !== "resolved" &&
+                            !conversation.ticket.junkAt &&
+                            conversation.actions.includes("ticket.resolve")
+                          }
+                          canReopen={
+                            conversation.ticket.status === "resolved" &&
+                            !conversation.ticket.junkAt &&
+                            conversation.actions.includes("ticket.resolve")
+                          }
+                          canTrash={
+                            !conversation.ticket.junkAt &&
+                            conversation.actions.includes("data.erase")
+                          }
+                          onClosed={() => {
+                            refreshTicket(conversation.ticket.id);
+                          }}
+                          onTrashed={() => {
+                            ticketRemoved(conversation.ticket.id);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="secondary inspector-toggle"
+                          aria-expanded={inspector}
+                          aria-controls="ticket-inspector"
+                          onClick={() => {
+                            setCollapsedHeader(null);
+                            setInspector(!inspector);
+                          }}
+                        >
+                          {t("ticketDetails")}
+                          <ChevronDown size={14} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-button ticket-header-toggle"
+                          aria-label={t("ticketHeader")}
+                          title={t("ticketHeader")}
+                          aria-expanded={!headerCompact}
+                          aria-controls="ticket-requester ticket-inspector"
+                          onClick={() => {
+                            setCollapsedHeader(headerCompact ? null : conversation.ticket.id);
+                          }}
+                        >
+                          {headerCompact ? (
+                            <PanelTopOpen size={16} aria-hidden />
+                          ) : (
+                            <PanelTopClose size={16} aria-hidden />
+                          )}
+                        </button>
+                      </div>
+                      <div className="conversation-subject">
+                        <h2 title={conversation.ticket.subject}>{conversation.ticket.subject}</h2>
+                        <p id="ticket-requester" hidden={headerCompact}>
                           {formatMailbox({
                             name: conversation.ticket.requesterName,
                             address: conversation.ticket.requesterEmail,
                           })}
                         </p>
                       </div>
-                      <span className="status-badge">
-                        {t(conversation.ticket.junkAt ? "junk" : conversation.ticket.status)}
-                      </span>
-                      <TicketQuickActions
-                        key={conversation.ticket.id}
-                        ticket={conversation.ticket}
-                        canClose={
-                          conversation.ticket.status !== "resolved" &&
-                          !conversation.ticket.junkAt &&
-                          conversation.actions.includes("ticket.resolve")
-                        }
-                        canReopen={
-                          conversation.ticket.status === "resolved" &&
-                          !conversation.ticket.junkAt &&
-                          conversation.actions.includes("ticket.resolve")
-                        }
-                        canTrash={
-                          !conversation.ticket.junkAt && conversation.actions.includes("data.erase")
-                        }
-                        onClosed={() => {
-                          refreshTicket(conversation.ticket.id);
-                        }}
-                        onTrashed={() => {
-                          ticketRemoved(conversation.ticket.id);
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="secondary inspector-toggle"
-                        aria-expanded={inspector}
-                        aria-controls="ticket-inspector"
-                        onClick={() => {
-                          setInspector(!inspector);
-                        }}
-                      >
-                        {t("ticketDetails")}
-                        <ChevronDown size={14} aria-hidden />
-                      </button>
                       <div
                         id="ticket-inspector"
                         className={`ticket-tools${inspector ? " open" : ""}`}
@@ -2034,6 +2008,7 @@ export function Desk({
                       </div>
                     </header>
                     <div
+                      id="ticket-messages"
                       className="message-list"
                       ref={messageList}
                       onScroll={(event) => {
@@ -2081,8 +2056,7 @@ export function Desk({
                             (message.extraction === "ai" ||
                               message.extractionFailure !== null ||
                               message.junkCheck === "uncertain" ||
-                              message.junkCheck === "failed" ||
-                              !!message.checks) && (
+                              message.junkCheck === "failed") && (
                               <div className="message-checks">
                                 {message.extraction === "ai" && (
                                   <details>
@@ -2105,7 +2079,6 @@ export function Desk({
                                     )}
                                   </small>
                                 )}
-                                {message.checks && <SenderChecks checks={message.checks} />}
                               </div>
                             )}
                           {message.authorType !== "system" && (

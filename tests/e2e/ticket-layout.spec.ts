@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "./fixtures";
-// Quick actions stay in the header. The rest of the tools collapse behind Details on lower screens.
+// Quick actions stay in the header. Extended tools open on request.
 test("keeps the composer in view on a low screen and opens the tools on request", async ({
   page,
   desk,
@@ -97,12 +97,45 @@ test("separates the message list from the composer and keeps the send actions to
   }
 });
 
-test("shows the tools at once on a very high screen", async ({ page, desk, signIn }) => {
+test("allows collapsing the details on a tall screen", async ({ page, desk, signIn }) => {
   await page.setViewportSize({ width: 1440, height: 1200 });
   await signIn();
-  await page.goto(`/?ticket=${desk.projects.alpha.tickets[0]}`);
-  await expect(page.getByRole("button", { name: "Create portal link" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Details", exact: true })).toBeHidden();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  const portal = page.getByRole("button", { name: "Create portal link" });
+  await expect(portal).toBeVisible();
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await details.click();
+  await expect(portal).toBeHidden();
+});
+
+test("collapses the ticket header and composer independently", async ({ page, desk, signIn }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn();
+  await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
+  const heading = page.locator(".conversation-header");
+  const subject = heading.getByRole("heading", { level: 2 });
+  const messages = page.getByRole("region", { name: "Messages" });
+  const headerToggle = page.getByRole("button", { name: "Ticket header", exact: true });
+  const editorToggle = page.getByRole("button", { name: "Reply editor", exact: true });
+  const editor = page.locator(".conversation .composer textarea");
+  await editor.fill("Draft retained while reading and writing");
+  const original = await heading.boundingBox();
+  await headerToggle.click();
+  await expect(headerToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(subject).toBeVisible();
+  await expect(messages).toBeVisible();
+  expect((await heading.boundingBox())?.height).toBeLessThan(original?.height ?? 0);
+  await editorToggle.click();
+  await expect(editorToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(editor).toBeHidden();
+  await expect(messages).toBeVisible();
+  await headerToggle.click();
+  await expect(headerToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(editor).toBeHidden();
+  await editorToggle.click();
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveValue("Draft retained while reading and writing");
 });
 
 test("reads long messages from the beginning in the split and compact layouts", async ({

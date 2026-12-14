@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Languages, Send, Sparkles, Undo2 } from "lucide-react";
+import { ChevronDown, Languages, Send, Sparkles, Undo2 } from "lucide-react";
 import { z } from "zod";
 import type { Action } from "../domain/permissions";
 import type { useWorkspaceTicketDraft } from "./use-workspace-ticket-draft";
@@ -89,6 +89,8 @@ export function TicketComposer({
   place.current.draft = draft;
   const editor = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
+  const bodyId = useId();
+  const [collapsed, setCollapsed] = useState(false);
   const [suggestion, setSuggestion] = useState<
     (CompositionSuggestion & { revision: number; internal: boolean; truncated?: boolean }) | null
   >(null);
@@ -339,293 +341,321 @@ export function TicketComposer({
       }}
     >
       <div className="compose-tabs">
-        {conversation.actions.includes("ticket.reply") && (
-          <button
-            type="button"
-            className={!internal && !composer.needsAudience ? "active" : ""}
-            aria-pressed={!internal && !composer.needsAudience}
-            onClick={() => {
-              composer.setAudience("reply");
-              setUndo(null);
-              setUndoLanguage(null);
-              setAssistNote(null);
-              setSuggestion(null);
-            }}
-          >
-            {t("reply")}
-          </button>
+        {collapsed ? (
+          <span>{t(internal ? "note" : "reply")}</span>
+        ) : (
+          <>
+            {conversation.actions.includes("ticket.reply") && (
+              <button
+                type="button"
+                className={!internal && !composer.needsAudience ? "active" : ""}
+                aria-pressed={!internal && !composer.needsAudience}
+                onClick={() => {
+                  composer.setAudience("reply");
+                  setUndo(null);
+                  setUndoLanguage(null);
+                  setAssistNote(null);
+                  setSuggestion(null);
+                }}
+              >
+                {t("reply")}
+              </button>
+            )}
+            {conversation.actions.includes("ticket.note") && (
+              <button
+                type="button"
+                className={internal ? "active" : ""}
+                aria-pressed={internal && !composer.needsAudience}
+                onClick={() => {
+                  composer.setAudience("note");
+                  setUndo(null);
+                  setUndoLanguage(null);
+                  setAssistNote(null);
+                  setSuggestion(null);
+                }}
+              >
+                {t("note")}
+              </button>
+            )}
+          </>
         )}
-        {conversation.actions.includes("ticket.note") && (
-          <button
-            type="button"
-            className={internal ? "active" : ""}
-            aria-pressed={internal && !composer.needsAudience}
-            onClick={() => {
-              composer.setAudience("note");
-              setUndo(null);
-              setUndoLanguage(null);
-              setAssistNote(null);
-              setSuggestion(null);
-            }}
-          >
-            {t("note")}
-          </button>
-        )}
+        <button
+          type="button"
+          className="icon-button composer-toggle"
+          aria-label={t("replyEditor")}
+          title={t("replyEditor")}
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          onClick={() => {
+            if (!collapsed) setFocused(false);
+            setCollapsed(!collapsed);
+          }}
+        >
+          <ChevronDown size={16} aria-hidden />
+        </button>
       </div>
       {composer.needsAudience && <p role="status">{t("draftChooseAudience")}</p>}
       {composer.status === "offline" && <p role="status">{t("operatorDraftOffline")}</p>}
       {composer.storageUnavailable && <p role="status">{t("operatorDraftStorageUnavailable")}</p>}
-      {composer.copies.length > 1 && (
-        <label className="operator-draft-picker">
-          {t("operatorDraftCopy")}
-          <select
-            value={composer.activeDraft ?? ""}
-            disabled={sending || assisting || translating}
-            onChange={(event) => {
-              composer.chooseCopy(event.target.value);
-              setUndo(null);
-              setAssistNote(null);
-              setSuggestion(null);
-            }}
-          >
-            {composer.copies.map((copy, index) => (
-              <option key={copy.id} value={copy.id}>
-                {t("operatorDraftCopyOption", {
-                  number: index + 1,
-                  text: copy.text.trim().replace(/\s+/g, " ").slice(0, 60) || "—",
-                })}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {composer.conflict && composer.resolve && (
-        <OperatorDraftConflict remote={composer.conflict} resolve={composer.resolve} />
-      )}
-      {workspaceEnabled && (
-        <CompositionTools
-          input={editor}
-          text={draft}
-          disabled={!canWrite || sending || assisting || !composer.ready || composer.needsAudience}
-          focused={focused}
-          onFocusMode={() => {
-            setFocused(!focused);
-          }}
-          edit={editDraft}
-        />
-      )}
-      <textarea
-        ref={editor}
-        aria-label={t(internal ? "composeNote" : "compose")}
-        placeholder={t(internal ? "composeNote" : "compose")}
-        value={draft}
-        onChange={(event) => {
-          editDraft(event.target.value);
-        }}
-        rows={3}
-        readOnly={!composer.ready || composer.needsAudience || assisting || translating || sending}
-      />
-      {internal && (
-        <MentionPicker
-          key={conversation.ticket.id}
-          ticketId={conversation.ticket.id}
-          selfId={operatorId}
-          chosen={mentions}
-          disabled={sending || assisting || translating}
-          onAdd={composer.addMention}
-          onRemove={composer.removeMention}
-        />
-      )}
-      {suggestion?.revision === conversation.ticket.revision &&
-        suggestion.internal === internal && (
-          <DraftSuggestion
-            suggestion={suggestion}
-            text={draft}
-            onDismiss={() => {
-              setSuggestion(null);
-            }}
-            onApply={(value) => {
-              setUndo(draft);
-              setUndoLanguage(translatedLanguage);
-              editDraft(value);
-              setTranslatedLanguage(null);
-              setAssistNote(suggestion.truncated ? "assistTruncated" : "assistDone");
-              setSuggestion(null);
-            }}
-          />
-        )}
-      <div className="assist-row">
-        {!internal && conversation.actions.includes("ticket.reply") && (
-          <CannedPicker
-            key={conversation.ticket.id}
-            ticketId={conversation.ticket.id}
-            disabled={assisting || translating || sending || composer.needsAudience}
-            onPick={(text) => {
-              setUndo(draft);
-              setUndoLanguage(translatedLanguage);
-              setTranslatedLanguage(null);
-              editDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
-              setAssistNote(null);
-            }}
-          />
-        )}
-        <details className="assist-prompt">
-          <summary>{t("assistInstruction")}</summary>
-          <input
-            type="text"
-            aria-label={t("assistInstruction")}
-            placeholder={t("assistInstructionPlaceholder")}
-            maxLength={assistLimits.instruction}
-            value={instruction}
-            onChange={(event) => {
-              setInstruction(event.target.value);
-            }}
-          />
-        </details>
-        <button
-          type="button"
-          disabled={assisting || sending || !composer.ready || composer.needsAudience || !canWrite}
-          onClick={() => {
-            void assist();
-          }}
-        >
-          <Sparkles size={14} />
-          {t(assisting ? "assistWorking" : "assistButton")}
-        </button>
-        {workspaceEnabled && draft.trim() && (
-          <button
-            type="button"
-            disabled={assisting || translating || sending || !canWrite}
-            onClick={() => {
-              void assist(true);
-            }}
-          >
-            <Sparkles size={14} aria-hidden />
-            {t("operatorRewrite")}
-          </button>
-        )}
-        {!internal && prepared && (
-          <button
-            type="button"
-            disabled={!canWrite || assisting || sending}
-            onClick={() => {
-              setSuggestion({
-                original: draft,
-                replacement: prepared,
-                revision: conversation.ticket.revision,
-                internal,
-              });
-            }}
-          >
-            {t("operatorPreparedSuggestion")}
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={
-            translating ||
-            assisting ||
-            sending ||
-            !composer.ready ||
-            composer.needsAudience ||
-            !draft.trim() ||
-            !draftTranslationLanguage ||
-            !canWrite
-          }
-          onClick={() => {
-            void translateDraft();
-          }}
-        >
-          <Languages size={14} />
-          {translating
-            ? t("translateDraftWorking")
-            : t("translateDraftButton", {
-                language:
-                  new Intl.DisplayNames(initialLocale, { type: "language" }).of(
-                    draftTranslationLanguage ?? incomingLanguage,
-                  ) ??
-                  draftTranslationLanguage ??
-                  incomingLanguage,
-              })}
-        </button>
-        {!draftTranslationLanguage && (
-          <small className="attention" role="status">
-            {t("translateDraftLanguageUnavailable")}
-          </small>
-        )}
-        <label className="assist-knowledge">
-          <input
-            type="checkbox"
-            checked={useKnowledge}
-            onChange={(event) => {
-              setUseKnowledge(event.target.checked);
-            }}
-          />
-          {t("assistKnowledge")}
-        </label>
-        {undo !== null && (
-          <button
-            type="button"
-            onClick={() => {
-              editDraft(undo);
-              setTranslatedLanguage(undoLanguage);
-              setUndo(null);
-              setUndoLanguage(null);
-              setAssistNote(null);
-            }}
-          >
-            <Undo2 size={14} />
-            {t("assistUndo")}
-          </button>
-        )}
-      </div>
-      {assistNote && (
-        <p className="assist-note" role="status">
-          {t(assistNote)}
-          {assistNote !== "translateDone" && assistSources > 0
-            ? ` ${t("assistSources", { count: assistSources })}`
-            : ""}
-        </p>
-      )}
-      <div className="compose-footer">
-        <small className="compose-identity">
-          {composer.needsAudience ? null : internal ? (
-            t("privateNote")
-          ) : conversation.sender ? (
-            <>
-              <span>
-                {t("fromSender", { sender: formatMailbox(conversation.sender) })}
-                <span className="compose-language">
-                  {(translatedLanguage ?? conversation.ticket.language).toUpperCase()}
-                </span>
-              </span>
-              <span>
-                {t("toRecipients", {
-                  recipients: conversation.recipients.map(formatMailbox).join(", "),
-                })}
-              </span>
-            </>
-          ) : (
-            t("noOutbound")
-          )}
-        </small>
-        <div className="compose-send-actions">
-          {onSendNext && !internal && (
-            <button
-              className="secondary"
-              type="button"
-              disabled={sending || !canSend || !draft.trim()}
-              onClick={() => {
-                void send(true);
+      <div id={bodyId} className="ticket-composer-body" hidden={collapsed}>
+        {composer.copies.length > 1 && (
+          <label className="operator-draft-picker">
+            {t("operatorDraftCopy")}
+            <select
+              value={composer.activeDraft ?? ""}
+              disabled={sending || assisting || translating}
+              onChange={(event) => {
+                composer.chooseCopy(event.target.value);
+                setUndo(null);
+                setAssistNote(null);
+                setSuggestion(null);
               }}
             >
-              {t("operatorSendNext")}
+              {composer.copies.map((copy, index) => (
+                <option key={copy.id} value={copy.id}>
+                  {t("operatorDraftCopyOption", {
+                    number: index + 1,
+                    text: copy.text.trim().replace(/\s+/g, " ").slice(0, 60) || "—",
+                  })}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {composer.conflict && composer.resolve && (
+          <OperatorDraftConflict remote={composer.conflict} resolve={composer.resolve} />
+        )}
+        {workspaceEnabled && (
+          <CompositionTools
+            input={editor}
+            text={draft}
+            disabled={
+              !canWrite || sending || assisting || !composer.ready || composer.needsAudience
+            }
+            focused={focused}
+            onFocusMode={() => {
+              setFocused(!focused);
+            }}
+            edit={editDraft}
+          />
+        )}
+        <textarea
+          ref={editor}
+          aria-label={t(internal ? "composeNote" : "compose")}
+          placeholder={t(internal ? "composeNote" : "compose")}
+          value={draft}
+          onChange={(event) => {
+            editDraft(event.target.value);
+          }}
+          rows={3}
+          readOnly={
+            !composer.ready || composer.needsAudience || assisting || translating || sending
+          }
+        />
+        {internal && (
+          <MentionPicker
+            key={conversation.ticket.id}
+            ticketId={conversation.ticket.id}
+            selfId={operatorId}
+            chosen={mentions}
+            disabled={sending || assisting || translating}
+            onAdd={composer.addMention}
+            onRemove={composer.removeMention}
+          />
+        )}
+        {suggestion?.revision === conversation.ticket.revision &&
+          suggestion.internal === internal && (
+            <DraftSuggestion
+              suggestion={suggestion}
+              text={draft}
+              onDismiss={() => {
+                setSuggestion(null);
+              }}
+              onApply={(value) => {
+                setUndo(draft);
+                setUndoLanguage(translatedLanguage);
+                editDraft(value);
+                setTranslatedLanguage(null);
+                setAssistNote(suggestion.truncated ? "assistTruncated" : "assistDone");
+                setSuggestion(null);
+              }}
+            />
+          )}
+        <div className="assist-row">
+          {!internal && conversation.actions.includes("ticket.reply") && (
+            <CannedPicker
+              key={conversation.ticket.id}
+              ticketId={conversation.ticket.id}
+              disabled={assisting || translating || sending || composer.needsAudience}
+              onPick={(text) => {
+                setUndo(draft);
+                setUndoLanguage(translatedLanguage);
+                setTranslatedLanguage(null);
+                editDraft(draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text);
+                setAssistNote(null);
+              }}
+            />
+          )}
+          <details className="assist-prompt">
+            <summary>{t("assistInstruction")}</summary>
+            <input
+              type="text"
+              aria-label={t("assistInstruction")}
+              placeholder={t("assistInstructionPlaceholder")}
+              maxLength={assistLimits.instruction}
+              value={instruction}
+              onChange={(event) => {
+                setInstruction(event.target.value);
+              }}
+            />
+          </details>
+          <button
+            type="button"
+            disabled={
+              assisting || sending || !composer.ready || composer.needsAudience || !canWrite
+            }
+            onClick={() => {
+              void assist();
+            }}
+          >
+            <Sparkles size={14} />
+            {t(assisting ? "assistWorking" : "assistButton")}
+          </button>
+          {workspaceEnabled && draft.trim() && (
+            <button
+              type="button"
+              disabled={assisting || translating || sending || !canWrite}
+              onClick={() => {
+                void assist(true);
+              }}
+            >
+              <Sparkles size={14} aria-hidden />
+              {t("operatorRewrite")}
             </button>
           )}
-          <button className="primary" disabled={sending || !canSend || !draft.trim()}>
-            <Send size={15} />
-            {t(sending ? "sending" : internal ? "saveNote" : "send")}
+          {!internal && prepared && (
+            <button
+              type="button"
+              disabled={!canWrite || assisting || sending}
+              onClick={() => {
+                setSuggestion({
+                  original: draft,
+                  replacement: prepared,
+                  revision: conversation.ticket.revision,
+                  internal,
+                });
+              }}
+            >
+              {t("operatorPreparedSuggestion")}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={
+              translating ||
+              assisting ||
+              sending ||
+              !composer.ready ||
+              composer.needsAudience ||
+              !draft.trim() ||
+              !draftTranslationLanguage ||
+              !canWrite
+            }
+            onClick={() => {
+              void translateDraft();
+            }}
+          >
+            <Languages size={14} />
+            {translating
+              ? t("translateDraftWorking")
+              : t("translateDraftButton", {
+                  language:
+                    new Intl.DisplayNames(initialLocale, { type: "language" }).of(
+                      draftTranslationLanguage ?? incomingLanguage,
+                    ) ??
+                    draftTranslationLanguage ??
+                    incomingLanguage,
+                })}
           </button>
+          {!draftTranslationLanguage && (
+            <small className="attention" role="status">
+              {t("translateDraftLanguageUnavailable")}
+            </small>
+          )}
+          <label className="assist-knowledge">
+            <input
+              type="checkbox"
+              checked={useKnowledge}
+              onChange={(event) => {
+                setUseKnowledge(event.target.checked);
+              }}
+            />
+            {t("assistKnowledge")}
+          </label>
+          {undo !== null && (
+            <button
+              type="button"
+              onClick={() => {
+                editDraft(undo);
+                setTranslatedLanguage(undoLanguage);
+                setUndo(null);
+                setUndoLanguage(null);
+                setAssistNote(null);
+              }}
+            >
+              <Undo2 size={14} />
+              {t("assistUndo")}
+            </button>
+          )}
+        </div>
+        {assistNote && (
+          <p className="assist-note" role="status">
+            {t(assistNote)}
+            {assistNote !== "translateDone" && assistSources > 0
+              ? ` ${t("assistSources", { count: assistSources })}`
+              : ""}
+          </p>
+        )}
+        <div className="compose-footer">
+          <small className="compose-identity">
+            {composer.needsAudience ? null : internal ? (
+              t("privateNote")
+            ) : conversation.sender ? (
+              <>
+                <span>
+                  {t("fromSender", { sender: formatMailbox(conversation.sender) })}
+                  <span className="compose-language">
+                    {(translatedLanguage ?? conversation.ticket.language).toUpperCase()}
+                  </span>
+                </span>
+                <span>
+                  {t("toRecipients", {
+                    recipients: conversation.recipients.map(formatMailbox).join(", "),
+                  })}
+                </span>
+              </>
+            ) : (
+              t("noOutbound")
+            )}
+          </small>
+          <div className="compose-send-actions">
+            {onSendNext && !internal && (
+              <button
+                className="secondary"
+                type="button"
+                disabled={sending || !canSend || !draft.trim()}
+                onClick={() => {
+                  void send(true);
+                }}
+              >
+                {t("operatorSendNext")}
+              </button>
+            )}
+            <button className="primary" disabled={sending || !canSend || !draft.trim()}>
+              <Send size={15} />
+              {t(sending ? "sending" : internal ? "saveNote" : "send")}
+            </button>
+          </div>
         </div>
       </div>
     </form>

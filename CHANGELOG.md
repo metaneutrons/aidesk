@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.32.3](https://github.com/metaneutrons/postaingang/compare/v0.32.2...v0.32.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* collapse the ticket header and reply editor independently ([#429](https://github.com/metaneutrons/postaingang/issues/429)) ([7a78d35](https://github.com/metaneutrons/postaingang/commit/7a78d352ccc4ccf97a67fec6f78356ad8b1e86e1))
+
+## [0.32.2](https://github.com/metaneutrons/postaingang/compare/v0.32.1...v0.32.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* make more room for writing and simplify message controls ([#427](https://github.com/metaneutrons/postaingang/issues/427)) ([66e5863](https://github.com/metaneutrons/postaingang/commit/66e5863356830d6e17a01411adf4cf009547c7bd))
+
+## [0.32.1](https://github.com/metaneutrons/postaingang/compare/v0.32.0...v0.32.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* keep filter labels centered when selected ([#425](https://github.com/metaneutrons/postaingang/issues/425)) ([95b8322](https://github.com/metaneutrons/postaingang/commit/95b8322c9400352180bdb25cc876293041af3090))
+
+## [0.32.0](https://github.com/metaneutrons/postaingang/compare/v0.31.0...v0.32.0) (2026-12-14)
+
+
+### Features
+
+* align login options and show identity provider icons ([#423](https://github.com/metaneutrons/postaingang/issues/423)) ([25dd34b](https://github.com/metaneutrons/postaingang/commit/25dd34bcc51f4e634c86e362acc473548c919f74))
+
 ## [0.31.0](https://github.com/metaneutrons/postaingang/compare/v0.30.1...v0.31.0) (2026-12-14)
 
 

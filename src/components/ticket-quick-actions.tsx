@@ -63,7 +63,7 @@ function CloseTicket({
       <AlertDialog.Trigger
         className={compact ? "icon-button" : "secondary"}
         aria-label={compact ? t("closeTicketNamed", { subject: ticket.subject }) : undefined}
-        title={compact ? label : undefined}
+        title={label}
       >
         <Check size={16} aria-hidden="true" />
         {!compact && <span className="ticket-action-label">{label}</span>}
@@ -148,7 +148,7 @@ function ReopenTicket({
         type="button"
         className={compact ? "icon-button" : "secondary"}
         aria-label={compact ? t("reopenTicketNamed", { subject: ticket.subject }) : undefined}
-        title={compact ? label : undefined}
+        title={label}
         disabled={submitting}
         onClick={() => void reopen()}
       >
@@ -216,7 +216,7 @@ function MoveTicketToTrash({
       <AlertDialog.Trigger
         className={compact ? "icon-button" : "secondary"}
         aria-label={compact ? t("trashMoveNamed", { subject: ticket.subject }) : undefined}
-        title={compact ? label : undefined}
+        title={label}
       >
         <Trash2 size={16} aria-hidden="true" />
         {!compact && <span className="ticket-action-label">{label}</span>}
