@@ -64,6 +64,11 @@ test("an owner adds a passkey in the settings, signs in with it after the passwo
   await page.getByRole("button", { name: "Use passkey" }).click();
   await expect(page).toHaveURL(new URL("/", baseURL).href);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.request.post("/api/auth/sign-out", { data: {}, headers: { origin: baseURL ?? "" } });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign in with a passkey", exact: true }).click();
+  await expect(page).toHaveURL(new URL("/", baseURL).href);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // The code is the way back: out again, the password, then "Use a code instead".
   await page.request.post("/api/auth/sign-out", { data: {}, headers: { origin: baseURL ?? "" } });
   await page.goto("/login");
