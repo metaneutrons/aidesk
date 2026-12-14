@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.1](https://github.com/metaneutrons/postaingang/compare/v0.32.0...v0.32.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* keep filter labels centered when selected ([#425](https://github.com/metaneutrons/postaingang/issues/425)) ([95b8322](https://github.com/metaneutrons/postaingang/commit/95b8322c9400352180bdb25cc876293041af3090))
+
 ## [0.32.0](https://github.com/metaneutrons/postaingang/compare/v0.31.0...v0.32.0) (2026-12-14)
 
 
