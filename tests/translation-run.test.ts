@@ -547,7 +547,13 @@ describe("translating a draft at once", () => {
       .from(audit)
       .where(and(eq(audit.projectId, projectId), eq(audit.action, "draft.translate")));
     expect(entries).toHaveLength(1);
-    expect(JSON.stringify(entries[0]?.detail)).not.toContain("4711");
+    const runs = await db()
+      .select({ id: aiRuns.id })
+      .from(aiRuns)
+      .where(and(eq(aiRuns.projectId, projectId), eq(aiRuns.task, "message.translate")));
+    expect(runs).toHaveLength(1);
+    // Compare the allowed metadata exactly. A UUID may contain the same digits as the invoice.
+    expect(entries[0]?.detail).toEqual({ runId: runs[0]?.id, to: "en", actorKind: "human" });
     // A note can be translated by someone who may write notes only.
     const noter = person(["project.read", "ticket.read", "ticket.note"], `noter-${projectId}`);
     expect(
