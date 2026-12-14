@@ -1752,7 +1752,7 @@
   "checksMarked": "Comprobación del remitente: {reasons}. No se ha enviado ningún acuse de recibo; comprueba este correo.",
   "checksRecorded": "Comprobación del remitente, solo en los mensajes grabados: {reasons}",
   "checksFailed": "No se ha podido realizar la comprobación del remitente. No se ha enviado ningún acuse de recibo.",
-  "checksDetails": "Resultados de las comprobaciones del remitente",
+  "checksDetails": "Verificar remitente",
   "checksResult": "{method}: {result}, por {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Protección contra el spam",

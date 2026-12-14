@@ -1752,7 +1752,7 @@
   "checksMarked": "Verificação do remetente: {reasons}. Não foi enviado qualquer aviso de receção; por favor, verifique este e-mail.",
   "checksRecorded": "Verificação do remetente, apenas registada: {reasons}",
   "checksFailed": "Não foi possível executar a verificação do remetente. Não foi enviada qualquer confirmação.",
-  "checksDetails": "Resultados das verificações do remetente",
+  "checksDetails": "Verificação do remetente",
   "checksResult": "{method}: {result}, por {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Proteção contra spam",

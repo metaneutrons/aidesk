@@ -408,7 +408,7 @@ test("searches every authorized ticket by text and never shows another project",
   );
   // The other project's tickets exist but are not found, and nothing about them is counted.
   await list.getByRole("textbox", { name: "Search" }).fill(hidden.name);
-  await expect(list.getByText("No ticket matches this text")).toBeVisible();
+  await expect(list.getByRole("status")).toHaveText("No ticket matches this text");
   await list.getByRole("textbox", { name: "Search" }).fill(alpha.name);
   await expect(list.getByRole("status")).toHaveText("2 matches in this view");
   // One character uses the short search.

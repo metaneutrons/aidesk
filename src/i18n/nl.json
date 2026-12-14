@@ -1752,7 +1752,7 @@
   "checksMarked": "Afzender controleren: {reasons}. Er is geen bevestiging verzonden; controleer deze e-mail alstublieft.",
   "checksRecorded": "Afzendercontrole, alleen geregistreerd: {reasons}",
   "checksFailed": "Er kon geen afzendercontrole worden uitgevoerd. Er is geen bevestiging verzonden.",
-  "checksDetails": "Resultaten van de afzendercontroles",
+  "checksDetails": "Afzendercontrole",
   "checksResult": "{method}: {result}, door {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Bescherming tegen spam",
