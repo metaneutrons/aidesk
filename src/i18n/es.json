@@ -229,7 +229,7 @@
   "signInProvider": "Inicia sesión con tu {provider}",
   "signInSso": "Continuar con el inicio de sesión único (SSO)",
   "loginError": "No se ha podido iniciar sesión. Comprueba tu cuenta o ponte en contacto con tu administrador.",
-  "ssoEmailHint": "Introduce tu correo electrónico de trabajo para utilizar el proveedor de SSO configurado.",
+  "loginAlternative": "o",
   "development": "Desarrollo local",
   "devLoginHint": "Utiliza las credenciales de propietario generadas a partir de tu archivo local .env.development.",
   "status": "Estado",

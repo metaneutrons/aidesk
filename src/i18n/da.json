@@ -229,7 +229,7 @@
   "signInProvider": "Log ind med {provider}",
   "signInSso": "Fortsæt med SSO",
   "loginError": "Login mislykkedes. Tjek din konto, eller kontakt din administrator.",
-  "ssoEmailHint": "Indtast din arbejds-e-mail for at bruge den konfigurerede SSO-udbyder.",
+  "loginAlternative": "eller",
   "development": "Lokal udvikling",
   "devLoginHint": "Brug de genererede ejeroplysninger fra din lokale .env.development-fil.",
   "status": "Status",
