@@ -1,6 +1,6 @@
 "use client";
 import { Wordmark } from "./wordmark";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -20,6 +20,8 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PanelTopClose,
+  PanelTopOpen,
   Search,
   Settings as SettingsIcon,
   FileText,
@@ -349,6 +351,15 @@ type View =
   // The account of the person (profile, notifications, sign-in): behind their entry at the bottom of the menu.
   | "account";
 
+const roomyConversation = "(min-width: 901px) and (min-height: 1101px)";
+function watchConversationSize(change: () => void) {
+  const size = window.matchMedia(roomyConversation);
+  size.addEventListener("change", change);
+  return () => {
+    size.removeEventListener("change", change);
+  };
+}
+
 function hasTicketList(view: View): view is InboxQuery["view"] {
   return (
     view !== "draftFolder" &&
@@ -442,7 +453,14 @@ export function Desk({
   const [unreadNotifications, setUnreadNotifications] = useState(initialUnread);
   const folderNavigation = useDeskNavigation();
   // On a narrow screen the details of a ticket (assignee, tags, reminder, link) are closed until asked for.
-  const [inspector, setInspector] = useState(false);
+  const [inspectorPreference, setInspector] = useState<boolean | null>(null);
+  const roomy = useSyncExternalStore(
+    watchConversationSize,
+    () => window.matchMedia(roomyConversation).matches,
+    () => false,
+  );
+  const inspector = inspectorPreference ?? roomy;
+  const [collapsedThread, setCollapsedThread] = useState<string | null>(null);
   const pane = usePaneLayout();
   const listView = hasTicketList(view);
   const canViewWorkHealth = viewerGrants.some(
@@ -877,6 +895,8 @@ export function Desk({
           ];
         })
       : [];
+  const listHasEntries =
+    visible.length > 0 || visibleDrafts.length > 0 || localFirstEmails.length > 0;
   const list = plainQueue ? queue : inbox;
   const pager = list;
   const hasMore = plainQueue ? Boolean(queue.page?.next) : Boolean(inbox.page?.cursor);
@@ -1655,11 +1675,13 @@ export function Desk({
                       </div>
                     ) : (
                       <>
-                        <div className="list-heading" role={searching ? "status" : undefined}>
-                          {searching && !inbox.page?.cursor
-                            ? t("filteredSearchResults", { count: visible.length })
-                            : t("ticketCount", { count: visible.length + visibleDrafts.length })}
-                        </div>
+                        {listHasEntries && (
+                          <div className="list-heading" role={searching ? "status" : undefined}>
+                            {searching && !inbox.page?.cursor
+                              ? t("filteredSearchResults", { count: visible.length })
+                              : t("ticketCount", { count: visible.length + visibleDrafts.length })}
+                          </div>
+                        )}
                         {displayed.map((entry) => {
                           if (!entry.ticket) {
                             if (!("draftSubject" in entry) || !entry.draftId) return null;
@@ -1785,22 +1807,23 @@ export function Desk({
                             </div>
                           );
                         })}
-                        {visible.length === 0 &&
-                          visibleDrafts.length === 0 &&
-                          localFirstEmails.length === 0 && (
-                            <div className="empty">
-                              <Inbox size={24} />
-                              <h3>
-                                {t(
-                                  searching
-                                    ? "noSearchResults"
-                                    : plainQueue
-                                      ? "inboxCaughtUp"
-                                      : "noTickets",
-                                )}
-                              </h3>
-                            </div>
-                          )}
+                        {!listHasEntries && (
+                          <div
+                            className="empty ticket-list-empty"
+                            role={searching ? "status" : undefined}
+                          >
+                            <Inbox aria-hidden />
+                            <h3>
+                              {t(
+                                searching
+                                  ? "noSearchResults"
+                                  : plainQueue
+                                    ? "inboxCaughtUp"
+                                    : "noTickets",
+                              )}
+                            </h3>
+                          </div>
+                        )}
                         {hasMore && (
                           <div className="list-more">
                             {pager.moreFailed && <span role="alert">{t("inboxLoadFailed")}</span>}
@@ -1835,6 +1858,9 @@ export function Desk({
                 id="ticket-conversation"
                 ref={conversationPane}
                 className="conversation"
+                data-thread-collapsed={
+                  conversation !== null && collapsedThread === conversation.ticket.id
+                }
                 aria-label={t("ticket")}
               >
                 {(!conversation || loading || conversation.ticket.id !== selected) && backToList}
@@ -1843,8 +1869,8 @@ export function Desk({
                 ) : conversation ? (
                   <>
                     <header className="conversation-header">
-                      {backToList}
-                      <div>
+                      <div className="conversation-toolbar">
+                        {backToList}
                         <div className="eyebrow">
                           <TicketBadge
                             project={projectById.get(conversation.ticket.projectId)}
@@ -1858,7 +1884,72 @@ export function Desk({
                             }
                           />
                         </div>
-                        <h2>{conversation.ticket.subject}</h2>
+                        <span className="status-badge">
+                          {t(conversation.ticket.junkAt ? "junk" : conversation.ticket.status)}
+                        </span>
+                        <TicketQuickActions
+                          key={conversation.ticket.id}
+                          ticket={conversation.ticket}
+                          canClose={
+                            conversation.ticket.status !== "resolved" &&
+                            !conversation.ticket.junkAt &&
+                            conversation.actions.includes("ticket.resolve")
+                          }
+                          canReopen={
+                            conversation.ticket.status === "resolved" &&
+                            !conversation.ticket.junkAt &&
+                            conversation.actions.includes("ticket.resolve")
+                          }
+                          canTrash={
+                            !conversation.ticket.junkAt &&
+                            conversation.actions.includes("data.erase")
+                          }
+                          onClosed={() => {
+                            refreshTicket(conversation.ticket.id);
+                          }}
+                          onTrashed={() => {
+                            ticketRemoved(conversation.ticket.id);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="secondary inspector-toggle"
+                          aria-expanded={inspector}
+                          aria-controls="ticket-inspector"
+                          onClick={() => {
+                            setInspector(!inspector);
+                          }}
+                        >
+                          {t("ticketDetails")}
+                          <ChevronDown size={14} aria-hidden />
+                        </button>
+                        {(conversation.actions.includes("ticket.reply") ||
+                          conversation.actions.includes("ticket.note")) && (
+                          <button
+                            type="button"
+                            className="icon-button thread-toggle"
+                            aria-label={t("messages")}
+                            title={t("messages")}
+                            aria-expanded={collapsedThread !== conversation.ticket.id}
+                            aria-controls="ticket-messages"
+                            onClick={() => {
+                              setCollapsedThread(
+                                collapsedThread === conversation.ticket.id
+                                  ? null
+                                  : conversation.ticket.id,
+                              );
+                            }}
+                          >
+                            {collapsedThread === conversation.ticket.id ? (
+                              <PanelTopOpen size={16} aria-hidden />
+                            ) : (
+                              <PanelTopClose size={16} aria-hidden />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                      <div className="conversation-subject">
+                        <h2 title={conversation.ticket.subject}>{conversation.ticket.subject}</h2>
                         <p>
                           {formatMailbox({
                             name: conversation.ticket.requesterName,
@@ -1866,44 +1957,6 @@ export function Desk({
                           })}
                         </p>
                       </div>
-                      <span className="status-badge">
-                        {t(conversation.ticket.junkAt ? "junk" : conversation.ticket.status)}
-                      </span>
-                      <TicketQuickActions
-                        key={conversation.ticket.id}
-                        ticket={conversation.ticket}
-                        canClose={
-                          conversation.ticket.status !== "resolved" &&
-                          !conversation.ticket.junkAt &&
-                          conversation.actions.includes("ticket.resolve")
-                        }
-                        canReopen={
-                          conversation.ticket.status === "resolved" &&
-                          !conversation.ticket.junkAt &&
-                          conversation.actions.includes("ticket.resolve")
-                        }
-                        canTrash={
-                          !conversation.ticket.junkAt && conversation.actions.includes("data.erase")
-                        }
-                        onClosed={() => {
-                          refreshTicket(conversation.ticket.id);
-                        }}
-                        onTrashed={() => {
-                          ticketRemoved(conversation.ticket.id);
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="secondary inspector-toggle"
-                        aria-expanded={inspector}
-                        aria-controls="ticket-inspector"
-                        onClick={() => {
-                          setInspector(!inspector);
-                        }}
-                      >
-                        {t("ticketDetails")}
-                        <ChevronDown size={14} aria-hidden />
-                      </button>
                       <div
                         id="ticket-inspector"
                         className={`ticket-tools${inspector ? " open" : ""}`}
@@ -2034,7 +2087,9 @@ export function Desk({
                       </div>
                     </header>
                     <div
+                      id="ticket-messages"
                       className="message-list"
+                      hidden={collapsedThread === conversation.ticket.id}
                       ref={messageList}
                       onScroll={(event) => {
                         const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
