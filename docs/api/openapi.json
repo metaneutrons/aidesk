@@ -8839,6 +8839,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "codeVerifier": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  },
                   "code": {
                     "type": "string",
                     "maxLength": 64

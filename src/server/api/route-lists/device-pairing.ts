@@ -4,13 +4,13 @@ import {
   createDevicePairing,
   listPairedDevices,
   redeemDevicePairing,
+  redeemInput,
   revokePairedDevice,
 } from "../../device-pairing";
 import type { Route } from "../route-types";
 
 const isoDate = z.iso.datetime();
 const deviceName = z.string().trim().min(1).max(100);
-const redeemInput = z.object({ code: z.string().max(64), deviceName });
 const pairedDevice = z.object({
   id: z.uuid(),
   name: z.string(),

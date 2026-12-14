@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Connect this device?",
+  "connectWarning": "Only continue if you started sign-in in the PostAIngang app. This device will have access to your tickets.",
+  "connectApprove": "Connect device",
+  "connectFailed": "Could not connect. Start sign-in again in the app.",
   "settingsLoadFailed": "This section could not be loaded.",
   "passkeyRemoveError": "The removal could not be confirmed. Check the key and try again.",
   "pushInventory": "Push installations",

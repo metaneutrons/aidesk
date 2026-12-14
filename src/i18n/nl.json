@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Dit apparaat verbinden?",
+  "connectWarning": "Ga alleen verder als je de aanmelding in de PostAIngang-app hebt gestart. Dit apparaat krijgt toegang tot je tickets.",
+  "connectApprove": "Apparaat verbinden",
+  "connectFailed": "Verbinding mislukt. Meld je opnieuw aan via de app.",
   "settingsLoadFailed": "Dit gedeelte kon niet worden geladen.",
   "passkeyRemoveError": "Het verwijderen kon niet worden bevestigd. Controleer de sleutel en probeer het opnieuw.",
   "pushInventory": "Push-installaties",

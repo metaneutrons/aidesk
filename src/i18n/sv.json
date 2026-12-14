@@ -1,4 +1,8 @@
 {
+  "connectTitle": "Ansluta den här enheten?",
+  "connectWarning": "Fortsätt bara om du påbörjade inloggningen i PostAIngang-appen. Enheten får tillgång till dina ärenden.",
+  "connectApprove": "Anslut enhet",
+  "connectFailed": "Anslutningen misslyckades. Logga in igen i appen.",
   "settingsLoadFailed": "Det gick inte att ladda detta avsnitt.",
   "passkeyRemoveError": "Det gick inte att bekräfta borttagningen. Kontrollera nyckeln och försök igen.",
   "pushInventory": "Push-installationer",
