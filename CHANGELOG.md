@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.31.0](https://github.com/metaneutrons/postaingang/compare/v0.30.1...v0.31.0) (2026-12-14)
+
+
+### Features
+
+* approve Apple devices through browser sign-in ([#420](https://github.com/metaneutrons/postaingang/issues/420)) ([b9d8e8b](https://github.com/metaneutrons/postaingang/commit/b9d8e8b97845f69abcd1f1961384a72c0035d4ec))
+* filter inbox, search and next ticket by assignment ([#417](https://github.com/metaneutrons/postaingang/issues/417)) ([a45cd5c](https://github.com/metaneutrons/postaingang/commit/a45cd5c33c524cc8a9c3c505468172e176a40abf))
+* sign in with a verified owner passkey ([#419](https://github.com/metaneutrons/postaingang/issues/419)) ([f353afb](https://github.com/metaneutrons/postaingang/commit/f353afb4741dc52535e9d317844d1a3aa96419ae))
+
 ## [0.30.1](https://github.com/metaneutrons/postaingang/compare/v0.30.0...v0.30.1) (2026-12-13)
 
 
