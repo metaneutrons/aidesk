@@ -1752,7 +1752,7 @@
   "checksMarked": "Vérification de l'expéditeur : {reasons}. Aucun accusé de réception n'a été envoyé ; veuillez vérifier cet e-mail.",
   "checksRecorded": "Vérification de l'expéditeur, enregistrement uniquement : {reasons}",
   "checksFailed": "La vérification de l'expéditeur n'a pas pu être effectuée. Aucun accusé de réception n'a été envoyé.",
-  "checksDetails": "Résultats des vérifications de l'expéditeur",
+  "checksDetails": "Vérification expéditeur",
   "checksResult": "{method} : {result}, par {by}",
   "checksResultFailed": "{method} : {failure}",
   "protectionTitle": "Protection contre le spam",

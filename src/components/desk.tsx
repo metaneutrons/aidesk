@@ -30,7 +30,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { z } from "zod";
-import { MessageActions } from "./message-actions";
+import { MessageActions, senderChecksSchema } from "./message-actions";
 import { PortalLink } from "./portal-link";
 import { Reminder } from "./reminder";
 import {
@@ -74,7 +74,6 @@ import { readPreference, writePreference } from "./ticket-draft";
 import { trashEntry } from "../domain/trash";
 import { notificationPage } from "../domain/notifications";
 import { Junk } from "./junk";
-import { checkFailures, checkMethods, checkReasons } from "./check-reasons";
 import { Trash } from "./trash";
 import { Tags } from "./tags";
 import { formatMailbox, TicketComposer } from "./ticket-composer";
@@ -117,25 +116,7 @@ const messageSchema = z.object({
   parserMarkdown: z.string().nullable(),
   junkCheck: z.enum(["clean", "uncertain", "failed"]).nullable(),
   // Older servers do not send the checks; they count as none.
-  checks: z
-    .object({
-      verdict: z.string(),
-      reasons: z.array(z.string()),
-      failed: z.boolean(),
-      results: z.array(
-        z.object({
-          source: z.string(),
-          verdict: z.string(),
-          result: z.string().nullable(),
-          by: z.string().nullable(),
-          failure: z.string().nullable(),
-          score: z.number().nullable().optional(),
-          symbols: z.array(z.string()).optional(),
-        }),
-      ),
-    })
-    .nullable()
-    .optional(),
+  checks: senderChecksSchema.nullish(),
   attachments: z.array(
     z.object({
       id: z.uuid(),
@@ -188,58 +169,6 @@ function formatSize(size: number, locale: string): string {
     unitDisplay: "short",
     maximumFractionDigits: 1,
   }).format(value);
-}
-// What the checks of the inbound connection found about a customer's mail: a line when they marked
-// it, recorded a failure or could not run, and the result of every check on request.
-function SenderChecks({
-  checks,
-}: {
-  checks: NonNullable<z.infer<typeof messageSchema>["checks"]>;
-}) {
-  const t = useTranslations();
-  const reasons = checks.reasons
-    .map((code) => {
-      const key = checkReasons[code];
-      return key ? t(key) : code;
-    })
-    .join("; ");
-  const marked = ["suspect", "spam", "reject"].includes(checks.verdict);
-  const failureText = (code: string) => {
-    const key = checkFailures[code];
-    return key ? t(key) : code;
-  };
-  return (
-    <>
-      {marked && <small className="attention">{t("checksMarked", { reasons })}</small>}
-      {!marked && reasons && <small className="muted">{t("checksRecorded", { reasons })}</small>}
-      {checks.failed && <small className="attention">{t("checksFailed")}</small>}
-      <details>
-        <summary className="muted">{t("checksDetails")}</summary>
-        <ul className="check-results">
-          {checks.results.map((entry) => (
-            <li key={entry.source}>
-              {entry.failure
-                ? t("checksResultFailed", {
-                    method: checkMethods[entry.source] ?? entry.source,
-                    failure: failureText(entry.failure),
-                  })
-                : typeof entry.score === "number"
-                  ? t("checksScore", {
-                      method: checkMethods[entry.source] ?? entry.source,
-                      score: entry.score.toFixed(1),
-                      rules: (entry.symbols ?? []).join(", ") || "–",
-                    })
-                  : t("checksResult", {
-                      method: checkMethods[entry.source] ?? entry.source,
-                      result: entry.result ?? "none",
-                      by: entry.by ?? "PostAIngang",
-                    })}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </>
-  );
 }
 const refusals: Record<string, string> = {
   attachment_type_blocked: "attachmentTypeBlocked",
@@ -2136,8 +2065,7 @@ export function Desk({
                             (message.extraction === "ai" ||
                               message.extractionFailure !== null ||
                               message.junkCheck === "uncertain" ||
-                              message.junkCheck === "failed" ||
-                              !!message.checks) && (
+                              message.junkCheck === "failed") && (
                               <div className="message-checks">
                                 {message.extraction === "ai" && (
                                   <details>
@@ -2160,7 +2088,6 @@ export function Desk({
                                     )}
                                   </small>
                                 )}
-                                {message.checks && <SenderChecks checks={message.checks} />}
                               </div>
                             )}
                           {message.authorType !== "system" && (

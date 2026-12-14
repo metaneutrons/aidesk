@@ -1752,7 +1752,7 @@
   "checksMarked": "Avsändarkontroll: {reasons}. Inget bekräftelsemeddelande har skickats; kontrollera detta e-postmeddelande.",
   "checksRecorded": "Avsändarkontroll, endast registrerad: {reasons}",
   "checksFailed": "Det gick inte att utföra avsändarkontrollen. Ingen bekräftelse skickades.",
-  "checksDetails": "Resultat av avsändarkontroller",
+  "checksDetails": "Avsändarkontroll",
   "checksResult": "{method}: {result}, efter {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Skydd mot skräppost",

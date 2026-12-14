@@ -1752,7 +1752,7 @@
   "checksMarked": "Absenderprüfung: {reasons}. Es wurde keine Eingangsbestätigung gesendet; bitte prüfe diese Mail.",
   "checksRecorded": "Absenderprüfung, nur protokolliert: {reasons}",
   "checksFailed": "Eine Absenderprüfung konnte nicht laufen. Es wurde keine Eingangsbestätigung gesendet.",
-  "checksDetails": "Ergebnisse der Absenderprüfung",
+  "checksDetails": "Absenderprüfung",
   "checksResult": "{method}: {result}, von {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Schutz vor Spam",

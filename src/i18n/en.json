@@ -1752,7 +1752,7 @@
   "checksMarked": "Sender check: {reasons}. No acknowledgement was sent; please check this mail.",
   "checksRecorded": "Sender check, recorded only: {reasons}",
   "checksFailed": "A sender check could not run. No acknowledgement was sent.",
-  "checksDetails": "Results of the sender checks",
+  "checksDetails": "Sender checks",
   "checksResult": "{method}: {result}, by {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Protection against spam",

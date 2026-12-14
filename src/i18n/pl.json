@@ -1752,7 +1752,7 @@
   "checksMarked": "Sprawdź nadawcę: {reasons}. Nie wysłano potwierdzenia; sprawdź tę wiadomość.",
   "checksRecorded": "Weryfikacja nadawcy, tylko w przypadku nagrań: {reasons}",
   "checksFailed": "Nie udało się przeprowadzić weryfikacji nadawcy. Nie wysłano potwierdzenia.",
-  "checksDetails": "Wyniki sprawdzania nadawców",
+  "checksDetails": "Weryfikacja nadawcy",
   "checksResult": "{method}: {result}, według {by}",
   "checksResultFailed": "{method}: {failure}",
   "protectionTitle": "Ochrona przed spamem",

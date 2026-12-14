@@ -1967,6 +1967,20 @@ label {
 .message-actions-row [aria-expanded="true"] {
     box-shadow: inset 0 0 0 1px var(--accent);
 }
+.message-actions-row .sender-check-toggle {
+    margin-inline-start: auto;
+    color: var(--muted);
+    gap: 5px;
+}
+.sender-check-toggle svg {
+    flex-shrink: 0;
+}
+.sender-check-panel {
+    width: fit-content;
+    max-width: 100%;
+    margin-inline-start: auto;
+    overflow-wrap: anywhere;
+}
 .message-actions .attention {
     display: block;
     margin-bottom: 4px;
