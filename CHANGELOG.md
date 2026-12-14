@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/metaneutrons/postaingang/compare/v0.31.0...v0.32.0) (2026-12-14)
+
+
+### Features
+
+* align login options and show identity provider icons ([#423](https://github.com/metaneutrons/postaingang/issues/423)) ([25dd34b](https://github.com/metaneutrons/postaingang/commit/25dd34bcc51f4e634c86e362acc473548c919f74))
+
 ## [0.31.0](https://github.com/metaneutrons/postaingang/compare/v0.30.1...v0.31.0) (2026-12-14)
 
 
