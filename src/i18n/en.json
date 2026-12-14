@@ -1589,6 +1589,8 @@
   "conversationHide": "Hide ticket",
   "conversationShow": "Show ticket",
   "listResize": "Width of the list",
+  "ticketHeader": "Ticket header",
+  "replyEditor": "Reply editor",
   "ticketDetails": "Details",
   "ticketGroupHandling": "Handling",
   "ticketGroupOrganise": "Organise",

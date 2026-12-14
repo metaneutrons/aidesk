@@ -1589,6 +1589,8 @@
   "conversationHide": "Ukryj zgłoszenie",
   "conversationShow": "Pokaż zgłoszenie",
   "listResize": "Szerokość listy",
+  "ticketHeader": "Nagłówek zgłoszenia",
+  "replyEditor": "Edytor odpowiedzi",
   "ticketDetails": "Szczegóły",
   "ticketGroupHandling": "Obsługa",
   "ticketGroupOrganise": "Organizuj",

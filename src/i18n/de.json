@@ -1589,6 +1589,8 @@
   "conversationHide": "Ticket ausblenden",
   "conversationShow": "Ticket einblenden",
   "listResize": "Breite der Liste",
+  "ticketHeader": "Ticketkopf",
+  "replyEditor": "Antworteditor",
   "ticketDetails": "Details",
   "ticketGroupHandling": "Bearbeitung",
   "ticketGroupOrganise": "Ordnen",

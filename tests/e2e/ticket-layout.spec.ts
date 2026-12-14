@@ -109,25 +109,32 @@ test("allows collapsing the details on a tall screen", async ({ page, desk, sign
   await expect(portal).toBeHidden();
 });
 
-test("gives the editor more room without losing the draft", async ({ page, desk, signIn }) => {
+test("collapses the ticket header and composer independently", async ({ page, desk, signIn }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn();
   await page.goto(`/tickets/${desk.projects.alpha.tickets[0]}`);
-  const details = page.getByRole("button", { name: "Details", exact: true });
-  await expect(details).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "Create portal link" })).toBeHidden();
+  const heading = page.locator(".conversation-header");
+  const subject = heading.getByRole("heading", { level: 2 });
   const messages = page.getByRole("region", { name: "Messages" });
-  const toggle = page.getByRole("button", { name: "Messages", exact: true });
+  const headerToggle = page.getByRole("button", { name: "Ticket header", exact: true });
+  const editorToggle = page.getByRole("button", { name: "Reply editor", exact: true });
   const editor = page.locator(".conversation .composer textarea");
   await editor.fill("Draft retained while reading and writing");
-  const original = await editor.boundingBox();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await expect(messages).toBeHidden();
-  await expect(editor).toHaveValue("Draft retained while reading and writing");
-  expect((await editor.boundingBox())?.height).toBeGreaterThan(original?.height ?? 0);
-  await toggle.click();
+  const original = await heading.boundingBox();
+  await headerToggle.click();
+  await expect(headerToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(subject).toBeVisible();
   await expect(messages).toBeVisible();
+  expect((await heading.boundingBox())?.height).toBeLessThan(original?.height ?? 0);
+  await editorToggle.click();
+  await expect(editorToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(editor).toBeHidden();
+  await expect(messages).toBeVisible();
+  await headerToggle.click();
+  await expect(headerToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(editor).toBeHidden();
+  await editorToggle.click();
+  await expect(editor).toBeVisible();
   await expect(editor).toHaveValue("Draft retained while reading and writing");
 });
 
