@@ -229,7 +229,7 @@
   "signInProvider": "Zaloguj się za pomocą konta {provider}",
   "signInSso": "Kontynuuj z SSO",
   "loginError": "Logowanie nie powiodło się. Sprawdź swoje konto lub skontaktuj się z administratorem.",
-  "ssoEmailHint": "Wprowadź swój służbowy adres e-mail, aby skorzystać ze skonfigurowanego dostawcy SSO.",
+  "loginAlternative": "lub",
   "development": "Lokalny rozwój",
   "devLoginHint": "Użyj wygenerowanych danych uwierzytelniających właściciela z lokalnego pliku .env.development.",
   "status": "Status",

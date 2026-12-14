@@ -229,7 +229,7 @@
   "signInProvider": "Logga in med {provider}",
   "signInSso": "Fortsätt med SSO",
   "loginError": "Inloggningen misslyckades. Kontrollera ditt konto eller kontakta din administratör.",
-  "ssoEmailHint": "Ange din arbets-e-postadress för att använda den konfigurerade SSO-leverantören.",
+  "loginAlternative": "eller",
   "development": "Lokal utveckling",
   "devLoginHint": "Använd de genererade ägaruppgifterna från din lokala .env.development-fil.",
   "status": "Status",

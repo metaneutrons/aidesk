@@ -229,7 +229,7 @@
   "signInProvider": "Inicie sessão com {provider}",
   "signInSso": "Continuar com o SSO",
   "loginError": "Falha ao iniciar sessão. Verifique a sua conta ou contacte o seu administrador.",
-  "ssoEmailHint": "Introduza o seu e-mail profissional para utilizar o fornecedor de SSO configurado.",
+  "loginAlternative": "ou",
   "development": "Desenvolvimento local",
   "devLoginHint": "Utilize as credenciais de proprietário geradas a partir do seu ficheiro .env.development local.",
   "status": "Estado",

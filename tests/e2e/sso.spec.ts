@@ -52,6 +52,26 @@ test("signs in through the button of a provider without an email address", async
 }) => {
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "Sign in with keycloak-saml" })).toBeVisible();
+  const original = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 740 });
+  const email = await page.getByLabel("Email address").boundingBox();
+  if (!email) throw new Error("Missing email input");
+  let bottom = email.y + email.height;
+  for (const name of [
+    "Continue with SSO",
+    "Sign in with a passkey",
+    "Sign in with keycloak-oidc",
+    "Sign in with keycloak-saml",
+  ]) {
+    const box = await page.getByRole("button", { name, exact: true }).boundingBox();
+    if (!box) throw new Error("Missing sign-in option");
+    expect(box.x).toBeCloseTo(email.x, 0);
+    expect(box.width).toBeCloseTo(email.width, 0);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y).toBeGreaterThan(bottom);
+    bottom = box.y + box.height;
+  }
+  if (original) await page.setViewportSize(original);
   await page.getByRole("button", { name: "Sign in with keycloak-oidc" }).click();
   await page.waitForURL(/^http:\/\/localhost:8080\/realms\/aidesk\//);
   await page.locator("#username").fill(desk.sso.oidc);

@@ -229,7 +229,7 @@
   "signInProvider": "Aanmelden bij {provider}",
   "signInSso": "Ga verder met SSO",
   "loginError": "Inloggen is mislukt. Controleer je account of neem contact op met je beheerder.",
-  "ssoEmailHint": "Voer je zakelijke e-mailadres in om de geconfigureerde SSO-provider te gebruiken.",
+  "loginAlternative": "of",
   "development": "Lokale ontwikkeling",
   "devLoginHint": "Gebruik de gegenereerde inloggegevens van de eigenaar uit je lokale .env.development-bestand.",
   "status": "Status",

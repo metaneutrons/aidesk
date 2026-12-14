@@ -229,7 +229,7 @@
   "signInProvider": "Sign in with {provider}",
   "signInSso": "Continue with SSO",
   "loginError": "Sign-in failed. Check your account or contact your administrator.",
-  "ssoEmailHint": "Enter your work email to use the configured SSO provider.",
+  "loginAlternative": "or",
   "development": "Local development",
   "devLoginHint": "Use the generated owner credentials from your local .env.development file.",
   "status": "Status",

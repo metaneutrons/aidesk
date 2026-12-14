@@ -1128,6 +1128,81 @@ label {
     padding: 0;
     border: 0;
 }
+.login-card :is(input, button, .text-button) {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    overflow-wrap: anywhere;
+}
+.login-card input {
+    font-size: 16px;
+}
+.login-card svg {
+    flex-shrink: 0;
+}
+.login-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block: 18px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.login-divider::before,
+.login-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--line);
+}
+.login-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+.login-option {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) 20px;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    background: var(--panel);
+    font-weight: 600;
+    line-height: 1.3;
+}
+.login-option:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+.login-option:has(.login-apple, .login-microsoft) {
+    /* Preserve contrast for the supplied full-colour and black-on-white marks. */
+    background: white;
+    color: #141414;
+}
+.login-apple {
+    background: url("./login/icons/apple.svg") center / contain no-repeat;
+    width: 30px;
+    height: 42px;
+    margin: -8px -5px;
+}
+.login-microsoft {
+    background: url("./login/icons/microsoft.svg") center / contain no-repeat;
+    width: 20px;
+    height: 20px;
+}
+@media (max-width: 380px) {
+    .login-shell {
+        padding-inline: 12px;
+    }
+    .login-shell .login-card {
+        padding: 24px 16px;
+    }
+    .login-option {
+        padding-inline: 10px;
+    }
+}
 .login-providers {
     display: grid;
     gap: 10px;

@@ -229,7 +229,7 @@
   "signInProvider": "Se connecter via {provider}",
   "signInSso": "Poursuivre avec l'authentification unique (SSO)",
   "loginError": "Échec de la connexion. Vérifiez votre compte ou contactez votre administrateur.",
-  "ssoEmailHint": "Saisissez votre adresse e-mail professionnelle pour utiliser le fournisseur SSO configuré.",
+  "loginAlternative": "ou",
   "development": "Développement local",
   "devLoginHint": "Utilisez les identifiants de l'administrateur générés à partir de votre fichier .env.development local.",
   "status": "Statut",
