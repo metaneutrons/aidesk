@@ -304,9 +304,10 @@ label {
     padding: 8px 12px 4px;
 }
 .selectable-badge {
-    display: inline-flex;
+    display: inline-grid;
+    /* Equal side columns keep the label centered with a check or a count. */
+    grid-template-columns: 1fr minmax(0, max-content) 1fr;
     align-items: center;
-    justify-content: flex-start;
     gap: 5px;
     min-width: 0;
     max-width: 100%;
@@ -319,7 +320,7 @@ label {
     font-size: 13px;
     font-weight: 600;
     line-height: 1.25;
-    text-align: left;
+    text-align: center;
     white-space: normal;
 }
 .selectable-badge[aria-pressed="true"] {
@@ -332,7 +333,7 @@ label {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex: none;
+    justify-self: start;
     width: 14px;
     height: 14px;
 }
@@ -341,7 +342,8 @@ label {
     overflow-wrap: anywhere;
 }
 .selectable-badge-count {
-    flex: none;
+    justify-self: end;
+    white-space: nowrap;
     border-radius: 999px;
     padding: 0 6px;
     background: var(--warning-bg);
