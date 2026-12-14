@@ -1893,7 +1893,9 @@ export function Desk({
                               void fetch(`/api/v1/tickets/${conversation.ticket.id}`)
                                 .then(async (response) => {
                                   if (response.ok)
-                                    setConversation(conversationSchema.parse(await response.json()));
+                                    setConversation(
+                                      conversationSchema.parse(await response.json()),
+                                    );
                                 })
                                 .catch(() => undefined);
                               transition(() => {
