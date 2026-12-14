@@ -388,8 +388,7 @@ export function Desk({
     () => window.matchMedia(roomyConversation).matches,
     () => false,
   );
-  const inspector = inspectorPreference ?? roomy;
-  const [collapsedThread, setCollapsedThread] = useState<string | null>(null);
+  const [collapsedHeader, setCollapsedHeader] = useState<string | null>(null);
   const pane = usePaneLayout();
   const listView = hasTicketList(view);
   const canViewWorkHealth = viewerGrants.some(
@@ -498,6 +497,8 @@ export function Desk({
   // Waiting longest first, or the newest arrival first.
   const [order, setOrder] = useState<ListOrder>("urgent");
   const [selected, setSelected] = useState(initialTicketId);
+  const headerCompact = selected !== null && collapsedHeader === selected;
+  const inspector = !headerCompact && (inspectorPreference ?? roomy);
   const [openDraft, setOpenDraft] = useState<{ id: string; stamp: number } | null>(null);
   const autoOpened = useRef(
     Boolean(initialTicketId ?? initialSettings ?? (start && start.list !== "inbox")),
@@ -1787,9 +1788,6 @@ export function Desk({
                 id="ticket-conversation"
                 ref={conversationPane}
                 className="conversation"
-                data-thread-collapsed={
-                  conversation !== null && collapsedThread === conversation.ticket.id
-                }
                 aria-label={t("ticket")}
               >
                 {(!conversation || loading || conversation.ticket.id !== selected) && backToList}
@@ -1797,7 +1795,7 @@ export function Desk({
                   <div className="empty">{t("loading")}</div>
                 ) : conversation ? (
                   <>
-                    <header className="conversation-header">
+                    <header className="conversation-header" data-compact={headerCompact}>
                       <div className="conversation-toolbar">
                         {backToList}
                         <div className="eyebrow">
@@ -1846,40 +1844,34 @@ export function Desk({
                           aria-expanded={inspector}
                           aria-controls="ticket-inspector"
                           onClick={() => {
+                            setCollapsedHeader(null);
                             setInspector(!inspector);
                           }}
                         >
                           {t("ticketDetails")}
                           <ChevronDown size={14} aria-hidden />
                         </button>
-                        {(conversation.actions.includes("ticket.reply") ||
-                          conversation.actions.includes("ticket.note")) && (
-                          <button
-                            type="button"
-                            className="icon-button thread-toggle"
-                            aria-label={t("messages")}
-                            title={t("messages")}
-                            aria-expanded={collapsedThread !== conversation.ticket.id}
-                            aria-controls="ticket-messages"
-                            onClick={() => {
-                              setCollapsedThread(
-                                collapsedThread === conversation.ticket.id
-                                  ? null
-                                  : conversation.ticket.id,
-                              );
-                            }}
-                          >
-                            {collapsedThread === conversation.ticket.id ? (
-                              <PanelTopOpen size={16} aria-hidden />
-                            ) : (
-                              <PanelTopClose size={16} aria-hidden />
-                            )}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          className="icon-button ticket-header-toggle"
+                          aria-label={t("ticketHeader")}
+                          title={t("ticketHeader")}
+                          aria-expanded={!headerCompact}
+                          aria-controls="ticket-requester ticket-inspector"
+                          onClick={() => {
+                            setCollapsedHeader(headerCompact ? null : conversation.ticket.id);
+                          }}
+                        >
+                          {headerCompact ? (
+                            <PanelTopOpen size={16} aria-hidden />
+                          ) : (
+                            <PanelTopClose size={16} aria-hidden />
+                          )}
+                        </button>
                       </div>
                       <div className="conversation-subject">
                         <h2 title={conversation.ticket.subject}>{conversation.ticket.subject}</h2>
-                        <p>
+                        <p id="ticket-requester" hidden={headerCompact}>
                           {formatMailbox({
                             name: conversation.ticket.requesterName,
                             address: conversation.ticket.requesterEmail,
@@ -2018,7 +2010,6 @@ export function Desk({
                     <div
                       id="ticket-messages"
                       className="message-list"
-                      hidden={collapsedThread === conversation.ticket.id}
                       ref={messageList}
                       onScroll={(event) => {
                         const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;

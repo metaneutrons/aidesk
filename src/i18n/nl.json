@@ -1589,6 +1589,8 @@
   "conversationHide": "Ticket verbergen",
   "conversationShow": "Ticket weergeven",
   "listResize": "Breedte van de lijst",
+  "ticketHeader": "Ticketkop",
+  "replyEditor": "Antwoordeditor",
   "ticketDetails": "Details",
   "ticketGroupHandling": "Verwerking",
   "ticketGroupOrganise": "Organiseren",

@@ -1589,6 +1589,8 @@
   "conversationHide": "Dölj ärende",
   "conversationShow": "Visa ärende",
   "listResize": "Listans bredd",
+  "ticketHeader": "Ärenderubrik",
+  "replyEditor": "Svarsredigerare",
   "ticketDetails": "Detaljer",
   "ticketGroupHandling": "Hantering",
   "ticketGroupOrganise": "Organisera",

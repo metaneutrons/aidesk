@@ -3878,7 +3878,7 @@ select:not([multiple]) {
     white-space: nowrap;
 }
 .conversation-toolbar .ticket-quick-actions:not(.compact) button,
-.conversation-toolbar .thread-toggle {
+.conversation-toolbar .ticket-header-toggle {
     min-width: 32px;
     min-height: 32px;
 }
@@ -4763,27 +4763,54 @@ section.notifications {
     font-size: 13px;
 }
 
-.conversation > .message-list[hidden],
 .conversation:has(> .operator-compose-focused) > .message-list,
 .conversation:has(> .operator-compose-focused)
-    :is(.ticket-tools, .inspector-toggle, .thread-toggle),
+    :is(.ticket-tools, .inspector-toggle, .ticket-header-toggle),
 .inbox-layout:has(.operator-compose-focused) > :is(.ticket-list, [role="separator"]) {
     display: none;
 }
 
-.conversation[data-thread-collapsed="true"] > .composer,
 .conversation > .operator-compose-focused {
     display: flex;
     flex-direction: column;
     flex: 1 0 auto;
 }
-.conversation[data-thread-collapsed="true"] > .composer textarea,
 .conversation > .operator-compose-focused textarea {
     flex: 1 0 auto;
     min-height: clamp(8rem, 28dvh, 22rem);
 }
 .outbound-mail-modal.operator-compose-focused textarea {
     min-height: min(45dvh, 28rem);
+}
+
+/* Keep the editor mounted while its disclosure is closed. */
+.ticket-composer-body:not([hidden]) {
+    display: contents;
+}
+.compose-tabs .composer-toggle {
+    margin-inline-start: auto;
+    min-width: 32px;
+    min-height: 32px;
+}
+.composer-toggle[aria-expanded="false"] svg {
+    transform: rotate(180deg);
+}
+.conversation .conversation-header[data-compact="true"] {
+    padding-block: 6px;
+    gap: 2px;
+}
+.conversation-header[data-compact="true"] h2 {
+    display: block;
+    margin: 0;
+    font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+@media (pointer: coarse) {
+    .compose-tabs .composer-toggle {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 
 /* The health of the work (settings, Work health). */

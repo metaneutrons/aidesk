@@ -1589,6 +1589,8 @@
   "conversationHide": "Masquer le ticket",
   "conversationShow": "Afficher le ticket",
   "listResize": "Largeur de la liste",
+  "ticketHeader": "En-tête du ticket",
+  "replyEditor": "Éditeur de réponse",
   "ticketDetails": "Détails",
   "ticketGroupHandling": "Traitement",
   "ticketGroupOrganise": "Organiser",
