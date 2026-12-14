@@ -11,6 +11,7 @@ export interface Person {
   id: string;
   name: string;
   email: string;
+  color?: string | null | undefined;
   active: boolean;
   owner: boolean;
   signIn: ("sso" | "password")[];
@@ -59,6 +60,29 @@ export function People({
   const [email, setEmail] = useState("");
   const [createError, setCreateError] = useState(false);
   const [openInventories, setOpenInventories] = useState<Set<string>>(() => new Set());
+  const [colorDrafts, setColorDrafts] = useState<Record<string, string | null>>({});
+  const [savingColor, setSavingColor] = useState<string | null>(null);
+  const [colorSaveError, setColorSaveError] = useState<string | null>(null);
+  const draftColor = (person: Person): string | null =>
+    Object.hasOwn(colorDrafts, person.id)
+      ? (colorDrafts[person.id] ?? null)
+      : (person.color ?? null);
+  const saveColor = async (person: Person) => {
+    const color = draftColor(person);
+    setSavingColor(person.id);
+    setColorSaveError(null);
+    const response = await send(`/operators/${person.id}/color`, { color }).catch(() => null);
+    if (!response?.ok) {
+      setColorSaveError(person.id);
+      setSavingColor(null);
+      return;
+    }
+    setColorDrafts((current) =>
+      Object.fromEntries(Object.entries(current).filter(([id]) => id !== person.id)),
+    );
+    await load();
+    setSavingColor(null);
+  };
   const saveGrant = (person: Person, projectId: string, next: Action[]) => {
     const current = person.grants.find((entry) => entry.projectId === projectId)?.actions ?? [];
     const scope = held(projectId);
@@ -91,6 +115,7 @@ export function People({
               <thead>
                 <tr>
                   <th scope="col">{t("name")}</th>
+                  {owner && <th scope="col">{t("operatorColor")}</th>}
                   <th scope="col">{t("status")}</th>
                   {managed.map((grant) => (
                     <th scope="col" key={grant.projectId}>
@@ -111,6 +136,61 @@ export function People({
                       <strong>{person.name}</strong>
                       <small>{person.email}</small>
                     </td>
+                    {owner && (
+                      <td>
+                        <div className="operator-color-control">
+                          <label className="operator-color-picker">
+                            <span className="visually-hidden">
+                              {t("operatorColorFor", { name: person.name })}
+                            </span>
+                            <input
+                              type="color"
+                              aria-label={t("operatorColorFor", { name: person.name })}
+                              value={draftColor(person) ?? "#64748b"}
+                              disabled={savingColor !== null}
+                              onChange={(event) => {
+                                setColorDrafts((current) => ({
+                                  ...current,
+                                  [person.id]: event.target.value.toUpperCase(),
+                                }));
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="text-button operator-color-reset"
+                            aria-label={`${t("operatorColorReset")}: ${person.name}`}
+                            disabled={!draftColor(person) || savingColor !== null}
+                            onClick={() => {
+                              setColorDrafts((current) => ({ ...current, [person.id]: null }));
+                            }}
+                          >
+                            {t("operatorColorReset")}
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary operator-color-save"
+                            disabled={
+                              savingColor !== null ||
+                              (draftColor(person)?.toLowerCase() ?? null) ===
+                                (person.color?.toLowerCase() ?? null)
+                            }
+                            onClick={() => {
+                              void saveColor(person);
+                            }}
+                          >
+                            {savingColor === person.id
+                              ? t("operatorColorSaving")
+                              : t("operatorColorSave")}
+                          </button>
+                        </div>
+                        {colorSaveError === person.id && (
+                          <small className="error" role="alert">
+                            {t("operatorColorSaveError")}
+                          </small>
+                        )}
+                      </td>
+                    )}
                     <td>
                       {t(person.active ? "statusActive" : "statusDisabled")}
                       {person.owner && ` · ${t("ownerBadge")}`}

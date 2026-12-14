@@ -5073,10 +5073,85 @@ section.notifications {
 .assignment-avatar {
     display: inline-grid;
     place-items: center;
-    flex: 0 0 1.45rem;
-    height: 1.45rem;
+    flex: 0 0 1.5rem;
+    width: 1.5rem;
+    height: 1.5rem;
     border-radius: 50%;
     font-size: 0.72rem;
     font-weight: 650;
     background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.assignment-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    width: fit-content;
+    max-width: 100%;
+}
+.assignment-badge {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    min-height: 36px;
+    max-width: 100%;
+    padding: 4px 10px 4px 5px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+}
+.assignment-badge.editable {
+    cursor: pointer;
+}
+.assignment-badge.editable:hover {
+    border-color: var(--accent);
+}
+.assignment-badge:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.assignment-badge-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.assignment-native-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0 !important;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+    appearance: none;
+}
+.operator-color-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.operator-color-picker input[type="color"] {
+    display: block;
+    width: 42px;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    cursor: pointer;
+}
+.operator-color-reset {
+    white-space: nowrap;
+}
+.operator-color-reset:disabled {
+    opacity: 0.55;
 }

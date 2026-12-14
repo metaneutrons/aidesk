@@ -1,9 +1,11 @@
 "use client";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Bot, UserRound } from "lucide-react";
+import { Bot, ChevronDown, UserRoundMinus } from "lucide-react";
 import { z } from "zod";
 import type { AiWorkState, StopLevel } from "../domain/agent-work";
+import { operatorColor } from "../domain/operator-color";
+import { assignmentAvatarStyle, assignmentInitials } from "./assignment-avatar";
 // Who has a ticket, the state of the AI work on it, and what a person who may assign can do:
 // hand the ticket to somebody else, or stop and resume the managed agent on this ticket.
 export interface AssigneeView {
@@ -11,6 +13,7 @@ export interface AssigneeView {
   id: string;
   name: string;
   managed: boolean;
+  color?: string | null | undefined;
 }
 export interface AiWorkView {
   state: AiWorkState;
@@ -18,7 +21,13 @@ export interface AiWorkView {
   stoppedBy: StopLevel | null;
 }
 const assignees = z.object({
-  users: z.array(z.object({ id: z.string(), name: z.string() })),
+  users: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      color: operatorColor.nullable().optional(),
+    }),
+  ),
   agents: z.array(z.object({ id: z.string(), name: z.string(), managed: z.boolean() })),
 });
 type Choices = z.infer<typeof assignees>;
@@ -72,27 +81,40 @@ export function Assignment({
     });
   }
   const current = assignee ? keyOf(assignee.kind, assignee.id) : none;
-  const Icon = assignee?.kind === "agent" ? Bot : UserRound;
   const stoppedHere = aiWork?.state === "stopped" && aiWork.stoppedBy === "ticket";
   const stoppedElsewhere = aiWork?.state === "stopped" && aiWork.stoppedBy !== "ticket";
+  const label = assignee
+    ? t(assignee.managed ? "assignedToAgent" : "assignedTo", { name: assignee.name })
+    : t("assigneeNone");
+  const initials = assignee?.kind === "user" ? assignmentInitials(assignee.name) : "";
+  const currentIsInChoices =
+    assignee?.kind === "user"
+      ? (choices?.users.some((person) => person.id === assignee.id) ?? false)
+      : assignee?.kind === "agent"
+        ? (choices?.agents.some((agent) => agent.id === assignee.id) ?? false)
+        : false;
   return (
-    <div className="assignment">
-      <Icon size={16} aria-hidden="true" />
-      <span>
-        {assignee
-          ? t(assignee.managed ? "assignedToAgent" : "assignedTo", { name: assignee.name })
-          : t("assigneeNone")}
-      </span>
-      {aiWork && (
-        <span className={`ai-state ai-state-${aiWork.state}`} data-state={aiWork.state}>
-          {t(`aiWork_${aiWork.state}`)}
-          {stoppedElsewhere && aiWork.stoppedBy ? ` (${t(`aiStopLevel_${aiWork.stoppedBy}`)})` : ""}
+    <div className="assignment assignment-control">
+      <label className={`assignment-badge${canAssign ? " editable" : ""}`}>
+        <span
+          className="assignment-avatar"
+          aria-hidden="true"
+          style={assignee?.kind === "user" ? assignmentAvatarStyle(assignee.color) : undefined}
+        >
+          {assignee?.kind === "user" ? (
+            initials || "•"
+          ) : assignee?.kind === "agent" ? (
+            <Bot size={15} />
+          ) : (
+            <UserRoundMinus size={15} />
+          )}
         </span>
-      )}
-      {canAssign && (
-        <label>
-          <span className="visually-hidden">{t("assigneeChange")}</span>
+        <span className="assignment-badge-name">{label}</span>
+        {canAssign && <ChevronDown size={14} aria-hidden="true" />}
+        {canAssign && (
           <select
+            className="assignment-native-select"
+            aria-label={t("assigneeChange")}
             value={current}
             onFocus={() => {
               void load();
@@ -102,8 +124,9 @@ export function Assignment({
             }}
           >
             <option value={none}>{t("assigneeNone")}</option>
-            {/* The current assignee is listed before the choices are loaded. */}
-            {assignee && !choices && <option value={current}>{assignee.name}</option>}
+            {assignee && (!choices || !currentIsInChoices) && (
+              <option value={current}>{assignee.name}</option>
+            )}
             {choices && choices.users.length > 0 && (
               <optgroup label={t("assigneePeople")}>
                 {choices.users.map((person) => (
@@ -123,7 +146,13 @@ export function Assignment({
               </optgroup>
             )}
           </select>
-        </label>
+        )}
+      </label>
+      {aiWork && (
+        <span className={`ai-state ai-state-${aiWork.state}`} data-state={aiWork.state}>
+          {t(`aiWork_${aiWork.state}`)}
+          {stoppedElsewhere && aiWork.stoppedBy ? ` (${t(`aiStopLevel_${aiWork.stoppedBy}`)})` : ""}
+        </span>
       )}
       {canAssign && assignee?.managed && !stoppedElsewhere && (
         <button

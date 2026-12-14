@@ -38,6 +38,7 @@ import { NewProject } from "./new-project";
 import { OwnerPasskeys } from "./owner-passkeys";
 import { UpdatesPanel } from "./updates";
 import { actions as allActions, type Action, type Grant } from "../domain/permissions";
+import { operatorColor } from "../domain/operator-color";
 import { ProjectAgentControls, WorkspaceControls } from "./agent-controls";
 import { Configuration } from "./configuration";
 import { Connections } from "./connections";
@@ -81,6 +82,7 @@ const personSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
+  color: operatorColor.nullable().optional(),
   active: z.boolean(),
   owner: z.boolean(),
   signIn: z.array(z.enum(["sso", "password"])),
