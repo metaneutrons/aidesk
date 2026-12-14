@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.2](https://github.com/metaneutrons/postaingang/compare/v0.32.1...v0.32.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* make more room for writing and simplify message controls ([#427](https://github.com/metaneutrons/postaingang/issues/427)) ([66e5863](https://github.com/metaneutrons/postaingang/commit/66e5863356830d6e17a01411adf4cf009547c7bd))
+
 ## [0.32.1](https://github.com/metaneutrons/postaingang/compare/v0.32.0...v0.32.1) (2026-12-14)
 
 
