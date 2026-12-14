@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.4](https://github.com/metaneutrons/postaingang/compare/v0.32.3...v0.32.4) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** update runtime dependencies and validate extraction limits ([#422](https://github.com/metaneutrons/postaingang/issues/422)) ([93027ed](https://github.com/metaneutrons/postaingang/commit/93027ed47ff06d6cbed446c5cf190fdba22d2cf6))
+
 ## [0.32.3](https://github.com/metaneutrons/postaingang/compare/v0.32.2...v0.32.3) (2026-12-14)
 
 
