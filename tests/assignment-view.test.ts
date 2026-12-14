@@ -24,6 +24,8 @@ import {
   createManagedAgent,
   getTicket,
   listAssignees,
+  listOperators,
+  setOperatorColor,
 } from "../src/server/operations";
 import {
   setWorkspaceControls,
@@ -49,7 +51,7 @@ const manager = person(
   ["project.read", "ticket.read", "ticket.assign", "agent.manage"],
   `manager-${projectId}`,
 );
-const reader = person(["project.read", "ticket.read"], `reader-${projectId}`);
+const reader = person(["project.read", "ticket.read"], randomUUID());
 const stranger = person(
   ["project.read", "ticket.read", "ticket.assign"],
   `s-${projectId}`,
@@ -150,6 +152,7 @@ afterAll(async () => {
   await db().delete(workspaceSettings).where(eq(workspaceSettings.key, controlsKey()));
   await db().delete(jobs).where(eq(jobs.projectId, projectId));
   await db().delete(audit).where(eq(audit.projectId, projectId));
+  await db().delete(audit).where(eq(audit.targetId, reader.id));
   await db().delete(tickets).where(eq(tickets.projectId, projectId));
   await db().delete(agents).where(eq(agents.projectId, projectId));
   await db()
@@ -233,7 +236,7 @@ describe("the assignee of a ticket", () => {
     expect(await view(id)).toEqual({ assignee: null, work: null });
     await assignTicket(manager, id, { userId: manager.id, agentId: null });
     expect(await view(id)).toEqual({
-      assignee: { kind: "user", id: manager.id, name: "Mara Manager", managed: false },
+      assignee: { kind: "user", id: manager.id, name: "Mara Manager", managed: false, color: null },
       work: null,
     });
     await assignTicket(manager, id, { userId: null, agentId: external });
@@ -245,6 +248,30 @@ describe("the assignee of a ticket", () => {
     const seen = await view(id);
     expect(seen.assignee).toEqual({ kind: "agent", id: managed, name: "AI helper", managed: true });
     expect(seen.work).toMatchObject({ state: "queued", stoppedBy: null, reason: null });
+  });
+  it("lets only the owner change the accent and shares it with ticket readers", async () => {
+    const id = await ticket();
+    await assignTicket(manager, id, { userId: reader.id, agentId: null });
+    await expect(setOperatorColor(manager, reader.id, { color: "#123ABC" })).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(setOperatorColor(owner, reader.id, { color: "red" })).rejects.toThrow();
+    await expect(setOperatorColor(owner, randomUUID(), { color: "#123ABC" })).rejects.toMatchObject(
+      { status: 404 },
+    );
+    await expect(setOperatorColor(owner, reader.id, { color: "#123ABC" })).resolves.toEqual({
+      id: reader.id,
+      color: "#123abc",
+    });
+    expect((await listOperators(owner)).find((p) => p.id === reader.id)?.color).toBe("#123abc");
+    expect((await getTicket(manager, id)).assignee?.color).toBe("#123abc");
+    for (const principal of [manager, reader]) {
+      const directory = (await listProjects(principal, "hide", { includeAssignments: true }))[0]
+        ?.assignmentOptions;
+      expect(directory?.users.find((p) => p.id === reader.id)?.color).toBe("#123abc");
+    }
+    await setOperatorColor(owner, reader.id, { color: null });
+    expect((await getTicket(manager, id)).assignee?.color).toBeNull();
   });
   it("is reachable only for whom may read the ticket", async () => {
     const id = await ticket();

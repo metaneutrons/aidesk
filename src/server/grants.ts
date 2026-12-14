@@ -40,20 +40,23 @@ export async function peopleWith(
   action: Action,
   reader: Pick<Tx, "select"> = db(),
 ) {
-  return (await projectPeople([projectId], action, reader)).get(projectId) ?? [];
+  return ((await projectPeople([projectId], action, reader)).get(projectId) ?? []).map(
+    ({ id, name }) => ({ id, name }),
+  );
 }
 export async function projectPeople(
   projectIds: string[],
   action: Action,
   reader: Pick<Tx, "select"> = db(),
 ) {
-  const result = new Map<string, { id: string; name: string }[]>();
+  const result = new Map<string, { id: string; name: string; color: string | null }[]>();
   if (!projectIds.length) return result;
   const [own, viaGroups] = await Promise.all([
     reader
       .select({
         id: user.id,
         name: user.name,
+        color: user.assignmentColor,
         projectId: memberships.projectId,
         actions: memberships.actions,
       })
@@ -64,6 +67,7 @@ export async function projectPeople(
       .select({
         id: user.id,
         name: user.name,
+        color: user.assignmentColor,
         projectId: operatorGroups.projectId,
         actions: operatorGroups.actions,
       })
@@ -74,12 +78,12 @@ export async function projectPeople(
   ]);
 
   const seen = new Set<string>();
-  for (const { projectId, id, name, actions } of [...own, ...viaGroups]) {
+  for (const { projectId, id, name, color, actions } of [...own, ...viaGroups]) {
     const key = projectId + ":" + id;
     if (!actions.includes(action) || seen.has(key)) continue;
     seen.add(key);
     const people = result.get(projectId) ?? [];
-    people.push({ id, name });
+    people.push({ id, name, color });
     result.set(projectId, people);
   }
   for (const people of result.values()) people.sort((a, b) => a.name.localeCompare(b.name));

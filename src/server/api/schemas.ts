@@ -1,3 +1,4 @@
+import { operatorColor } from "../../domain/operator-color";
 import { legacyLocales, locales, type Locale } from "../../domain/locale";
 import { checkResult, verdicts } from "../../domain/inbound-protection";
 import { nativeProtocolRange } from "./native-protocol";
@@ -35,7 +36,9 @@ export const errorBody = z.object({
     .describe("Present for invalid_input"),
 });
 const address = z.object({ name: z.string(), address: z.string() });
-const assignmentEntries = z.array(z.object({ id: z.string(), name: z.string() }));
+const assignmentEntries = z.array(
+  z.object({ id: z.string(), name: z.string(), color: operatorColor.nullish() }),
+);
 export const projectSummary = z
   .object({
     id: z.uuid(),
@@ -152,6 +155,7 @@ export const assigneeOut = z.object({
   id: z.string(),
   name: z.string(),
   managed: z.boolean(),
+  color: operatorColor.nullish(),
 });
 export const ticketDetail = z.object({
   ticket: ticketRow,
@@ -322,6 +326,7 @@ export const operatorOut = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
+  color: operatorColor.nullish(),
   active: z.boolean(),
   owner: z.boolean(),
   signIn: z.array(z.enum(["password", "sso"])),

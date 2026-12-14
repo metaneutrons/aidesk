@@ -16199,6 +16199,19 @@
                       "email": {
                         "type": "string"
                       },
+                      "color": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 7,
+                            "maxLength": 7,
+                            "pattern": "^#[0-9a-f]{6}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "active": {
                         "type": "boolean"
                       },
@@ -17411,6 +17424,108 @@
                   "required": [
                     "id",
                     "active"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/operators/{operatorId}/color": {
+      "post": {
+        "operationId": "operators.color",
+        "tags": [
+          "Operators"
+        ],
+        "summary": "Set or clear the operator's assignment accent color on this server",
+        "x-required-access": "owner",
+        "parameters": [
+          {
+            "name": "operatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "color": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 7,
+                        "maxLength": 7,
+                        "pattern": "^#[0-9a-f]{6}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "color"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 7,
+                          "maxLength": 7,
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "color",
+                    "id"
                   ],
                   "additionalProperties": false
                 }
@@ -25158,6 +25273,19 @@
                             },
                             "managed": {
                               "type": "boolean"
+                            },
+                            "color": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 7,
+                                  "maxLength": 7,
+                                  "pattern": "^#[0-9a-f]{6}$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -35832,6 +35960,19 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "color": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 7,
+                          "maxLength": 7,
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -35851,6 +35992,19 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "color": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 7,
+                          "maxLength": 7,
+                          "pattern": "^#[0-9a-f]{6}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [

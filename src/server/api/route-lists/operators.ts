@@ -8,6 +8,7 @@ import {
   operatorInput,
   setLocale,
   setOperatorActive,
+  setOperatorColor,
   setOperatorGrant,
 } from "../../operations";
 import { getProfile, setProfile } from "../../profile";
@@ -24,6 +25,7 @@ import { inviteOperator } from "../../invitations";
 import { invitationInput, invitationOut } from "../../../domain/invitations";
 import { createGroup, deleteGroup, listGroups, setGroupMember, updateGroup } from "../../groups";
 import { groupCreate, groupMemberInput, groupOut, groupUpdate } from "../../../domain/groups";
+import { operatorColorInput } from "../../../domain/operator-color";
 import { profileInput, profileOut } from "../../../domain/profile";
 import { viewCreate, viewListOut, viewStart, viewUpdate } from "../../../domain/views";
 import { sessionEnded, sessionList, signInOut } from "../../../domain/sign-in";
@@ -171,6 +173,19 @@ export const OperatorsRoutes: Route[] = [
     response: z.object({ id: z.string(), active: z.boolean() }),
     run: ({ principal, params, input }) =>
       setOperatorActive(principal, params.operatorId ?? "", input),
+  },
+  {
+    id: "operators.color",
+    mcp: { not: "Operator accent colors are configured by the server owner" },
+    method: "POST",
+    path: "/operators/{operatorId}/color",
+    tag: "Operators",
+    summary: "Set or clear the operator's assignment accent color on this server",
+    access: "owner",
+    body: operatorColorInput,
+    response: operatorColorInput.extend({ id: z.string() }),
+    run: ({ principal, params, input }) =>
+      setOperatorColor(principal, params.operatorId ?? "", input),
   },
   {
     id: "operator.locale",

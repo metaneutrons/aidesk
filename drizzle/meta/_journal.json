@@ -393,6 +393,13 @@
       "when": 1796737063266,
       "tag": "0055_api_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797248266365,
+      "tag": "0056_operator_assignment_color",
+      "breakpoints": true
     }
   ]
 }

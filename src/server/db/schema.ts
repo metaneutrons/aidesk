@@ -38,6 +38,7 @@ export const user = pgTable("auth_user", {
   active: boolean("active").notNull().default(true),
   owner: boolean("owner").notNull().default(false),
   locale: text("locale"),
+  assignmentColor: text("assignment_color"),
   // The name that customers read on a reply, and the text under it; the name of the account is used when there is none.
   displayName: text("display_name"),
   signature: text("signature"),

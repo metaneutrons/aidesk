@@ -56,8 +56,10 @@ import {
   settingsPath,
 } from "../domain/navigation";
 import { actions, type Grant } from "../domain/permissions";
+import { operatorColor } from "../domain/operator-color";
 import { latestIncomingLanguage } from "../domain/translation";
 import { Assignment } from "./assignment";
+import { assignmentAvatarStyle, assignmentInitials } from "./assignment-avatar";
 import { Issues } from "./issues";
 import { Knowledge } from "./knowledge";
 import { aiWorkStates, stopLevels } from "../domain/agent-work";
@@ -188,6 +190,7 @@ const conversationSchema = z.object({
       id: z.string(),
       name: z.string(),
       managed: z.boolean(),
+      color: operatorColor.nullable().optional(),
     })
     .nullable(),
   aiWork: z
@@ -205,7 +208,7 @@ const conversationSchema = z.object({
 type Ticket = z.infer<typeof ticketSchema>;
 interface Project {
   assignmentOptions?: {
-    users: { id: string; name: string }[];
+    users: { id: string; name: string; color?: string | null | undefined }[];
     agents: { id: string; name: string }[];
   };
   id: string;
@@ -739,15 +742,16 @@ export function Desk({
     if (!choices.size) return null;
     const person = ticket.assigneeUserId;
     const agent = ticket.assigneeAgentId;
+    const assignedUser = person
+      ? projectById
+          .get(ticket.projectId)
+          ?.assignmentOptions?.users.find((entry) => entry.id === person)
+      : undefined;
     const name =
       person === operator.id
         ? operator.name
         : choices.get(agent ? "agent:" + agent : "user:" + (person ?? ""));
-    const words = name?.split(" · ")[0]?.trim().split(/\s+/) ?? [];
-    const initials = [words[0], words.length > 1 ? words.at(-1) : undefined]
-      .map((word) => word?.[0])
-      .join("")
-      .toUpperCase();
+    const initials = name ? assignmentInitials(name) : "";
     const label = name
       ? t(agent ? "assignedToAgent" : "assignedTo", { name })
       : agent
@@ -756,7 +760,13 @@ export function Desk({
           ? t("assignedOthers")
           : t("assigneeNone");
     return (
-      <span className="assignment-avatar" role="img" aria-label={label} title={label}>
+      <span
+        className="assignment-avatar"
+        role="img"
+        aria-label={label}
+        title={label}
+        style={person ? assignmentAvatarStyle(assignedUser?.color) : undefined}
+      >
         {agent ? (
           <Bot size={15} aria-hidden />
         ) : person ? (
@@ -1311,6 +1321,7 @@ export function Desk({
               initialTopic={entry?.topic ?? null}
               initialProject={entry?.project ?? null}
               workspaceEnabled={workspaceEnabled}
+              onAssignmentColorsChanged={refreshTicket}
             />
           ) : view === "overview" ? (
             <section className="overview">
@@ -1871,6 +1882,17 @@ export function Desk({
                       </div>
                       <div className="conversation-subject">
                         <h2 title={conversation.ticket.subject}>{conversation.ticket.subject}</h2>
+                        {!conversation.ticket.junkAt && (
+                          <Assignment
+                            key={`${conversation.ticket.id}:${String(conversation.ticket.revision)}:${conversation.aiWork?.state ?? ""}:${conversation.assignee?.id ?? ""}`}
+                            ticketId={conversation.ticket.id}
+                            revision={conversation.ticket.revision}
+                            assignee={conversation.assignee}
+                            aiWork={conversation.aiWork}
+                            canAssign={conversation.actions.includes("ticket.assign")}
+                            onChanged={refreshTicket}
+                          />
+                        )}
                         <p id="ticket-requester" hidden={headerCompact}>
                           {formatMailbox({
                             name: conversation.ticket.requesterName,
@@ -1884,29 +1906,6 @@ export function Desk({
                       >
                         <div className="inspector-group">
                           <span className="inspector-title">{t("ticketGroupHandling")}</span>
-                          {!conversation.ticket.junkAt && (
-                            <Assignment
-                              key={`${conversation.ticket.id}:${String(conversation.ticket.revision)}:${conversation.aiWork?.state ?? ""}:${conversation.assignee?.id ?? ""}`}
-                              ticketId={conversation.ticket.id}
-                              revision={conversation.ticket.revision}
-                              assignee={conversation.assignee}
-                              aiWork={conversation.aiWork}
-                              canAssign={conversation.actions.includes("ticket.assign")}
-                              onChanged={() => {
-                                void fetch(`/api/v1/tickets/${conversation.ticket.id}`)
-                                  .then(async (response) => {
-                                    if (response.ok)
-                                      setConversation(
-                                        conversationSchema.parse(await response.json()),
-                                      );
-                                  })
-                                  .catch(() => undefined);
-                                transition(() => {
-                                  router.refresh();
-                                });
-                              }}
-                            />
-                          )}
                           {conversation.actions.includes("ticket.assign") &&
                             !conversation.ticket.junkAt && (
                               <Triage

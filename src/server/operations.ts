@@ -11,6 +11,7 @@ import { cancelAgentRuns, cancelRunsOfAgent, queueAgentRun, takeOver } from "./a
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { signed } from "../domain/profile";
 import { actionsOf, peopleWith, projectPeople } from "./grants";
+import { operatorColorInput } from "../domain/operator-color";
 import { notifyKind } from "./notifications";
 import { maxTags, normalizeTag, tagPattern } from "../domain/tags";
 import { supersedeOlder } from "./configuration";
@@ -81,6 +82,7 @@ const settingsProjectActionSet = new Set<Action>(settingsProjectActions);
 interface AssignmentEntry {
   id: string;
   name: string;
+  color?: string | null;
 }
 // Readers may see existing assignments on visible tickets. Only people who can
 // reassign work get the full list of eligible people and agents.
@@ -108,7 +110,7 @@ async function assignmentDirectory(principal: Principal, readable: string[]) {
       ? db()
           .selectDistinct({
             projectId: tickets.projectId,
-            person: { id: user.id, name: user.name },
+            person: { id: user.id, name: user.name, color: user.assignmentColor },
             agent: { id: agents.id, name: agents.name },
           })
           .from(tickets)
@@ -507,13 +509,14 @@ function checksOf(value: unknown) {
 async function assigneeOf(tx: Pick<Tx, "select">, ticket: typeof tickets.$inferSelect) {
   if (ticket.assigneeUserId) {
     const [person] = await tx
-      .select({ name: user.name })
+      .select({ name: user.name, color: user.assignmentColor })
       .from(user)
       .where(eq(user.id, ticket.assigneeUserId));
     return {
       kind: "user" as const,
       id: ticket.assigneeUserId,
       name: person?.name ?? "",
+      color: person?.color ?? null,
       managed: false,
     };
   }
@@ -1671,6 +1674,7 @@ export async function listOperators(principal: Principal) {
       id: user.id,
       name: user.name,
       email: user.email,
+      color: user.assignmentColor,
       active: user.active,
       owner: user.owner,
     })
@@ -1860,6 +1864,32 @@ export async function setOperatorGrant(principal: Principal, operatorId: string,
       detail: { actions: granted, added, removed },
     });
     return { userId: target, projectId, actions: granted };
+  });
+}
+export async function setOperatorColor(principal: Principal, operatorId: string, input: unknown) {
+  requireOwner(principal);
+  const target = id.parse(operatorId);
+  const color = operatorColorInput.parse(input).color?.toLowerCase() ?? null;
+  return db().transaction(async (tx) => {
+    const [person] = await tx
+      .select({ color: user.assignmentColor })
+      .from(user)
+      .where(eq(user.id, target))
+      .for("update");
+    if (!person) throw new DomainError("not_found", 404);
+    if (person.color !== color) {
+      await tx
+        .update(user)
+        .set({ assignmentColor: color, updatedAt: new Date() })
+        .where(eq(user.id, target));
+      await tx.insert(audit).values({
+        actorId: principal.id,
+        action: "operator.color",
+        targetId: target,
+        detail: { before: person.color, after: color },
+      });
+    }
+    return { id: target, color };
   });
 }
 export const activeInput = z.object({ active: z.boolean() });
