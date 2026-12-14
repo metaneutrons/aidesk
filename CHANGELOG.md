@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/metaneutrons/postaingang/compare/v0.32.4...v0.33.0) (2026-12-14)
+
+
+### Features
+
+* add per-operator assignment colors ([#432](https://github.com/metaneutrons/postaingang/issues/432)) ([75e19f5](https://github.com/metaneutrons/postaingang/commit/75e19f5bda9ae143658f4a917f2ecb3d946e160a))
+
 ## [0.32.4](https://github.com/metaneutrons/postaingang/compare/v0.32.3...v0.32.4) (2026-12-14)
 
 
