@@ -4765,7 +4765,8 @@ section.notifications {
 
 .conversation > .message-list[hidden],
 .conversation:has(> .operator-compose-focused) > .message-list,
-.conversation:has(> .operator-compose-focused) :is(.ticket-tools, .inspector-toggle, .thread-toggle),
+.conversation:has(> .operator-compose-focused)
+    :is(.ticket-tools, .inspector-toggle, .thread-toggle),
 .inbox-layout:has(.operator-compose-focused) > :is(.ticket-list, [role="separator"]) {
     display: none;
 }
