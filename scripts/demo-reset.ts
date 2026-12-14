@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { actions } from "../src/domain/permissions";
+import { actions, type Action } from "../src/domain/permissions";
 import { db, sqlClient } from "../src/server/db";
 import { memberships, messages, projects, tickets, user } from "../src/server/db/schema";
 import { demoPairing } from "../src/server/env";
@@ -32,6 +32,13 @@ type State =
   | { kind: "resolved" }
   | { kind: "junk" }
   | { kind: "trash" };
+const operators = {
+  alex: { name: "Alex Morgan", color: "#2563eb", email: demo.email, owner: true },
+  sam: { name: "Sam Rivera", color: "#0f766e", email: "sam.rivera@example.invalid", owner: false },
+  lena: { name: "Lena Weber", color: "#a855f7", email: "lena.weber@example.invalid", owner: false },
+};
+type Operator = keyof typeof operators;
+
 interface DemoTicket {
   subject: string;
   name: string;
@@ -41,7 +48,7 @@ interface DemoTicket {
   lines: Line[];
   priority?: "low" | "normal" | "high" | "urgent";
   remindInHours?: number;
-  assigned?: boolean;
+  assignee?: Operator;
   tags?: string[];
 }
 interface DemoProject {
@@ -63,6 +70,7 @@ const projectsToCreate: DemoProject[] = [
     tickets: [
       {
         subject: "Tent pole snapped on the first trip",
+        assignee: "lena",
         name: "Jamie Carter",
         email: "jamie.carter@example.com",
         language: "en",
@@ -79,6 +87,7 @@ const projectsToCreate: DemoProject[] = [
       },
       {
         subject: "Where is my order #10482?",
+        assignee: "sam",
         name: "Priya Nair",
         email: "priya.nair@example.org",
         language: "en",
@@ -112,6 +121,7 @@ const projectsToCreate: DemoProject[] = [
       },
       {
         subject: "Return of a rain jacket",
+        assignee: "sam",
         name: "Emma Johansson",
         email: "emma.j@example.com",
         language: "en",
@@ -137,7 +147,7 @@ const projectsToCreate: DemoProject[] = [
         language: "en",
         state: { kind: "needsReply" },
         remindInHours: -2,
-        assigned: true,
+        assignee: "alex",
         lines: [
           {
             from: "customer",
@@ -203,6 +213,7 @@ const projectsToCreate: DemoProject[] = [
       },
       {
         subject: "Export nach Excel bricht ab",
+        assignee: "lena",
         name: "Thomas Wagner",
         email: "t.wagner@example.org",
         language: "de",
@@ -251,6 +262,7 @@ const projectsToCreate: DemoProject[] = [
       },
       {
         subject: "Passwort zurücksetzen funktioniert nicht",
+        assignee: "lena",
         name: "Felix Hoffmann",
         email: "felix.hoffmann@example.org",
         language: "de",
@@ -338,15 +350,20 @@ const projectsToCreate: DemoProject[] = [
 ];
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
-const operatorId = randomUUID();
+const operatorIds = { alex: randomUUID(), sam: randomUUID(), lena: randomUUID() };
+const operatorKeys: Operator[] = ["alex", "sam", "lena"];
+const demoResponderActions: Action[] = ["project.read", "ticket.read", "ticket.reply"];
 await db().transaction(async (tx) => {
-  await tx.insert(user).values({
-    id: operatorId,
-    name: "Demo Operator",
-    email: demo.email,
-    emailVerified: true,
-    owner: true,
-  });
+  await tx.insert(user).values(
+    operatorKeys.map((key) => ({
+      id: operatorIds[key],
+      name: operators[key].name,
+      assignmentColor: operators[key].color,
+      email: operators[key].email,
+      emailVerified: true,
+      owner: operators[key].owner,
+    })),
+  );
   for (const definition of projectsToCreate) {
     const [project] = await tx
       .insert(projects)
@@ -359,9 +376,13 @@ await db().transaction(async (tx) => {
       })
       .returning();
     if (!project) throw new Error("Project creation failed");
-    await tx
-      .insert(memberships)
-      .values({ userId: operatorId, projectId: project.id, actions: [...actions] });
+    await tx.insert(memberships).values(
+      operatorKeys.map((key) => ({
+        userId: operatorIds[key],
+        projectId: project.id,
+        actions: key === "alex" ? [...actions] : demoResponderActions,
+      })),
+    );
     for (const item of definition.tickets) {
       const lastCustomer = Math.min(
         ...item.lines.filter((line) => line.from === "customer").map((line) => line.hoursAgo),
@@ -390,7 +411,7 @@ await db().transaction(async (tx) => {
             item.remindInHours === undefined
               ? null
               : new Date(Date.now() + item.remindInHours * 3_600_000),
-          assigneeUserId: item.assigned ? operatorId : null,
+          assigneeUserId: item.assignee ? operatorIds[item.assignee] : null,
           priority: item.priority ?? "normal",
           tags: item.tags ?? [],
           createdAt: ago(first),

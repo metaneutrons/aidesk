@@ -579,6 +579,11 @@ test("answers every documented route in the published shape, with real data", as
   // A group of the project: made, changed, given a member and deleted.
   const people = (await call("operators.list")) as unknown as { id: string; email: string }[];
   const self = people.find((person) => person.email === desk.email);
+  const invited = people.find((person) => person.email === `${desk.prefix}-contract@aidesk.local`);
+  await call("operators.color", {
+    params: { operatorId: invited?.id ?? "" },
+    data: { color: "#123abc" },
+  });
   const group = await call("groups.create", {
     params: { projectId: project },
     data: { name: `Contract ${desk.run}`, actions: ["project.read", "ticket.read"] },

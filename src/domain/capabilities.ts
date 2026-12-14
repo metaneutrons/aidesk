@@ -1802,6 +1802,14 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "operators.color": {
+    operation: "setOperatorColor",
+    action: "workspace.operator.manage",
+    ui: "src/components/settings-people.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "designs.list": {
     operation: "listEmailDesigns",
     action: "project.read",
