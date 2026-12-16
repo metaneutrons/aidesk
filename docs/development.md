@@ -1387,7 +1387,7 @@ route.
 
 The workflow `api-compatibility.yml` compares the definition with the one of the
 target branch (`oasdiff breaking`) and fails on every error. oasdiff matches the
-branches of an `anyOf` by their content, so a branch that only gained an optional
+branches of `anyOf` and `oneOf` by their content, so a branch that only gained an optional
 property counts as removed although every old request is still accepted. Such a
 finding, once checked by hand, goes into
 [api/compatibility-exceptions.txt](api/compatibility-exceptions.txt) as the line
@@ -1396,10 +1396,11 @@ by its text, so it would also hide a real removal later with the same wording:
 the next pull request that touches the API removes it again, unless that pull
 request causes the same finding and it is checked again.
 
-- `POST /projects/{projectId}/connections`, `subschema #1` to `#4`: the four
-  inbound connection configurations gained the optional `protection` (checks of
-  the sender's authentication); checked again when `protection` gained the
-  optional `filter` (filter service) and `malware` (malware scan).
+- `PUT /me/drafts/{draftId}`, `subschema #1` and `#2`: both ticket and
+  first-email drafts gained the optional `attachments` property. Removing only
+  that property from each branch reproduces the previous request schema exactly.
+  An older client editing a newer draft with files gets a conflict to prevent
+  accidental file removal.
 
 ### Guide for agents
 
