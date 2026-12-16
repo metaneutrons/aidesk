@@ -156,6 +156,7 @@ export async function deliver(input: Delivery): Promise<{
       ...(inlineLogo
         ? {
             attachments: [
+              ...(body.attachments ?? []),
               {
                 filename: "logo.png",
                 content: inlineLogo.png,

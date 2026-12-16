@@ -1,9 +1,11 @@
+import { composeFiles } from "../domain/compose-attachments";
 import { z } from "zod";
 import { outboundMailLimits } from "./outbound-mail";
 
 const revision = z.number().int().min(1).max(2_147_483_647);
 const timestamp = z.iso.datetime({ offset: true });
 const draftContent = {
+  attachments: composeFiles,
   contentMarkdown: z.string().max(outboundMailLimits.markdown),
   snoozedUntil: timestamp.nullable(),
 };
@@ -32,6 +34,7 @@ export const operatorDraftResponse = z.object({
   kind: z.enum(["reply", "note", "firstEmail"]),
   ticketId: z.uuid().nullable(),
   baseTicketRevision: revision.nullable(),
+  attachments: composeFiles,
   contentMarkdown: draftContent.contentMarkdown,
   subject: firstEmail.subject.nullable(),
   recipientEmail: firstEmail.recipientEmail.nullable(),

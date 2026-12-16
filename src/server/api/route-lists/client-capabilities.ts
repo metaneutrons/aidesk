@@ -43,6 +43,7 @@ export const ClientCapabilityRoutes: Route[] = [
           .describe("POST /trash/empty erases the listed tickets of the recycle bin at once"),
         drafts: z.boolean(),
         draftRecovery: z.boolean(),
+        composeAttachments: z.boolean().optional(),
         sendReceipts: z.boolean().optional(),
         composerContext: z.boolean(),
         draftAssist: z
@@ -79,6 +80,7 @@ export const ClientCapabilityRoutes: Route[] = [
           trashEmpty: true,
           drafts: enabled,
           draftRecovery: enabled,
+          composeAttachments: true,
           sendReceipts: enabled,
           composerContext: enabled,
           draftAssist: models,

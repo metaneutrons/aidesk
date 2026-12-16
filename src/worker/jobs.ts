@@ -1,3 +1,4 @@
+import { deliveryFiles } from "../server/compose-attachments";
 import { locales } from "../domain/locale";
 import copy from "../domain/mail-copy.json";
 import {
@@ -286,7 +287,7 @@ export async function runNext(scope?: { projectId: string }): Promise<boolean> {
       to: ticket.requesterEmail,
       subject,
       thread,
-      content,
+      content: { ...content, attachments: await deliveryFiles(project.id, message.id) },
       ticketId: ticket.id,
       automatic,
       beginHandoff: () => beginMailHandoff(job, leaseToken),

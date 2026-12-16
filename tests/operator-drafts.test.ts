@@ -297,11 +297,13 @@ describe("operator workspace drafts", () => {
       expectedVersion,
       shortLabel: "lexICT",
       color: "#006699",
+      attachmentLimitMiB: 1,
       draftThresholdHours: 18,
     };
     await expect(putOperatorSettings(human, projectId, input)).resolves.toMatchObject({
       shortLabel: "lexICT",
       color: "#006699",
+      attachmentLimitMiB: 1,
       draftThresholdHours: 18,
       version: expectedVersion + 1,
     });
@@ -312,4 +314,49 @@ describe("operator workspace drafts", () => {
       putOperatorSettings({ ...human, deviceId: randomUUID() }, projectId, input),
     ).rejects.toMatchObject({ code: "forbidden" });
   });
+});
+
+it("versions file-only edits and rejects implicit removal by older clients", async () => {
+  const path = "/me/drafts/" + randomUUID();
+  const body = {
+    kind: "reply",
+    projectId,
+    ticketId,
+    baseTicketRevision: 1,
+    contentMarkdown: "",
+    snoozedUntil: null,
+    expectedVersion: null,
+  };
+  const previous = await getOperatorSettings(human, projectId);
+  const { version, ...config } = previous;
+  await putOperatorSettings(human, projectId, {
+    ...config,
+    expectedVersion: version,
+    attachmentLimitMiB: 1,
+  });
+  const attachments = [{ filename: "order.txt", contentType: "text/plain", base64: "YWJj" }];
+  const save = async (input: unknown) => call(human, "PUT", path, input);
+  expect(
+    (
+      await save({
+        ...body,
+        attachments: [
+          { ...attachments[0], base64: Buffer.alloc(1024 * 1024 + 1).toString("base64") },
+        ],
+      })
+    ).status,
+  ).toBe(422);
+  expect(await (await save({ ...body, attachments })).json()).toMatchObject({
+    attachments,
+    version: 1,
+  });
+  expect(await (await save({ ...body, attachments })).json()).toMatchObject({
+    attachments,
+    version: 1,
+  });
+  expect((await save({ ...body, expectedVersion: 1 })).status).toBe(409);
+  expect(await (await save({ ...body, expectedVersion: 1, attachments: [] })).json()).toMatchObject(
+    { attachments: [], version: 2 },
+  );
+  await call(human, "DELETE", path, { expectedVersion: 2 });
 });

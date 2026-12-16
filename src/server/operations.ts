@@ -1,3 +1,5 @@
+import { saveMessageFiles } from "./compose-attachments";
+import { composeFiles } from "../domain/compose-attachments";
 import { locales, supportedLocale } from "../domain/locale";
 import { checkResult, withholdsOriginal, worstVerdict } from "../domain/inbound-protection";
 import { replyDedupKey } from "../domain/send-receipts";
@@ -1206,6 +1208,7 @@ export async function createProject(principal: Principal, input: unknown) {
   });
 }
 export const replyInput = z.object({
+  attachments: composeFiles,
   markdown: z.string().trim().min(1).max(100_000),
   internal: z.boolean().default(false),
   expectedRevision: z.number().int().positive(),
@@ -1312,6 +1315,7 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
         deliveryState: "draft",
         source: { draft: { baseRevision: still.revision, resolve: values.resolve } },
       });
+      await saveMessageFiles(tx, ticket.projectId, draftId, values.attachments);
       await tx.insert(jobs).values({
         projectId: ticket.projectId,
         type: "draft.recorded",
@@ -1360,6 +1364,7 @@ export async function reply(principal: Principal, ticketId: string, input: unkno
       language: values.language,
       deliveryState: values.internal ? "internal" : "queued",
     });
+    await saveMessageFiles(tx, ticket.projectId, messageId, values.attachments);
     await tx.insert(jobs).values({
       projectId: ticket.projectId,
       type: values.internal ? "note.recorded" : "mail.send",

@@ -80,7 +80,7 @@ const legacyAdapters: Record<
   },
   "tickets.reply": {
     description:
-      "Queue a Markdown reply or record an internal note with revision and idempotency protection. Transport acceptance is asynchronous.",
+      "Queue a Markdown reply or record an internal note with optional file attachments, revision and idempotency protection. Transport acceptance is asynchronous.",
   },
 };
 function registerLegacyRouteTools(server: McpServer, principal: Principal) {

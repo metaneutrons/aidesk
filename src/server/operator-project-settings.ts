@@ -17,6 +17,7 @@ export function operatorProjectSettings(project: Project) {
       ? current.data
       : {
           shortLabel: Array.from(project.slug).slice(0, 16).join(""),
+          attachmentLimitMiB: 10,
           draftThresholdHours: 24,
           autoPrepareInbound: false,
           prompts: { firstEmail: null, reply: null, rewrite: null },
@@ -44,6 +45,7 @@ export async function putOperatorSettings(principal: Principal, rawId: string, i
     const [project] = await tx.select().from(projects).where(eq(projects.id, id)).for("update");
     if (!project) throw new DomainError("not_found", 404);
     if (project.archivedAt) throw new DomainError("project_archived", 409);
+    workspace.attachmentLimitMiB ??= operatorProjectSettings(project).attachmentLimitMiB ?? 10;
     if (project.configVersion !== expectedVersion) throw new DomainError("stale_version", 409);
     if (
       workspace.autoPrepareInbound !== operatorProjectSettings(project).autoPrepareInbound &&

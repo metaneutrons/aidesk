@@ -1094,6 +1094,10 @@ export const operatorDrafts = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     ticketId: uuid("ticket_id").references(() => tickets.id, { onDelete: "cascade" }),
     kind: text("kind").$type<"reply" | "note" | "firstEmail">().notNull(),
+    attachments: jsonb("attachments")
+      .$type<import("../../domain/compose-attachments").ComposeFile[]>()
+      .notNull()
+      .default([]),
     contentMarkdown: text("content_markdown").notNull(),
     subject: text("subject"),
     recipientEmail: text("recipient_email"),

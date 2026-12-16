@@ -13,6 +13,7 @@ export const emailTemplateVersion = 1;
 export interface EmailContent {
   html: string;
   text: string;
+  attachments?: { filename: string; contentType: string; content: Buffer }[];
   inlineLogo?: { contentId: string; png: Buffer };
 }
 const mono = "SFMono-Regular,Menlo,Consolas,monospace";
