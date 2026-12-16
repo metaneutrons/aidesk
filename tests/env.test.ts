@@ -62,3 +62,23 @@ describe("the connection that the settings make", () => {
     }
   });
 });
+
+describe("review web sign-in", () => {
+  const demo = {
+    DEMO_WEB_LOGIN: "true",
+    ISOLATED: "true",
+    DEMO_OPERATOR_EMAIL: "review@example.test",
+    DEMO_PAIRING_CODE: "a".repeat(22),
+  };
+  it("only enables the configured demo operator on explicit opt-in", async () => {
+    await read("", { ...demo, DEMO_WEB_LOGIN: undefined });
+    expect((await import("../src/server/env")).demoWebEmail()).toBeUndefined();
+    await read("", demo);
+    expect((await import("../src/server/env")).demoWebEmail()).toBe(demo.DEMO_OPERATOR_EMAIL);
+  });
+  it("rejects live, claimable or incomplete demo installations", async () => {
+    await expect(read("", { ...demo, ISOLATED: "false" })).rejects.toThrow();
+    await expect(read("x".repeat(32), demo)).rejects.toThrow();
+    await expect(read("", { ...demo, DEMO_PAIRING_CODE: undefined })).rejects.toThrow();
+  });
+});

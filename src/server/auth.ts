@@ -26,7 +26,7 @@ function createAuth() {
     secrets: authSecrets().secrets,
     database: drizzleAdapter(db(), { provider: "pg", schema }),
     trustedOrigins: [env().APP_URL],
-    // Only owners with TOTP may use a password (see hooks.before); it is their
+    // Outside isolated demos, only owners with TOTP may use a password. It is their
     // recovery path when the identity provider is unavailable.
     emailAndPassword: { enabled: true, disableSignUp: true },
     // How long a session lasts is a limit that an owner sets (`sessionHours`, 12 by default), read when a

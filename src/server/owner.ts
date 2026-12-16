@@ -5,9 +5,9 @@ import { z } from "zod";
 import { db } from "./db";
 import { account, audit, session, twoFactor, user, verification } from "./db/schema";
 import { DomainError } from "./errors";
-import { env } from "./env";
+import { demoWebEmail, env } from "./env";
 import { authSecrets } from "./secrets";
-// Owners are the only operators with a local credential: password plus TOTP.
+// Outside isolated demos, only owners have a local credential: password plus TOTP.
 // It is the recovery path when the identity provider is unavailable. Every
 // other operator signs in through SSO.
 export function isDevelopmentOwner(email: string): boolean {
@@ -24,7 +24,8 @@ export async function passwordSignInAllowed(email: string): Promise<boolean> {
     .from(user)
     .where(eq(user.email, normalized))
     .limit(1);
-  if (!candidate?.active || !candidate.owner) return false;
+  if (!candidate?.active) return false;
+  if (!candidate.owner) return normalized === demoWebEmail();
   return candidate.twoFactorEnabled || isDevelopmentOwner(normalized);
 }
 // TOTP as Better Auth's two-factor plugin computes it: HMAC-SHA1 over the raw

@@ -36,11 +36,13 @@ export function Login({
   returnTo,
   providers,
   development,
+  demoLogin = false,
   ssoFailed,
 }: {
   returnTo: string;
   providers: string[];
   development: boolean;
+  demoLogin?: boolean;
   ssoFailed: boolean;
 }) {
   const t = useTranslations();
@@ -49,7 +51,7 @@ export function Login({
   const [code, setCode] = useState("");
   const [step, setStep] = useState<Step>("credentials");
   // SSO is the normal way in; the password is the owners' recovery path.
-  const [withPassword, setWithPassword] = useState(development);
+  const [withPassword, setWithPassword] = useState(development || demoLogin);
   const [backup, setBackup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<"login" | "code" | "passkey" | null>(null);
@@ -290,77 +292,84 @@ export function Login({
                     {t("signIn")}
                   </button>
                 )}
-                <button
-                  className={withPassword ? "secondary" : "primary"}
-                  type={withPassword ? "button" : "submit"}
-                  disabled={busy || !email}
-                  onClick={
-                    withPassword
-                      ? () => {
-                          void signIn(true);
-                        }
-                      : undefined
-                  }
-                >
-                  <ArrowRight size={18} aria-hidden />
-                  {t("signInSso")}
-                </button>
+                {!demoLogin && (
+                  <button
+                    className={withPassword ? "secondary" : "primary"}
+                    type={withPassword ? "button" : "submit"}
+                    disabled={busy || !email}
+                    onClick={
+                      withPassword
+                        ? () => {
+                            void signIn(true);
+                          }
+                        : undefined
+                    }
+                  >
+                    <ArrowRight size={18} aria-hidden />
+                    {t("signInSso")}
+                  </button>
+                )}
               </fieldset>
             </form>
-            <div className="login-divider">{t("loginAlternative")}</div>
-            <div className="login-actions">
-              <button
-                type="button"
-                className="login-option"
-                disabled={!hydrated || busy}
-                onClick={() => {
-                  void verifyPasskey();
-                }}
-              >
-                <KeyRound size={19} aria-hidden />
-                <span>{t("signInPasskey")}</span>
-              </button>
-              {failed === "passkey" && (
-                <p role="alert" className="error">
-                  {t("passkeyError")}
-                </p>
-              )}
-              {providers.map((providerId) => {
-                const { name, icon } = providerPresentation(providerId);
-                return (
+            {!demoLogin && (
+              <>
+                {" "}
+                <div className="login-divider">{t("loginAlternative")}</div>
+                <div className="login-actions">
                   <button
-                    key={providerId}
                     type="button"
                     className="login-option"
-                    disabled={busy || !hydrated}
+                    disabled={!hydrated || busy}
                     onClick={() => {
-                      void signIn(true, providerId);
+                      void verifyPasskey();
                     }}
                   >
-                    {icon}
-                    <span>{t("signInProvider", { provider: name })}</span>
+                    <KeyRound size={19} aria-hidden />
+                    <span>{t("signInPasskey")}</span>
                   </button>
-                );
-              })}
-              {!withPassword && (
-                <button
-                  className="text-button"
-                  disabled={busy || !hydrated}
-                  type="button"
-                  onClick={() => {
-                    setWithPassword(true);
-                  }}
-                >
-                  <LockKeyhole size={15} aria-hidden />
-                  {t("ownerPassword")}
-                </button>
-              )}
-              {withPassword && (
-                <a className="text-button" href="/recover">
-                  {t("forgotPassword")}
-                </a>
-              )}
-            </div>
+                  {failed === "passkey" && (
+                    <p role="alert" className="error">
+                      {t("passkeyError")}
+                    </p>
+                  )}
+                  {providers.map((providerId) => {
+                    const { name, icon } = providerPresentation(providerId);
+                    return (
+                      <button
+                        key={providerId}
+                        type="button"
+                        className="login-option"
+                        disabled={busy || !hydrated}
+                        onClick={() => {
+                          void signIn(true, providerId);
+                        }}
+                      >
+                        {icon}
+                        <span>{t("signInProvider", { provider: name })}</span>
+                      </button>
+                    );
+                  })}
+                  {!withPassword && (
+                    <button
+                      className="text-button"
+                      disabled={busy || !hydrated}
+                      type="button"
+                      onClick={() => {
+                        setWithPassword(true);
+                      }}
+                    >
+                      <LockKeyhole size={15} aria-hidden />
+                      {t("ownerPassword")}
+                    </button>
+                  )}
+                  {withPassword && (
+                    <a className="text-button" href="/recover">
+                      {t("forgotPassword")}
+                    </a>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
         {development && <p className="hint">{t("devLoginHint")}</p>}

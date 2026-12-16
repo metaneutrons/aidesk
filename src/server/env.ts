@@ -18,6 +18,7 @@ const schema = z
     // (checked below), so that an installation that sends mail or calls a model never has a door without a one-use code.
     // Same form as a one-use code (22 base64url characters), because the native app rejects any other form before
     // it asks the server.
+    DEMO_WEB_LOGIN: z.enum(["true", "false"]).default("false"),
     DEMO_PAIRING_CODE: z.preprocess(
       (value) => (value === "" ? undefined : value),
       z
@@ -144,6 +145,19 @@ const schema = z
     ),
   })
   .superRefine((values, context) => {
+    if (
+      values.DEMO_WEB_LOGIN === "true" &&
+      (!values.DEMO_PAIRING_CODE ||
+        !values.DEMO_OPERATOR_EMAIL ||
+        values.ISOLATED !== "true" ||
+        values.OWNER_CLAIM_TOKEN)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["DEMO_WEB_LOGIN"],
+        message: "Web demo requires isolated demo pairing and no owner claim token",
+      });
+    }
     if (values.DEMO_PAIRING_CODE === undefined && values.DEMO_OPERATOR_EMAIL === undefined) return;
     if (values.DEMO_PAIRING_CODE === undefined || values.DEMO_OPERATOR_EMAIL === undefined)
       context.addIssue({
@@ -175,3 +189,7 @@ export const demoPairing = () => {
   const { DEMO_PAIRING_CODE: code, DEMO_OPERATOR_EMAIL: email } = env();
   return code && email && isolated() ? { code, email } : null;
 };
+
+// An isolated review deployment can provision a password for its non-administrative operator.
+export const demoWebEmail = () =>
+  env().DEMO_WEB_LOGIN === "true" ? demoPairing()?.email.toLowerCase() : undefined;
