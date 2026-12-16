@@ -1,3 +1,5 @@
+import { checkedFiles } from "./compose-attachments";
+import { isDeepStrictEqual } from "node:util";
 import {
   operatorDraftDiscard,
   operatorDraftSyncQuery,
@@ -168,7 +170,13 @@ export async function putOperatorDraft(principal: Principal, rawId: string, inpu
     }
 
     const before = await findDraft(tx, principal, id);
+    const attachments = draft.attachments ?? [];
+    const filesChanged = !isDeepStrictEqual(before?.attachments ?? [], attachments);
+    if (before?.attachments.length && draft.attachments === undefined)
+      throw new DomainError("conflict", 409);
+    if (filesChanged) await checkedFiles(attachments, tx, draft.projectId);
     const values = {
+      attachments,
       subject: draft.kind === "firstEmail" ? draft.subject : null,
       recipientName: draft.kind === "firstEmail" ? draft.recipientName : null,
       recipientEmail: draft.kind === "firstEmail" ? draft.recipientEmail : null,
@@ -202,6 +210,7 @@ export async function putOperatorDraft(principal: Principal, rawId: string, inpu
       throw new DomainError("conflict", 409);
 
     const humanEdit =
+      filesChanged ||
       before.contentMarkdown !== values.contentMarkdown ||
       before.subject !== values.subject ||
       before.recipientEmail !== values.recipientEmail ||
@@ -253,6 +262,7 @@ export async function discardOperatorDraft(principal: Principal, rawId: string, 
       .update(operatorDrafts)
       .set({
         contentMarkdown: "",
+        attachments: [],
         subject: null,
         recipientEmail: null,
         recipientName: null,

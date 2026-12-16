@@ -1,3 +1,4 @@
+import { composeFiles } from "../domain/compose-attachments";
 import { z } from "zod";
 import type { Action } from "./permissions";
 
@@ -27,6 +28,7 @@ export const outboundMailInput = z
     name: z.string().trim().min(1).max(outboundMailLimits.name).regex(headerText).optional(),
     subject: z.string().trim().min(1).max(outboundMailLimits.subject).regex(headerText),
     markdown: z.string().trim().min(1).max(outboundMailLimits.markdown),
+    attachments: composeFiles,
     idempotencyKey: z.uuid(),
   })
   .strict();

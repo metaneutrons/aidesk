@@ -22,6 +22,7 @@ export function draftWriteFrom(draft: OperatorDraft): OperatorDraftWrite {
     projectId: draft.projectId,
     expectedVersion: draft.version,
     contentMarkdown: draft.contentMarkdown,
+    attachments: draft.attachments,
     snoozedUntil: draft.snoozedUntil,
   };
   if (draft.kind === "firstEmail")
@@ -42,11 +43,15 @@ export function draftWriteFrom(draft: OperatorDraft): OperatorDraftWrite {
 }
 
 function sameContent(server: OperatorDraft, local: OperatorDraftWrite) {
-  const compared = operatorDraftWrite.safeParse(local);
+  const compared = operatorDraftWrite.safeParse({ ...local, attachments: local.attachments ?? [] });
   return (
     compared.success &&
     JSON.stringify(
-      operatorDraftWrite.parse({ ...draftWriteFrom(server), expectedVersion: null }),
+      operatorDraftWrite.parse({
+        ...draftWriteFrom(server),
+        attachments: server.attachments ?? [],
+        expectedVersion: null,
+      }),
     ) === JSON.stringify({ ...compared.data, expectedVersion: null })
   );
 }
@@ -190,6 +195,19 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
             });
           continue;
         }
+        // A rejected file affects only this draft. Keep the local copy editable and
+        // continue syncing the other drafts even if they belong to the same project.
+        if (result.status === 422 && !pending.discarded && pending.write.attachments?.length) {
+          if (pendingNow(id) === pending && !pending.attachmentRejected)
+            update({
+              ...current.current,
+              pending: {
+                ...current.current.pending,
+                [id]: { ...pending, attachmentRejected: true },
+              },
+            });
+          continue;
+        }
         if (!result.ok && !(result.status === 404 && pending.discarded))
           throw new Error("draft_sync_unavailable");
         const saved = result.ok ? operatorDraftResponse.parse(await result.json()) : null;
@@ -278,11 +296,20 @@ export function useCompositionDrafts(operator: string, enabled: boolean) {
     });
     retry((number) => number + 1);
   }
-  function discard(id: string, expectedContent?: string) {
+  function discard(
+    id: string,
+    expectedContent?: string,
+    expectedFiles?: OperatorDraftWrite["attachments"],
+  ) {
     const previous = current.current.pending[id];
     const remote = current.current.remote[id];
     const write = previous?.write ?? (remote ? draftWriteFrom(remote) : undefined);
-    if (!write || (expectedContent !== undefined && write.contentMarkdown !== expectedContent))
+    if (
+      !write ||
+      (expectedFiles &&
+        JSON.stringify(write.attachments ?? []) !== JSON.stringify(expectedFiles)) ||
+      (expectedContent !== undefined && write.contentMarkdown !== expectedContent)
+    )
       return;
     update({
       ...current.current,

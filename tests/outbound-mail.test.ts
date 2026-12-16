@@ -8,6 +8,7 @@ import type { Principal } from "../src/domain/permissions";
 import { db, sqlClient } from "../src/server/db";
 import {
   agents,
+  attachments,
   audit,
   connections,
   ingress,
@@ -146,11 +147,18 @@ describe("starting a conversation by email", () => {
     const noteKey = randomUUID();
     await reply(device, sent.ticketId, {
       markdown: "An internal note",
+      attachments: [{ filename: "note.txt", contentType: "text/plain", base64: "bm90ZQ==" }],
       internal: true,
       expectedRevision: 1,
       idempotencyKey: noteKey,
       language: "en",
     });
+    const noteFiles = await db()
+      .select({ filename: attachments.filename, internal: messages.internal })
+      .from(attachments)
+      .innerJoin(messages, eq(attachments.messageId, messages.id))
+      .where(eq(messages.ticketId, sent.ticketId));
+    expect(noteFiles).toEqual([{ filename: "note.txt", internal: true }]);
     expect(await (await receipt(noteKey, sent.ticketId)).json()).toEqual({
       receipt: { ticketId: sent.ticketId, draft: false },
     });
@@ -158,6 +166,10 @@ describe("starting a conversation by email", () => {
     expect(await (await receipt(noteKey)).json()).toEqual({ receipt: null });
     const found = await db().select().from(jobs).where(eq(jobs.projectId, projectId));
     expect(found.filter((job) => job.payload.ticketId === sent.ticketId)).toHaveLength(2);
+    expect(
+      found.filter((job) => job.type === "mail.send" && job.payload.ticketId === sent.ticketId),
+    ).toHaveLength(1);
+    expect(JSON.stringify(found)).not.toContain("bm90ZQ==");
     // Keep this test's queued email out of the transport assertions below.
     await db().delete(tickets).where(eq(tickets.id, sent.ticketId));
     await db()
@@ -230,7 +242,10 @@ describe("starting a conversation by email", () => {
       canSend: true,
       defaultLanguage: "en",
     });
-    const input = newMail();
+    const input = {
+      ...newMail(),
+      attachments: [{ filename: "order.txt", contentType: "text/plain", base64: "YWJj" }],
+    };
     const results = await Promise.all([
       queueOutboundMail(principal, projectId, input),
       queueOutboundMail({ ...principal, deviceId: randomUUID() }, projectId, input),
@@ -255,6 +270,11 @@ describe("starting a conversation by email", () => {
     const wire = smtp?.messages[0] ?? "";
     expect(wire).toContain("To: new.customer@example.test");
     const sent = await simpleParser(wire);
+    expect(sent.attachments).toHaveLength(1);
+    expect(sent.attachments[0]).toMatchObject({
+      filename: "order.txt",
+      content: Buffer.from("abc"),
+    });
     expect(sent.subject).toBe(input.subject);
     expect(sent.inReplyTo).toBeUndefined();
     expect(sent.text).toContain(input.markdown);

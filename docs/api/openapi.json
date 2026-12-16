@@ -1627,6 +1627,9 @@
                         "draftRecovery": {
                           "type": "boolean"
                         },
+                        "composeAttachments": {
+                          "type": "boolean"
+                        },
                         "sendReceipts": {
                           "type": "boolean"
                         },
@@ -13675,6 +13678,40 @@
                               }
                             ]
                           },
+                          "attachments": {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "filename": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 255
+                                },
+                                "contentType": {
+                                  "type": "string",
+                                  "maxLength": 127,
+                                  "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                                },
+                                "base64": {
+                                  "type": "string",
+                                  "minLength": 4,
+                                  "maxLength": 13981016,
+                                  "format": "base64",
+                                  "contentEncoding": "base64",
+                                  "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                                }
+                              },
+                              "required": [
+                                "filename",
+                                "contentType",
+                                "base64"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
+                          },
                           "contentMarkdown": {
                             "type": "string",
                             "maxLength": 100000
@@ -13879,6 +13916,40 @@
                           }
                         ]
                       },
+                      "attachments": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "filename": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "contentType": {
+                              "type": "string",
+                              "maxLength": 127,
+                              "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 4,
+                              "maxLength": 13981016,
+                              "format": "base64",
+                              "contentEncoding": "base64",
+                              "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                            }
+                          },
+                          "required": [
+                            "filename",
+                            "contentType",
+                            "base64"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
+                      },
                       "contentMarkdown": {
                         "type": "string",
                         "maxLength": 100000
@@ -14057,6 +14128,40 @@
                           }
                         ]
                       },
+                      "attachments": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "filename": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "contentType": {
+                              "type": "string",
+                              "maxLength": 127,
+                              "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 4,
+                              "maxLength": 13981016,
+                              "format": "base64",
+                              "contentEncoding": "base64",
+                              "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                            }
+                          },
+                          "required": [
+                            "filename",
+                            "contentType",
+                            "base64"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
+                      },
                       "contentMarkdown": {
                         "type": "string",
                         "maxLength": 100000
@@ -14121,6 +14226,40 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "attachments": {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "filename": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "contentType": {
+                              "type": "string",
+                              "maxLength": 127,
+                              "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                            },
+                            "base64": {
+                              "type": "string",
+                              "minLength": 4,
+                              "maxLength": 13981016,
+                              "format": "base64",
+                              "contentEncoding": "base64",
+                              "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                            }
+                          },
+                          "required": [
+                            "filename",
+                            "contentType",
+                            "base64"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
                       },
                       "contentMarkdown": {
                         "type": "string",
@@ -14231,6 +14370,40 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "attachments": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "filename": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "contentType": {
+                            "type": "string",
+                            "maxLength": 127,
+                            "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                          },
+                          "base64": {
+                            "type": "string",
+                            "minLength": 4,
+                            "maxLength": 13981016,
+                            "format": "base64",
+                            "contentEncoding": "base64",
+                            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                          }
+                        },
+                        "required": [
+                          "filename",
+                          "contentType",
+                          "base64"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
                     },
                     "contentMarkdown": {
                       "type": "string",
@@ -14412,6 +14585,40 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "attachments": {
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "filename": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  },
+                                  "contentType": {
+                                    "type": "string",
+                                    "maxLength": 127,
+                                    "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 4,
+                                    "maxLength": 13981016,
+                                    "format": "base64",
+                                    "contentEncoding": "base64",
+                                    "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                                  }
+                                },
+                                "required": [
+                                  "filename",
+                                  "contentType",
+                                  "base64"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
                             },
                             "contentMarkdown": {
                               "type": "string",
@@ -14627,6 +14834,40 @@
                         }
                       ]
                     },
+                    "attachments": {
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "filename": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "contentType": {
+                            "type": "string",
+                            "maxLength": 127,
+                            "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                          },
+                          "base64": {
+                            "type": "string",
+                            "minLength": 4,
+                            "maxLength": 13981016,
+                            "format": "base64",
+                            "contentEncoding": "base64",
+                            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                          }
+                        },
+                        "required": [
+                          "filename",
+                          "contentType",
+                          "base64"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
+                    },
                     "contentMarkdown": {
                       "type": "string",
                       "maxLength": 100000
@@ -14808,6 +15049,40 @@
                                 }
                               ]
                             },
+                            "attachments": {
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "filename": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 255
+                                  },
+                                  "contentType": {
+                                    "type": "string",
+                                    "maxLength": 127,
+                                    "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                                  },
+                                  "base64": {
+                                    "type": "string",
+                                    "minLength": 4,
+                                    "maxLength": 13981016,
+                                    "format": "base64",
+                                    "contentEncoding": "base64",
+                                    "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                                  }
+                                },
+                                "required": [
+                                  "filename",
+                                  "contentType",
+                                  "base64"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
+                            },
                             "contentMarkdown": {
                               "type": "string",
                               "maxLength": 100000
@@ -14967,6 +15242,11 @@
                       "type": "string",
                       "pattern": "^#[0-9a-f]{6}$"
                     },
+                    "attachmentLimitMiB": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10
+                    },
                     "draftThresholdHours": {
                       "type": "integer",
                       "minimum": 1,
@@ -15095,6 +15375,11 @@
                     "type": "string",
                     "pattern": "^#[0-9a-f]{6}$"
                   },
+                  "attachmentLimitMiB": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10
+                  },
                   "draftThresholdHours": {
                     "type": "integer",
                     "minimum": 1,
@@ -15185,6 +15470,11 @@
                     "color": {
                       "type": "string",
                       "pattern": "^#[0-9a-f]{6}$"
+                    },
+                    "attachmentLimitMiB": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10
                     },
                     "draftThresholdHours": {
                       "type": "integer",
@@ -19974,6 +20264,40 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100000
+                  },
+                  "attachments": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "filename": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        "contentType": {
+                          "type": "string",
+                          "maxLength": 127,
+                          "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                        },
+                        "base64": {
+                          "type": "string",
+                          "minLength": 4,
+                          "maxLength": 13981016,
+                          "format": "base64",
+                          "contentEncoding": "base64",
+                          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                        }
+                      },
+                      "required": [
+                        "filename",
+                        "contentType",
+                        "base64"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
                   },
                   "idempotencyKey": {
                     "type": "string",
@@ -27579,6 +27903,40 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "attachments": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "filename": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        },
+                        "contentType": {
+                          "type": "string",
+                          "maxLength": 127,
+                          "pattern": "^[\\w.+-]+\\/[\\w.+-]+$"
+                        },
+                        "base64": {
+                          "type": "string",
+                          "minLength": 4,
+                          "maxLength": 13981016,
+                          "format": "base64",
+                          "contentEncoding": "base64",
+                          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                        }
+                      },
+                      "required": [
+                        "filename",
+                        "contentType",
+                        "base64"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Up to 10 files, 10 MiB combined before Base64 encoding. Project and installation limits apply."
+                  },
                   "markdown": {
                     "type": "string",
                     "minLength": 1,

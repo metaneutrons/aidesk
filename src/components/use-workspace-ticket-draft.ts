@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { ComposeFile } from "../domain/compose-attachments";
 import type { Mention } from "./mention-picker";
 import type { CompositionDrafts } from "./use-composition-drafts";
 import { useTicketDraft } from "./ticket-draft";
@@ -67,7 +68,14 @@ export function useWorkspaceTicketDraft(
         ? ""
         : (existing?.write.contentMarkdown ?? server?.contentMarkdown ?? local.text);
 
-  function edit(value: string) {
+  const [localFiles, setLocalFiles] = useState<Record<string, ComposeFile[]>>({});
+  const fileKey = JSON.stringify([operator, ticketId, audience]);
+  const attachments = syncable
+    ? existing?.discarded
+      ? []
+      : (existing?.write.attachments ?? server?.attachments ?? [])
+    : (localFiles[fileKey] ?? []);
+  function edit(value: string, files = attachments) {
     if (!syncable || !drafts.ready || local.needsAudience) {
       local.edit(value);
       return;
@@ -88,6 +96,7 @@ export function useWorkspaceTicketDraft(
           ? existing.write.baseTicketRevision
           : (server?.baseTicketRevision ?? ticket.revision),
       contentMarkdown: value,
+      attachments: files,
       snoozedUntil: existing?.write.snoozedUntil ?? server?.snoozedUntil ?? null,
     });
     local.clearSyncedText(audience);
@@ -95,6 +104,12 @@ export function useWorkspaceTicketDraft(
 
   return {
     ...local,
+    attachments,
+    attachmentRejected: syncable && existing?.attachmentRejected,
+    setAttachments: (files: ComposeFile[]) => {
+      if (syncable) edit(text, files);
+      else setLocalFiles((prev) => ({ ...prev, [fileKey]: files }));
+    },
     text,
     ready: local.ready && (!syncable || drafts.ready),
     edit,
@@ -124,12 +139,13 @@ export function useWorkspaceTicketDraft(
       if (syncable) edit(`${text}${text && !/\s$/.test(text) ? " " : ""}@${person.name} `);
     },
     clearSent: (sentAudience: Audience, sentText: string) => {
+      setLocalFiles((prev) => ({ ...prev, [fileKey]: [] }));
       local.clearSent(sentAudience, sentText, syncable);
       const slot = choices(sentAudience);
       const currentText = slot.existing?.write.contentMarkdown ?? slot.server?.contentMarkdown;
       if (syncable && slot.id && currentText === sentText) {
         localIds.current.delete(`${ticket.id}:${sentAudience}`);
-        drafts.discard(slot.id, sentText);
+        drafts.discard(slot.id, sentText, attachments);
       }
     },
     conflict: syncable && id ? existing?.conflict : undefined,

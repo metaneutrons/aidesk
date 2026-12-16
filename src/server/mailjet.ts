@@ -42,6 +42,15 @@ function requestBody(config: MailjetOutboundConfig, mail: MailjetMail, sandbox: 
         Subject: mail.subject,
         HTMLPart: mail.html,
         TextPart: mail.text,
+        ...(mail.attachments?.length
+          ? {
+              Attachments: mail.attachments.map((file) => ({
+                ContentType: file.contentType,
+                Filename: file.filename,
+                Base64Content: file.content.toString("base64"),
+              })),
+            }
+          : {}),
         ...(mail.inlineLogo
           ? {
               InlinedAttachments: [

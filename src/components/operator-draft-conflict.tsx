@@ -32,6 +32,11 @@ export function OperatorDraftConflict({
               <dd>{remote.subject ?? "—"}</dd>
             </dl>
           )}
+          {remote.attachments?.length ? (
+            <p>
+              {t("attachments")} · {remote.attachments.map((f) => f.filename).join(", ")}
+            </p>
+          ) : null}
           <pre>{remote.contentMarkdown || "—"}</pre>
         </>
       )}

@@ -167,16 +167,26 @@ export async function sendViaCloudflare(
           subject: mail.subject,
           html: mail.html,
           text: mail.text,
-          ...(mail.inlineLogo
+          ...(mail.inlineLogo || mail.attachments?.length
             ? {
                 attachments: [
-                  {
-                    content: mail.inlineLogo.png.toString("base64"),
-                    disposition: "inline",
-                    filename: "logo.png",
-                    type: "image/png",
-                    content_id: mail.inlineLogo.contentId,
-                  },
+                  ...(mail.attachments ?? []).map((file) => ({
+                    content: file.content.toString("base64"),
+                    disposition: "attachment",
+                    filename: file.filename,
+                    type: file.contentType,
+                  })),
+                  ...(mail.inlineLogo
+                    ? [
+                        {
+                          content: mail.inlineLogo.png.toString("base64"),
+                          disposition: "inline",
+                          filename: "logo.png",
+                          type: "image/png",
+                          content_id: mail.inlineLogo.contentId,
+                        },
+                      ]
+                    : []),
                 ],
               }
             : {}),

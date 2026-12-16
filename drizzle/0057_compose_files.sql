@@ -1,0 +1,1 @@
+ALTER TABLE "operator_draft" ADD COLUMN "attachments" jsonb DEFAULT '[]'::jsonb NOT NULL;

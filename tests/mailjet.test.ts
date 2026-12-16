@@ -78,10 +78,14 @@ describe("Mailjet outbound", () => {
     await sendViaMailjet(config, secret, {
       ...mail,
       html: '<img src="cid:brand-logo">',
+      attachments: [
+        { filename: "order.txt", contentType: "text/plain", content: Buffer.from("abc") },
+      ],
       inlineLogo: { contentId: "brand-logo", png },
     });
     expect(body(fetch).Messages[0]).toMatchObject({
       HTMLPart: '<img src="cid:brand-logo">',
+      Attachments: [{ Filename: "order.txt", ContentType: "text/plain", Base64Content: "YWJj" }],
       InlinedAttachments: [
         {
           ContentType: "image/png",

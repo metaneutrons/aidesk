@@ -1,3 +1,4 @@
+import { saveMessageFiles } from "./compose-attachments";
 import { outboundDedupKey } from "../domain/send-receipts";
 import { createHash, randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
@@ -196,6 +197,7 @@ export async function queueOutboundMail(principal: Principal, project: string, i
         ...(draft ? { draft: { baseRevision: ticket.revision, resolve: false } } : {}),
       },
     });
+    await saveMessageFiles(tx, projectId, messageId, values.attachments);
     await tx.insert(jobs).values({
       projectId,
       type: draft ? "draft.recorded" : "mail.send",

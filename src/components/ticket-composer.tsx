@@ -1,4 +1,5 @@
 "use client";
+import { ComposeFiles } from "./compose-files";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown, Languages, Send, Sparkles, Undo2 } from "lucide-react";
@@ -121,7 +122,10 @@ export function TicketComposer({
     };
   }, []);
   const canWrite = conversation.actions.includes(internal ? "ticket.note" : "ticket.reply");
+  const [importing, setImporting] = useState(false);
   const canSend =
+    !importing &&
+    !composer.attachmentRejected &&
     canWrite &&
     composer.ready &&
     !composer.needsAudience &&
@@ -292,6 +296,7 @@ export function TicketComposer({
     const scope = `${operatorId}:${selected}:${audience}`;
     const content = {
       markdown: draft,
+      ...(composer.attachments.length ? { attachments: composer.attachments } : {}),
       internal,
       ...(internal && mentions.length > 0 ? { mentions: mentions.map((entry) => entry.id) } : {}),
       language: translatedLanguage ?? conversation.ticket.language,
@@ -312,7 +317,13 @@ export function TicketComposer({
       });
       if (!response.ok) {
         if (response.status < 500) forgetDelivery(scope);
-        showError(response.status === 409 ? "conflict" : "error");
+        showError(
+          response.status === 422 && composer.attachments.length
+            ? "composeFileRejected"
+            : response.status === 409
+              ? "conflict"
+              : "error",
+        );
         return;
       }
       forgetDelivery(scope);
@@ -439,6 +450,22 @@ export function TicketComposer({
             edit={editDraft}
           />
         )}
+        {composer.attachmentRejected && <p role="alert">{t("composeFileRejected")}</p>}
+        <ComposeFiles
+          key={JSON.stringify([selected, internal, composer.activeDraft])}
+          files={composer.attachments}
+          change={composer.setAttachments}
+          disabled={
+            !canWrite ||
+            !composer.ready ||
+            composer.needsAudience ||
+            sending ||
+            assisting ||
+            translating
+          }
+          busy={importing}
+          setBusy={setImporting}
+        />
         <textarea
           ref={editor}
           aria-label={t(internal ? "composeNote" : "compose")}

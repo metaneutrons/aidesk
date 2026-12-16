@@ -1,0 +1,32 @@
+.row,
+.file {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+.row {
+    padding: 0.3rem 0.6rem;
+    flex-wrap: wrap;
+    max-height: 8rem;
+    overflow: auto;
+}
+.file {
+    border-radius: 0.7rem;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+    font-size: 0.85rem;
+    padding-inline-start: 0.6rem;
+    max-width: 100%;
+}
+.file bdi {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 16rem;
+}
+.file small {
+    white-space: nowrap;
+}
+.row input[hidden] {
+    display: none;
+}

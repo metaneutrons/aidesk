@@ -1,4 +1,6 @@
 "use client";
+import type { ComposeFile } from "../domain/compose-attachments";
+import { ComposeFiles } from "./compose-files";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Dialog } from "@base-ui/react/dialog";
@@ -33,7 +35,7 @@ interface Recipient {
   name: string;
 }
 type LookupStatus = "idle" | "searching" | "results" | "empty" | "failed";
-type SubmissionError = "error" | "conflict";
+type SubmissionError = "error" | "conflict" | "attachment";
 
 // A queued outgoing message starts a ticket in its project. Recipient lookup
 // offers known addresses but does not restrict the address that can be entered.
@@ -59,6 +61,8 @@ export function NewOutboundMail({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [attachments, setAttachments] = useState<ComposeFile[]>([]);
   const [markdown, setMarkdown] = useState("");
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [lookupStatus, setLookupStatus] = useState<LookupStatus>("idle");
@@ -110,6 +114,7 @@ export function NewOutboundMail({
     setEmail(saved.recipientEmail);
     setName(saved.recipientName);
     setSubject(saved.subject);
+    setAttachments(saved.attachments ?? []);
     setMarkdown(saved.contentMarkdown);
     setSnooze(saved.snoozedUntil);
     setInstruction("");
@@ -171,6 +176,7 @@ export function NewOutboundMail({
       email: string;
       name: string;
       subject: string;
+      attachments: ComposeFile[];
       markdown: string;
       snooze: string | null;
     }>,
@@ -185,6 +191,7 @@ export function NewOutboundMail({
       recipientEmail: fields.email ?? email,
       recipientName: fields.name ?? name,
       subject: fields.subject ?? subject,
+      attachments: fields.attachments ?? attachments,
       contentMarkdown: fields.markdown ?? markdown,
       snoozedUntil: fields.snooze === undefined ? snooze : fields.snooze,
     };
@@ -192,6 +199,7 @@ export function NewOutboundMail({
       !localDraftId.current &&
       !content.recipientEmail &&
       !content.subject &&
+      !content.attachments.length &&
       !content.contentMarkdown
     )
       return;
@@ -286,6 +294,7 @@ export function NewOutboundMail({
     const clearName = selected?.name === name;
     if (clearName) setName("");
     if (value !== selectedProjectId) {
+      setAttachments([]);
       localDraftId.current = null;
       visibleVersion.current = null;
       setEditing(null);
@@ -295,7 +304,12 @@ export function NewOutboundMail({
     selectedSuggestion.current = null;
     setSuggestion(null);
     setProjectId(value);
-    save({ projectId: value, snooze: null, ...(clearName ? { name: "" } : {}) });
+    save({
+      projectId: value,
+      snooze: null,
+      attachments: value === selectedProjectId ? attachments : [],
+      ...(clearName ? { name: "" } : {}),
+    });
   }
 
   async function assist(rewrite: boolean) {
@@ -359,6 +373,7 @@ export function NewOutboundMail({
       sendingRef.current ||
       pending?.conflict ||
       !navigator.onLine ||
+      importing ||
       (drafts.enabled && !canSend)
     )
       return;
@@ -368,6 +383,7 @@ export function NewOutboundMail({
       ...(name.trim() ? { name } : {}),
       subject,
       markdown,
+      ...(attachments.length ? { attachments } : {}),
     });
     if (!draft.success) {
       setSubmissionError("error");
@@ -394,7 +410,13 @@ export function NewOutboundMail({
       );
       if (!response.ok) {
         if (response.status < 500) forgetDelivery(scope);
-        setSubmissionError(response.status === 409 ? "conflict" : "error");
+        setSubmissionError(
+          response.status === 422 && attachments.length
+            ? "attachment"
+            : response.status === 409
+              ? "conflict"
+              : "error",
+        );
       } else {
         const result = outboundMailResult.safeParse(await response.json());
         if (result.success) ticketId = result.data.ticketId;
@@ -409,7 +431,7 @@ export function NewOutboundMail({
 
     if (!ticketId) return;
     forgetDelivery(scope);
-    if (editing) drafts.discard(editing);
+    if (editing) drafts.discard(editing, markdown, attachments);
     resetComposition();
     setOpen(false);
     onQueued(ticketId);
@@ -423,6 +445,7 @@ export function NewOutboundMail({
     setEmail("");
     setName("");
     setSubject("");
+    setAttachments([]);
     setMarkdown("");
     setSnooze(null);
     setInstruction("");
@@ -435,12 +458,12 @@ export function NewOutboundMail({
   }
 
   const effective = sender?.projectId === selectedProjectId ? sender : null;
-  const canSend = !drafts.enabled || Boolean(effective?.canSend);
+  const canSend = !pending?.attachmentRejected && (!drafts.enabled || Boolean(effective?.canSend));
   const from = effective?.from
     ? `${effective.from.name} <${effective.from.address}>`
     : selectedProject?.from;
   const busy = sending || assisting;
-  const disabled = busy || (drafts.enabled && !drafts.ready);
+  const disabled = importing || busy || (drafts.enabled && !drafts.ready);
   const fieldsDisabled = disabled || (drafts.enabled && !selectedProjectId);
   if (availableProjects.length === 0) return null;
 
@@ -448,7 +471,7 @@ export function NewOutboundMail({
     <Dialog.Root
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && (sendingRef.current || assisting)) return;
+        if (!nextOpen && (sendingRef.current || assisting || importing)) return;
         if (nextOpen && !open && drafts.enabled) {
           resetComposition();
           setProjectId(defaultProject);
@@ -612,6 +635,18 @@ export function NewOutboundMail({
                 }}
               />
             )}
+            {pending?.attachmentRejected && <p role="alert">{t("composeFileRejected")}</p>}
+            <ComposeFiles
+              key={JSON.stringify([selectedProjectId, editing])}
+              files={attachments}
+              change={(files) => {
+                setAttachments(files);
+                save({ attachments: files });
+              }}
+              disabled={fieldsDisabled}
+              busy={importing}
+              setBusy={setImporting}
+            />
             <label>
               {t("outboundMailMarkdown")}
               <textarea
@@ -715,7 +750,13 @@ export function NewOutboundMail({
             )}
             {submissionError && (
               <p className="error" role="alert">
-                {t(submissionError === "conflict" ? "outboundMailConflict" : "outboundMailError")}
+                {t(
+                  submissionError === "attachment"
+                    ? "composeFileRejected"
+                    : submissionError === "conflict"
+                      ? "outboundMailConflict"
+                      : "outboundMailError",
+                )}
               </p>
             )}
             {sending && (

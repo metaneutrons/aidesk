@@ -14,12 +14,13 @@ import styles from "./operator-project-settings.module.css";
 
 type Settings = z.infer<typeof settingsSchema>;
 type Output = z.infer<typeof outputSchema>;
-type Draft = Omit<Settings, "draftThresholdHours" | "prompts"> &
-  Settings["prompts"] & { draftThresholdHours: string };
+type Draft = Omit<Settings, "draftThresholdHours" | "attachmentLimitMiB" | "prompts"> &
+  Settings["prompts"] & { draftThresholdHours: string; attachmentLimitMiB: string };
 const fieldLabels = {
   shortLabel: "operatorSettingsBadge",
   color: "operatorSettingsColor",
   autoPrepareInbound: "operatorSettingsAutoPrepare",
+  attachmentLimitMiB: "operatorAttachmentLimit",
   draftThresholdHours: "operatorSettingsDraftAge",
   firstEmail: "operatorSettingsPromptFirstEmail",
   reply: "operatorSettingsPromptReply",
@@ -31,6 +32,7 @@ const draftOf = (settings: Settings): Draft => ({
   shortLabel: settings.shortLabel,
   color: settings.color,
   autoPrepareInbound: settings.autoPrepareInbound,
+  attachmentLimitMiB: String(settings.attachmentLimitMiB ?? 10),
   draftThresholdHours: String(settings.draftThresholdHours),
   ...settings.prompts,
 });
@@ -39,6 +41,7 @@ function normalized(draft: Draft): Settings | null {
   const { firstEmail, reply, rewrite, ...fields } = draft;
   const parsed = settingsSchema.safeParse({
     ...fields,
+    attachmentLimitMiB: Number(draft.attachmentLimitMiB),
     draftThresholdHours: Number(draft.draftThresholdHours),
     prompts: Object.fromEntries(
       Object.entries({ firstEmail, reply, rewrite }).map(([key, value]) => {
@@ -238,6 +241,22 @@ export function OperatorProjectSettings({
                   disabled={!canWrite || busy}
                   onChange={(event) => {
                     update("color", event.target.value);
+                  }}
+                />
+              )}
+            </Row>
+            <Row label={label("operatorAttachmentLimit")}>
+              {(props) => (
+                <input
+                  {...props}
+                  type="number"
+                  min={1}
+                  max={10}
+                  required
+                  disabled={!canWrite || busy}
+                  value={draft.attachmentLimitMiB}
+                  onChange={(event) => {
+                    update("attachmentLimitMiB", event.target.value);
                   }}
                 />
               )}

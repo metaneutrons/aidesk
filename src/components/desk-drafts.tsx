@@ -57,6 +57,7 @@ function sameDraftWrite(write: OperatorDraftWrite, saved: OperatorDraft): boolea
     write.kind !== saved.kind ||
     write.projectId !== saved.projectId ||
     write.contentMarkdown !== saved.contentMarkdown ||
+    JSON.stringify(write.attachments ?? []) !== JSON.stringify(saved.attachments ?? []) ||
     write.snoozedUntil !== saved.snoozedUntil
   )
     return false;
