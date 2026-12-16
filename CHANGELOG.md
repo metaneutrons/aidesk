@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/metaneutrons/postaingang/compare/v0.33.0...v0.34.0) (2026-12-16)
+
+
+### Features
+
+* support attachments in replies, internal notes and new email ([#434](https://github.com/metaneutrons/postaingang/issues/434)) ([cd88d71](https://github.com/metaneutrons/postaingang/commit/cd88d71c6732543db37e496caa23175600e8cf02))
+
 ## [0.33.0](https://github.com/metaneutrons/postaingang/compare/v0.32.4...v0.33.0) (2026-12-14)
 
 
