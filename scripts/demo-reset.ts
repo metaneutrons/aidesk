@@ -32,10 +32,12 @@ type State =
   | { kind: "resolved" }
   | { kind: "junk" }
   | { kind: "trash" };
+// Keep the demo accounts unique while using the configured review mailbox.
+const alias = (name: "sam" | "lena") => demo.email.replace("@", `+${name}@`);
 const operators = {
   alex: { name: "Alex Morgan", color: "#2563eb", email: demo.email, owner: true },
-  sam: { name: "Sam Rivera", color: "#0f766e", email: "sam.rivera@example.invalid", owner: false },
-  lena: { name: "Lena Weber", color: "#a855f7", email: "lena.weber@example.invalid", owner: false },
+  sam: { name: "Sam Rivera", color: "#0f766e", email: alias("sam"), owner: false },
+  lena: { name: "Lena Weber", color: "#a855f7", email: alias("lena"), owner: false },
 };
 type Operator = keyof typeof operators;
 
