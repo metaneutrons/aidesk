@@ -1,4 +1,4 @@
-import { pollMailboxes, runIngest, runNext, runTestSend } from "./jobs";
+import { pollMailboxes, runDemoMail, runIngest, runNext, runTestSend } from "./jobs";
 import { runExtractions } from "./extract";
 import { runAgents } from "./agent-runs";
 import { runImageReadings } from "./read-images";
@@ -123,6 +123,7 @@ export async function runPass(): Promise<boolean> {
   });
   if (!alone) await timed("mailboxes", pollMailboxes);
   const done: boolean[] = [];
+  if (alone) done.push(await timed("demoMail", runDemoMail));
   for (const [name, run] of passStages(alone)) done.push(await timed(name, () => run()));
   const slow = slowStages(spent);
   if (slow) console.log(JSON.stringify(slow));

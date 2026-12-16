@@ -28,7 +28,8 @@ import { threadHeaders } from "../domain/threading";
 import { runIdempotentJob } from "../server/jobs";
 import { pollImapConnection } from "../server/imap";
 import { pollCloudflareConnection } from "../server/cloudflare";
-import { env } from "../server/env";
+import { demoPairing, env } from "../server/env";
+import { hasDemoMailbox } from "../server/demo-mail";
 import { claimSlot } from "../server/schedule";
 import { eachLimited } from "./limited";
 import { deliver } from "./transport";
@@ -75,6 +76,21 @@ const refusalCodes = new Set([
   "development_connection_not_allowed",
   "smtp_tls_required",
 ]);
+// Only the synthetic mailboxes participate. Ordinary isolated queues stay untouched.
+export async function runDemoMail(): Promise<boolean> {
+  if (!demoPairing()) return false;
+  const mailboxes = await db()
+    .select({ projectId: projects.id })
+    .from(projects)
+    .innerJoin(connections, hasDemoMailbox)
+    .where(isNull(projects.archivedAt));
+  let worked = false;
+  for (const mailbox of mailboxes) {
+    if (await runNext(mailbox)) worked = true;
+  }
+  return worked;
+}
+
 // A scope limits the run to one project, which lets tests share a database.
 export async function runNext(scope?: { projectId: string }): Promise<boolean> {
   const inScope = scope ? eq(jobs.projectId, scope.projectId) : undefined;

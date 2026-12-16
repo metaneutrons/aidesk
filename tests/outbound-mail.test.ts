@@ -27,9 +27,11 @@ import {
   queueOutboundMail,
 } from "../src/server/outbound-mail";
 import { handle } from "../src/server/api/router";
-import { issueAgentToken, reply, sendDraft } from "../src/server/operations";
+import { getTicket, issueAgentToken, reply, sendDraft } from "../src/server/operations";
 import { initializeStorage } from "../src/server/storage";
-import { runNext } from "../src/worker/jobs";
+import { resetEnv } from "../src/server/env";
+import { provisionDemoMailbox } from "../src/server/demo-mail";
+import { runDemoMail, runNext } from "../src/worker/jobs";
 import { startFakeSmtp, type FakeSmtp } from "./support/smtp";
 
 const projectId = randomUUID();
@@ -455,4 +457,54 @@ describe("starting a conversation by email", () => {
         .where(eq(connections.id, connectionId));
     }
   });
+});
+
+it("completes demo sends and replies locally without contacting the SMTP server", async () => {
+  const calls = smtp?.connections;
+  const demo = "hello@example.test";
+  vi.stubEnv("ISOLATED", "true");
+  vi.stubEnv("DEMO_PAIRING_CODE", "a".repeat(22));
+  vi.stubEnv("DEMO_OPERATOR_EMAIL", demo);
+  resetEnv();
+  try {
+    await expect(db().transaction((tx) => provisionDemoMailbox(tx, projectId))).rejects.toThrow(
+      "unconfigured",
+    );
+    expect(await runDemoMail()).toBe(false);
+    await db()
+      .update(projects)
+      .set({ settings: { demonstration: true } })
+      .where(eq(projects.id, projectId));
+    await db().transaction((tx) => provisionDemoMailbox(tx, projectId));
+    expect(await composerContext(principal, projectId)).toMatchObject({
+      canSend: true,
+      from: { address: demo },
+    });
+    const { ticketId } = await queueOutboundMail(principal, projectId, newMail());
+    expect(await runDemoMail()).toBe(true);
+    const detail = await getTicket(principal, ticketId);
+    expect(detail.sender?.address).toBe(demo);
+    expect(detail.ticket.status).toBe("waiting");
+    const input = {
+      markdown: "Demo response",
+      language: "en",
+      expectedRevision: detail.ticket.revision,
+      idempotencyKey: randomUUID(),
+    };
+    await reply(principal, ticketId, input);
+    expect(await runDemoMail()).toBe(true);
+    expect(await reply(principal, ticketId, input)).toMatchObject({ duplicate: true });
+    const sent = await db().select().from(messages).where(eq(messages.ticketId, ticketId));
+    expect(sent).toHaveLength(2);
+    for (const row of sent)
+      expect(row).toMatchObject({
+        deliveryState: "sent",
+        source: { sent: { transport: "demo", from: demo } },
+      });
+    expect(await runDemoMail()).toBe(false);
+    expect(smtp?.connections).toBe(calls);
+  } finally {
+    vi.unstubAllEnvs();
+    resetEnv();
+  }
 });

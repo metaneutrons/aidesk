@@ -1,3 +1,4 @@
+import { provisionDemoMailbox } from "../src/server/demo-mail";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
@@ -406,6 +407,7 @@ await db().transaction(async (tx) => {
       })
       .returning();
     if (!project) throw new Error("Project creation failed");
+    await provisionDemoMailbox(tx, project.id);
     await tx.insert(memberships).values(
       operatorKeys.map((key) => ({
         userId: operatorIds[key],
