@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.35.0](https://github.com/metaneutrons/postaingang/compare/v0.34.0...v0.35.0) (2026-12-18)
+
+
+### Features
+
+* add Android FCM push support and canonical multilingual notifications ([#439](https://github.com/metaneutrons/postaingang/issues/439)) ([8550842](https://github.com/metaneutrons/postaingang/commit/8550842db4bc7817b7fd480bd35e69b1083a3901))
+* add atomic native draft send ([#438](https://github.com/metaneutrons/postaingang/issues/438)) ([d355c75](https://github.com/metaneutrons/postaingang/commit/d355c758954533bade06f85c6db37064072c4be7))
+* expose read-only native trash ticket detail ([#440](https://github.com/metaneutrons/postaingang/issues/440)) ([714058d](https://github.com/metaneutrons/postaingang/commit/714058dad835cc0a2ad910bd116a8c92f8f90f76))
+
 ## [0.34.0](https://github.com/metaneutrons/postaingang/compare/v0.33.0...v0.34.0) (2026-12-16)
 
 
