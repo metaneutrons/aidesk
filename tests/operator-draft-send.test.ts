@@ -16,7 +16,9 @@ import {
   projects,
   tickets,
   user,
+  workspaceSettings,
 } from "../src/server/db/schema";
+import { controlsKey, useControlsKey } from "../src/server/controls";
 
 vi.mock("../src/server/storage", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/server/storage")>();
@@ -24,6 +26,8 @@ vi.mock("../src/server/storage", async (importOriginal) => {
 });
 
 const projectId = randomUUID();
+const controlsSettingKey = `operator-draft-send-${projectId}`;
+useControlsKey(controlsSettingKey);
 const connectionId = randomUUID();
 const operatorId = randomUUID();
 const principal: Principal = {
@@ -93,6 +97,13 @@ async function send(id: string, values: Record<string, unknown>) {
   return call(device, "POST", `/me/drafts/${id}/send`, values);
 }
 
+async function setOutboundConnection(id: string | null) {
+  await db()
+    .update(projects)
+    .set({ settings: { outboundConnectionId: id } })
+    .where(eq(projects.id, projectId));
+}
+
 beforeAll(async () => {
   await db()
     .insert(user)
@@ -125,6 +136,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db().delete(workspaceSettings).where(eq(workspaceSettings.key, controlsKey()));
   await db().delete(operatorDrafts).where(eq(operatorDrafts.operatorId, operatorId));
   await db().delete(jobs).where(eq(jobs.projectId, projectId));
   await db().delete(audit).where(eq(audit.projectId, projectId));
@@ -381,6 +393,304 @@ describe("native operator draft send", () => {
       version: saved.version,
     });
     expect(unchanged?.discardedAt).toBeNull();
+  });
+
+  it("hides drafts when the operator cannot read them and returns not found for an unknown ID", async () => {
+    const ticket = await newTicket();
+    const draftId = randomUUID();
+    const saved = await saveDraft(draftId, {
+      kind: "reply",
+      ticketId: ticket.id,
+      baseTicketRevision: ticket.revision,
+      contentMarkdown: "A private reply",
+    });
+    const request = {
+      expectedVersion: saved.version,
+      expectedTicketRevision: ticket.revision,
+      idempotencyKey: randomUUID(),
+    };
+
+    const missing = await send(randomUUID(), request);
+    expect(missing.status).toBe(404);
+
+    const noRead: Principal = {
+      ...device,
+      grants: [{ projectId, actions: ["ticket.reply"] }],
+    };
+    const hidden = await call(noRead, "POST", `/me/drafts/${draftId}/send`, request);
+    expect(hidden.status).toBe(404);
+    const [unchanged] = await db()
+      .select()
+      .from(operatorDrafts)
+      .where(eq(operatorDrafts.id, draftId));
+    expect(unchanged).toMatchObject({ contentMarkdown: "A private reply", discardedAt: null });
+  });
+
+  it("rejects resolving a note, checks resolve access, and queues an authorized resolved reply", async () => {
+    const noteTicket = await newTicket();
+    const noteId = randomUUID();
+    const note = await saveDraft(noteId, {
+      kind: "note",
+      ticketId: noteTicket.id,
+      baseTicketRevision: noteTicket.revision,
+      contentMarkdown: "A note cannot resolve a ticket",
+    });
+    const invalidNoteSend = await send(noteId, {
+      expectedVersion: note.version,
+      expectedTicketRevision: noteTicket.revision,
+      idempotencyKey: randomUUID(),
+      resolve: true,
+    });
+    expect(invalidNoteSend.status).toBe(400);
+
+    const replyTicket = await newTicket();
+    const replyId = randomUUID();
+    const reply = await saveDraft(replyId, {
+      kind: "reply",
+      ticketId: replyTicket.id,
+      baseTicketRevision: replyTicket.revision,
+      contentMarkdown: "Resolve after sending",
+    });
+    const request = {
+      expectedVersion: reply.version,
+      expectedTicketRevision: replyTicket.revision,
+      idempotencyKey: randomUUID(),
+      resolve: true,
+    };
+    const noResolve: Principal = {
+      ...device,
+      grants: [{ projectId, actions: ["ticket.read", "ticket.reply"] }],
+    };
+    const forbidden = await call(noResolve, "POST", `/me/drafts/${replyId}/send`, request);
+    expect(forbidden.status).toBe(403);
+
+    const accepted = await send(replyId, request);
+    expect(accepted.status).toBe(202);
+    const result = operatorDraftSendResponse.parse(await accepted.json());
+    const [job] = await db()
+      .select()
+      .from(jobs)
+      .where(eq(jobs.projectId, projectId))
+      .then((rows) => rows.filter((entry) => entry.payload.messageId === result.id));
+    expect(job?.payload).toMatchObject({ resolve: true, ticketId: replyTicket.id });
+  });
+
+  it("rejects reuse of a reply idempotency key for another saved draft", async () => {
+    const firstTicket = await newTicket();
+    const firstId = randomUUID();
+    const first = await saveDraft(firstId, {
+      kind: "reply",
+      ticketId: firstTicket.id,
+      baseTicketRevision: firstTicket.revision,
+      contentMarkdown: "The first reply",
+    });
+    const secondTicket = await newTicket();
+    const secondId = randomUUID();
+    const second = await saveDraft(secondId, {
+      kind: "reply",
+      ticketId: secondTicket.id,
+      baseTicketRevision: secondTicket.revision,
+      contentMarkdown: "A different reply",
+    });
+    const idempotencyKey = randomUUID();
+
+    expect(
+      (
+        await send(firstId, {
+          expectedVersion: first.version,
+          expectedTicketRevision: firstTicket.revision,
+          idempotencyKey,
+        })
+      ).status,
+    ).toBe(202);
+    const reused = await send(secondId, {
+      expectedVersion: second.version,
+      expectedTicketRevision: secondTicket.revision,
+      idempotencyKey,
+    });
+    expect(reused.status).toBe(409);
+    const [unchanged] = await db()
+      .select()
+      .from(operatorDrafts)
+      .where(eq(operatorDrafts.id, secondId));
+    expect(unchanged).toMatchObject({ contentMarkdown: "A different reply", discardedAt: null });
+  });
+
+  it("honors missing outbound setup and the workspace outgoing-mail pause for first emails", async () => {
+    const draftId = randomUUID();
+    const saved = await saveDraft(draftId, {
+      kind: "firstEmail",
+      subject: "A first email",
+      recipientEmail: "customer@example.test",
+      recipientName: "Customer",
+      contentMarkdown: "A saved first email",
+    });
+    const request = {
+      expectedVersion: saved.version,
+      expectedTicketRevision: null,
+      idempotencyKey: randomUUID(),
+    };
+
+    await setOutboundConnection(null);
+    const unconfigured = await send(draftId, request);
+    expect(unconfigured.status).toBe(409);
+
+    await setOutboundConnection(connectionId);
+    await db()
+      .insert(workspaceSettings)
+      .values({ key: controlsKey(), value: { pauseOutgoing: true } });
+    const paused = await send(draftId, request);
+    expect(paused.status).toBe(409);
+    await db().delete(workspaceSettings).where(eq(workspaceSettings.key, controlsKey()));
+    const [unchanged] = await db()
+      .select()
+      .from(operatorDrafts)
+      .where(eq(operatorDrafts.id, draftId));
+    expect(unchanged).toMatchObject({ contentMarkdown: "A saved first email", discardedAt: null });
+  });
+
+  it("refuses a junk ticket, an unsupported reply language, and a missing reply sender", async () => {
+    const junkTicket = await newTicket();
+    const junkDraftId = randomUUID();
+    const junkDraft = await saveDraft(junkDraftId, {
+      kind: "reply",
+      ticketId: junkTicket.id,
+      baseTicketRevision: junkTicket.revision,
+      contentMarkdown: "A saved reply",
+    });
+    await db().update(tickets).set({ junkAt: new Date() }).where(eq(tickets.id, junkTicket.id));
+    const junk = await send(junkDraftId, {
+      expectedVersion: junkDraft.version,
+      expectedTicketRevision: junkTicket.revision,
+      idempotencyKey: randomUUID(),
+    });
+    expect(junk.status).toBe(409);
+
+    const languageTicket = await newTicket();
+    const languageDraftId = randomUUID();
+    const languageDraft = await saveDraft(languageDraftId, {
+      kind: "reply",
+      ticketId: languageTicket.id,
+      baseTicketRevision: languageTicket.revision,
+      contentMarkdown: "A saved reply",
+    });
+    const invalidLanguage = await send(languageDraftId, {
+      expectedVersion: languageDraft.version,
+      expectedTicketRevision: languageTicket.revision,
+      idempotencyKey: randomUUID(),
+      language: "fr",
+    });
+    expect(invalidLanguage.status).toBe(400);
+
+    const senderTicket = await newTicket();
+    const senderDraftId = randomUUID();
+    const senderDraft = await saveDraft(senderDraftId, {
+      kind: "reply",
+      ticketId: senderTicket.id,
+      baseTicketRevision: senderTicket.revision,
+      contentMarkdown: "A saved reply",
+    });
+    await setOutboundConnection(null);
+    const noSender = await send(senderDraftId, {
+      expectedVersion: senderDraft.version,
+      expectedTicketRevision: senderTicket.revision,
+      idempotencyKey: randomUUID(),
+    });
+    expect(noSender.status).toBe(400);
+    await setOutboundConnection(connectionId);
+  });
+
+  it("refuses archived projects and trashed tickets without consuming their drafts", async () => {
+    const archivedTicket = await newTicket();
+    const archivedDraftId = randomUUID();
+    const archivedDraft = await saveDraft(archivedDraftId, {
+      kind: "reply",
+      ticketId: archivedTicket.id,
+      baseTicketRevision: archivedTicket.revision,
+      contentMarkdown: "Keep this reply",
+    });
+    await db().update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, projectId));
+    const archived = await send(archivedDraftId, {
+      expectedVersion: archivedDraft.version,
+      expectedTicketRevision: archivedTicket.revision,
+      idempotencyKey: randomUUID(),
+    });
+    expect(archived.status).toBe(409);
+    expect(await archived.json()).toMatchObject({ error: "project_archived" });
+    await db().update(projects).set({ archivedAt: null }).where(eq(projects.id, projectId));
+
+    const trashedTicket = await newTicket();
+    const trashedDraftId = randomUUID();
+    const trashedDraft = await saveDraft(trashedDraftId, {
+      kind: "reply",
+      ticketId: trashedTicket.id,
+      baseTicketRevision: trashedTicket.revision,
+      contentMarkdown: "Keep this reply too",
+    });
+    await db()
+      .update(tickets)
+      .set({ trashedAt: new Date() })
+      .where(eq(tickets.id, trashedTicket.id));
+    const trashed = await send(trashedDraftId, {
+      expectedVersion: trashedDraft.version,
+      expectedTicketRevision: trashedTicket.revision,
+      idempotencyKey: randomUUID(),
+    });
+    expect(trashed.status).toBe(404);
+    const [unchanged] = await db()
+      .select()
+      .from(operatorDrafts)
+      .where(eq(operatorDrafts.id, trashedDraftId));
+    expect(unchanged).toMatchObject({ contentMarkdown: "Keep this reply too", discardedAt: null });
+  });
+
+  it("rejects first-email-only send options and falls back to the email when the name is blank", async () => {
+    const draftId = randomUUID();
+    const saved = await saveDraft(draftId, {
+      kind: "firstEmail",
+      subject: "A first email without a name",
+      recipientEmail: "customer@example.test",
+      recipientName: "",
+      contentMarkdown: "A saved first email",
+    });
+    const request = {
+      expectedVersion: saved.version,
+      expectedTicketRevision: null,
+      idempotencyKey: randomUUID(),
+    };
+    expect((await send(draftId, { ...request, language: "fr" })).status).toBe(400);
+    expect((await send(draftId, { ...request, resolve: true })).status).toBe(400);
+
+    const accepted = await send(draftId, request);
+    expect(accepted.status).toBe(202);
+    const result = operatorDraftSendResponse.parse(await accepted.json());
+    const [ticket] = await db().select().from(tickets).where(eq(tickets.id, result.ticketId));
+    expect(ticket?.requesterName).toBe("customer@example.test");
+  });
+
+  it("uses the operator account name when no display name is configured", async () => {
+    await db().update(user).set({ displayName: null }).where(eq(user.id, operatorId));
+    try {
+      const ticket = await newTicket();
+      const draftId = randomUUID();
+      const saved = await saveDraft(draftId, {
+        kind: "reply",
+        ticketId: ticket.id,
+        baseTicketRevision: ticket.revision,
+        contentMarkdown: "A reply from the account name",
+      });
+      const response = await send(draftId, {
+        expectedVersion: saved.version,
+        expectedTicketRevision: ticket.revision,
+        idempotencyKey: randomUUID(),
+      });
+      expect(response.status).toBe(202);
+      const result = operatorDraftSendResponse.parse(await response.json());
+      const [message] = await db().select().from(messages).where(eq(messages.id, result.id));
+      expect(message?.authorName).toBe("Operator");
+    } finally {
+      await db().update(user).set({ displayName: "Support Team" }).where(eq(user.id, operatorId));
+    }
   });
 
   it("discovers the atomic send feature for paired native devices", async () => {
