@@ -269,7 +269,7 @@ it("registers paired Android FCM tokens, queues generic relay alerts, and revoke
     expect(queued).toHaveLength(1);
     queuedIds.push(...queued.map((job) => job.id));
     expect(queued[0]?.payload).toMatchObject({ notificationId: notice.id, deviceId: first.id });
-    expect(queued[0]?.payload).not.toHaveProperty("configRevision");
+    expect(queued[0]?.payload).toMatchObject({ configRevision: config.revision });
 
     const answers = [{ status: "sent" }, { status: "invalid_token" }];
     const requests: Record<string, unknown>[] = [];
@@ -284,9 +284,19 @@ it("registers paired Android FCM tokens, queues generic relay alerts, and revoke
           addresses: [{ address: "8.8.8.8", family: 4 }],
         }),
     };
+    const queuedPayload = queued[0]?.payload;
+    if (!queuedPayload) throw new Error("Missing queued Android push payload");
+    expect(
+      await deliverOperatorPushWakeup(
+        queuedPayload,
+        { android: relay, revision: "stored:changed" },
+        dependencies,
+      ),
+    ).toEqual({ state: "stale" });
+    expect(dependencies.fetch).not.toHaveBeenCalled();
     const wake = () =>
       deliverOperatorPushWakeup(
-        { notificationId: notice.id, deviceId: first.id },
+        queuedPayload,
         { android: relay, revision: config.revision },
         dependencies,
       );
@@ -486,6 +496,9 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
     .values({ id: configOwnerId, name: "Owner", email: `${configOwnerId}@example.test` });
   vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "true");
   vi.stubEnv("APP_URL", "https://desk.example.test");
+  vi.stubEnv("ANDROID_PUSH_ENABLED", "true");
+  vi.stubEnv("PUSH_RELAY_URL", "");
+  vi.stubEnv("PUSH_RELAY_KEY", "");
   resetEnv();
 
   const resolver = vi.fn((_host: string, options?: { publicOnly?: boolean }) => {
@@ -546,11 +559,19 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
     `);
     expect(rawCustom?.custom_relay_key).toBeTruthy();
     expect(rawCustom?.custom_relay_key).not.toContain(serverKey);
-    expect((await operatorPushConfig()).apns).toMatchObject({
-      relayUrl: "https://relay.example.test/base/",
-      relayApp: "aidesk",
-      relayKey: serverKey,
-      publicOnly: true,
+    expect(await operatorPushConfig()).toMatchObject({
+      apns: {
+        relayUrl: "https://relay.example.test/base/",
+        relayApp: "aidesk",
+        relayKey: serverKey,
+        publicOnly: true,
+      },
+      android: {
+        relayUrl: "https://relay.example.test/base/",
+        relayApp: "aidesk",
+        relayKey: serverKey,
+        publicOnly: true,
+      },
     });
 
     const preserved = await setOperatorPushSetup(
@@ -586,7 +607,16 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
       expectedUpdatedAt: preserved.updatedAt,
     });
     expect(off).toMatchObject({ mode: "off", source: "stored", ready: false });
-    expect((await operatorPushConfig()).apns).toBeUndefined();
+    const offConfig = await operatorPushConfig();
+    expect(offConfig.apns).toBeUndefined();
+    expect(offConfig.android).toBeUndefined();
+    await expect(
+      registerOperatorPushDevice(device, {
+        platform: "android",
+        label: "Pixel while push is off",
+        fcmToken: `fcm:${randomBytes(32).toString("base64url")}`,
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
 
     vi.stubEnv("APNS_TEAM_ID", "ENVTEAM123");
     vi.stubEnv("APNS_KEY_ID", "ENVKEY123");
@@ -600,6 +630,22 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
     expect(environment).toMatchObject({ mode: "environment", source: "environment", ready: true });
     expect(environment.relayUrl).toBeNull();
     expect((await operatorPushConfig()).apns).toMatchObject({ teamId: "ENVTEAM123" });
+    expect((await operatorPushConfig()).android).toBeUndefined();
+
+    vi.stubEnv("PUSH_RELAY_URL", "https://environment-relay.example.test");
+    vi.stubEnv("PUSH_RELAY_KEY", "pr_environment-key");
+    resetEnv();
+    await setOperatorPushSetup(owner, {
+      mode: "environment",
+      expectedUpdatedAt: environment.updatedAt,
+    });
+    expect(await operatorPushConfig()).toMatchObject({
+      apns: { relayUrl: "https://environment-relay.example.test", relayKey: "pr_environment-key" },
+      android: {
+        relayUrl: "https://environment-relay.example.test",
+        relayKey: "pr_environment-key",
+      },
+    });
 
     const beforeHosted = await getOperatorPushSetup(owner);
     const registrationCalls: {
@@ -628,6 +674,23 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
       { resolveHost: resolver, post },
     );
     expect(hosted).toMatchObject({ mode: "hosted", source: "stored", relayApp: "aidesk" });
+    expect(await operatorPushConfig()).toMatchObject({
+      apns: { relayUrl: "https://push.metaneutrons.cc/", relayKey: "pr_hosted_first" },
+      android: { relayUrl: "https://push.metaneutrons.cc/", relayKey: "pr_hosted_first" },
+    });
+    vi.stubEnv("ANDROID_PUSH_ENABLED", "false");
+    resetEnv();
+    expect((await operatorPushConfig()).android).toBeUndefined();
+    await expect(
+      registerOperatorPushDevice(device, {
+        platform: "android",
+        label: "Pixel with FCM disabled",
+        fcmToken: `fcm:${randomBytes(32).toString("base64url")}`,
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    vi.stubEnv("ANDROID_PUSH_ENABLED", "true");
+    resetEnv();
+    expect((await operatorPushConfig()).android).toMatchObject({ relayKey: "pr_hosted_first" });
     expect(registrationCalls[0]).toMatchObject({
       authorization: undefined,
       body: { app: "aidesk" },
@@ -654,6 +717,10 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
       },
       { resolveHost: resolver },
     );
+    expect(await operatorPushConfig()).toMatchObject({
+      apns: { relayUrl: "https://relay.example.test/base/", relayKey: serverKey },
+      android: { relayUrl: "https://relay.example.test/base/", relayKey: serverKey },
+    });
     const returnHosted = await setOperatorPushSetup(
       owner,
       { mode: "hosted", expectedUpdatedAt: selectCustom.updatedAt },
@@ -682,6 +749,7 @@ it("keeps owner relay selection encrypted, versioned, and isolated from environm
     `);
     expect(retained).toMatchObject({ mode: "hosted", updated_by: configOwnerId });
     expect((await operatorPushConfig()).apns).toMatchObject({ relayKey: "pr_hosted_third" });
+    expect((await operatorPushConfig()).android).toMatchObject({ relayKey: "pr_hosted_third" });
   } finally {
     vi.unstubAllEnvs();
     resetEnv();

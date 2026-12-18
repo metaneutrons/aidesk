@@ -16285,7 +16285,13 @@
                           "webpush",
                           "apns",
                           "android"
-                        ]
+                        ],
+                        "x-extensible-enum": [
+                          "webpush",
+                          "apns",
+                          "android"
+                        ],
+                        "description": "Current delivery platform. Clients should tolerate new values."
                       },
                       "label": {
                         "type": "string"
@@ -16510,7 +16516,13 @@
                         "webpush",
                         "apns",
                         "android"
-                      ]
+                      ],
+                      "x-extensible-enum": [
+                        "webpush",
+                        "apns",
+                        "android"
+                      ],
+                      "description": "Current delivery platform. Clients should tolerate new values."
                     },
                     "label": {
                       "type": "string"
@@ -16688,7 +16700,13 @@
                           "webpush",
                           "apns",
                           "android"
-                        ]
+                        ],
+                        "x-extensible-enum": [
+                          "webpush",
+                          "apns",
+                          "android"
+                        ],
+                        "description": "Current delivery platform. Clients should tolerate new values."
                       },
                       "label": {
                         "type": "string"

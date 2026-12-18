@@ -10,7 +10,7 @@ import { operatorPushDevices } from "./db/operator-push-schema";
 import { pairedDevices } from "./db/device-schema";
 import { DomainError } from "./errors";
 import { resolveHost } from "./host-guard";
-import { environmentOperatorPushConfig, operatorPushConfig } from "./operator-push-config";
+import { operatorPushConfig } from "./operator-push-config";
 import { grantsOf, peopleWith } from "./grants";
 import {
   sendApnsWakeup,
@@ -167,7 +167,7 @@ export async function registerOperatorPushDevice(principal: Principal, input: un
     if (registration.platform === "apns") {
       credentials = JSON.stringify({ deviceToken: registration.deviceToken.toLowerCase() });
     } else {
-      if (!environmentOperatorPushConfig().android) throw new DomainError("forbidden", 403);
+      if (!(await operatorPushConfig()).android) throw new DomainError("forbidden", 403);
       credentials = JSON.stringify({ fcmToken: registration.fcmToken });
     }
   } else {
@@ -375,7 +375,7 @@ export async function queueOperatorPushWakeups(
       payload: {
         notificationId: notice.id,
         deviceId: device.id,
-        ...(device.platform === "apns" ? { configRevision } : {}),
+        ...(device.platform === "apns" || device.platform === "android" ? { configRevision } : {}),
       },
     })),
   );
@@ -465,7 +465,7 @@ export async function deliverOperatorPushWakeup(
   // wake-up is dropped when the owner switched providers after it was queued.
   const config = configOverride ?? (await operatorPushConfig());
   if (
-    device.platform === "apns" &&
+    (device.platform === "apns" || device.platform === "android") &&
     ((job.configRevision && job.configRevision !== config.revision) ||
       (!job.configRevision && config.revision !== "environment"))
   )
