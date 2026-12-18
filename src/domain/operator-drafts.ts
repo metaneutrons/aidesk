@@ -28,6 +28,15 @@ export const operatorDraftWrite = z.discriminatedUnion("kind", [
   z.strictObject({ ...writeFields, ...firstEmail }),
 ]);
 export const operatorDraftDiscard = z.strictObject({ expectedVersion: revision });
+export const operatorDraftSend = z.strictObject({
+  expectedVersion: revision,
+  // Null for a first email. Ticket drafts must name the revision the client
+  // observed as well as the version of the draft it is sending.
+  expectedTicketRevision: revision.nullable(),
+  idempotencyKey: z.uuid(),
+  language: z.string().min(2).max(35).optional(),
+  resolve: z.boolean().default(false),
+});
 export const operatorDraftResponse = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
@@ -44,6 +53,11 @@ export const operatorDraftResponse = z.object({
   createdAt: timestamp,
   lastHumanEditAt: timestamp,
   discardedAt: timestamp.nullable(),
+});
+export const operatorDraftSendResponse = z.object({
+  id: z.uuid(),
+  ticketId: z.uuid(),
+  duplicate: z.boolean(),
 });
 
 export const operatorDraftSyncQuery = z.object({

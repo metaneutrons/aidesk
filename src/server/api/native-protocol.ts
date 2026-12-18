@@ -47,6 +47,7 @@ export const nativeOperations = new Set([
   "operator.drafts_sync",
   "operator.send_receipt",
   "operator.drafts_put",
+  "operator.drafts_send",
   "operator.drafts_discard",
   "operator.inbound_suggestion",
   "tickets.composer_context",
