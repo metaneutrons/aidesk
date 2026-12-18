@@ -183,6 +183,14 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "operator.drafts_send": {
+    operation: "sendOperatorDraft",
+    action: "human",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "operator.drafts_discard": {
     operation: "discardOperatorDraft",
     action: "human",

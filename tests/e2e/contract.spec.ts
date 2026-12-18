@@ -269,6 +269,31 @@ test("answers every documented route in the published shape, with real data", as
   await call("operator.push_devices_revoke", { ...native, params: { deviceId: pushId } });
   await call("operator.push_devices_owner_list", { params: { operatorId } });
   await call("operator.push_devices_owner_revoke", { params: { operatorId, deviceId: pushId } });
+  const beforeNativeNote = await call("tickets.get", { params: { ticketId: ticket } });
+  const nativeNoteDraftId = randomUUID();
+  const nativeNoteDraft = await call("operator.drafts_put", {
+    ...native,
+    params: { draftId: nativeNoteDraftId },
+    data: {
+      kind: "note",
+      projectId: project,
+      ticketId: ticket,
+      baseTicketRevision: (beforeNativeNote.ticket as { revision: number }).revision,
+      contentMarkdown: `Native draft contract note ${randomUUID()}`,
+      snoozedUntil: null,
+      expectedVersion: null,
+    },
+  });
+  const nativeNoteResult = await call("operator.drafts_send", {
+    ...native,
+    params: { draftId: nativeNoteDraftId },
+    data: {
+      expectedVersion: Number(nativeNoteDraft.version),
+      expectedTicketRevision: (beforeNativeNote.ticket as { revision: number }).revision,
+      idempotencyKey: randomUUID(),
+    },
+  });
+  expect(nativeNoteResult).toMatchObject({ ticketId: ticket, duplicate: false });
   await call("device_pairing.revoke", { params: { deviceId } });
 
   // Personal API tokens: made in the browser session, then used without cookies.

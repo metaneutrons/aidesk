@@ -28,15 +28,15 @@ function requireCompose(principal: Principal, projectId: string): void {
   if (!mayCompose(principal, projectId)) throw new DomainError("forbidden", 403);
 }
 
-const senderAddress = sql<string>`${connections.config}->>'from'`;
-const composeConnection = and(
+export const senderAddress = sql<string>`${connections.config}->>'from'`;
+export const composeConnection = and(
   sql`jsonb_typeof(${connections.config}->'from') = 'string' and ${senderAddress} <> ''`,
   eq(connections.projectId, projects.id),
   eq(connections.direction, "outbound"),
   eq(connections.status, "ready"),
   sql`${connections.id}::text = ${projects.settings}->>'outboundConnectionId'`,
 );
-const composeProject = and(
+export const composeProject = and(
   isNull(projects.archivedAt),
   sql`(${projects.settings}->'pauseOutgoing') is distinct from 'true'::jsonb`,
 );

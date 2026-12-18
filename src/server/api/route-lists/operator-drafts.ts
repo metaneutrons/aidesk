@@ -5,6 +5,8 @@ import {
 import {
   operatorDraftDiscard,
   operatorDraftResponse,
+  operatorDraftSend,
+  operatorDraftSendResponse,
   operatorDraftWrite,
   operatorDraftSyncQuery,
   operatorDraftSyncResponse,
@@ -14,6 +16,7 @@ import { z } from "zod";
 import {
   discardOperatorDraft,
   listOperatorDrafts,
+  sendOperatorDraft,
   syncOperatorDrafts,
   putOperatorDraft,
 } from "../../operator-drafts";
@@ -31,6 +34,10 @@ const draftResult = (
   result.outcome === "conflict"
     ? new Reply({ error: "stale_version", draft: result.draft }, 409)
     : result.draft;
+const sendResult = (result: Awaited<ReturnType<typeof sendOperatorDraft>>) =>
+  result.outcome === "conflict"
+    ? new Reply({ error: "stale_version", draft: result.draft }, 409)
+    : { id: result.id, ticketId: result.ticketId, duplicate: result.duplicate };
 
 export const OperatorDraftRoutes: Route[] = [
   {
@@ -105,6 +112,24 @@ export const OperatorDraftRoutes: Route[] = [
     headers: { "Cache-Control": "private, no-store" },
     run: async ({ principal, params, input }) =>
       draftResult(await discardOperatorDraft(principal, params.draftId ?? "", input)),
+  },
+  {
+    id: "operator.drafts_send",
+    method: "POST",
+    path: "/me/drafts/{draftId}/send",
+    tag: "Operator workspace",
+    operatorWorkspace: true,
+    summary:
+      "Atomically accept one saved draft version, queueing its reply or first email or recording its note",
+    access: "human",
+    mcp: { not: "Human composition workspace" },
+    body: operatorDraftSend,
+    response: operatorDraftSendResponse,
+    conflict: conflictResponse,
+    status: 202,
+    headers: { "Cache-Control": "private, no-store" },
+    run: async ({ principal, params, input }) =>
+      sendResult(await sendOperatorDraft(principal, params.draftId ?? "", input)),
   },
   {
     id: "operator.project_settings_get",
