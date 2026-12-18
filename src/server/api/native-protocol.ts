@@ -41,6 +41,7 @@ export const nativeOperations = new Set([
   "folders.counts",
   "operator.profile_get",
   "notifications.list",
+  "notifications.get",
   "notifications.read",
   "notifications.preferences_get",
   "operator.drafts_list",

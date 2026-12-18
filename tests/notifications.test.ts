@@ -1,3 +1,4 @@
+import { handle } from "../src/server/api/router";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -369,6 +370,18 @@ describe("the list of a person", () => {
     if (!row) throw new Error("Missing ticket fixture");
     const listed = (await listNotifications(principal(worker), {})).notifications[0];
     if (!listed) throw new Error("Missing notification fixture");
+    const paired = { ...principal(worker), deviceId: randomUUID() };
+    const request = () =>
+      new Request(`http://localhost:3000/api/v1/me/notifications/${listed.id}`, {
+        headers: { "X-AIdesk-Protocol": "1" },
+      });
+    const nativeGeneric = await handle(request(), paired);
+    expect(nativeGeneric.status).toBe(200);
+    expect(await nativeGeneric.json()).toMatchObject({
+      pushPreview: { ticketNumber: null, subject: null, requesterEmail: null },
+    });
+    const otherPaired = await handle(request(), { ...principal(second), deviceId: randomUUID() });
+    expect(otherPaired.status).toBe(404);
     const generic = await getNotification(principal(worker), listed.id);
     expect(generic).toMatchObject({ id: listed.id, ticketId: listed.ticketId });
     expect(generic).not.toHaveProperty("ticketNumber");

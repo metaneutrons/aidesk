@@ -20,6 +20,7 @@
       "junk.restore",
       "messages.original_preview",
       "messages.original_text",
+      "notifications.get",
       "notifications.list",
       "notifications.preferences_get",
       "notifications.read",
@@ -19831,6 +19832,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/NativeProtocol"
           }
         ],
         "responses": {
