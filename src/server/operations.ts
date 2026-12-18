@@ -537,6 +537,16 @@ async function assigneeOf(tx: Pick<Tx, "select">, ticket: typeof tickets.$inferS
   return null;
 }
 export async function getTicket(principal: Principal, ticketId: string) {
+  return readTicketDetail(principal, ticketId, false);
+}
+
+// A trashed conversation is visible only in its explicit read-only recycle-bin route.
+export async function getTrashedTicket(principal: Principal, ticketId: string) {
+  if (principal.kind !== "human" || !principal.active) throw new DomainError("forbidden", 403);
+  return readTicketDetail(principal, ticketId, true);
+}
+
+async function readTicketDetail(principal: Principal, ticketId: string, trashed: boolean) {
   const allowed = allowedProjectIds(principal, "ticket.read");
   if (!allowed.length) throw new DomainError("not_found", 404);
   // One snapshot for ticket and messages. Read separately, a delivery that
@@ -551,7 +561,7 @@ export async function getTicket(principal: Principal, ticketId: string) {
           and(
             eq(tickets.id, id.parse(ticketId)),
             inArray(tickets.projectId, allowed),
-            isNull(tickets.trashedAt),
+            trashed ? isNotNull(tickets.trashedAt) : isNull(tickets.trashedAt),
           ),
         )
         .limit(1);
@@ -586,7 +596,7 @@ export async function getTicket(principal: Principal, ticketId: string) {
         conversation: rows,
         files,
         assignee: await assigneeOf(tx, found),
-        work: await aiWorkOf(tx, found),
+        work: trashed ? null : await aiWorkOf(tx, found),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -607,6 +617,7 @@ export async function getTicket(principal: Principal, ticketId: string) {
       // The private original can be downloaded; the storage key stays inside. A message with a file that
       // the malware scan refused or has not cleared keeps it back.
       hasOriginal:
+        !trashed &&
         rawObjectKey !== null &&
         !files.some((file) => file.messageId === message.id && withholdsOriginal(file.refusal)),
       extractionUncertain: message.source.uncertain === true,
@@ -637,10 +648,12 @@ export async function getTicket(principal: Principal, ticketId: string) {
         .filter((file) => file.messageId === message.id)
         .map(({ messageId: _messageId, ...file }) => file),
     })),
-    actions: principal.grants.find((grant) => grant.projectId === ticket.projectId)?.actions ?? [],
-    sender: await senderIdentity(ticket.projectId),
+    actions: (
+      principal.grants.find((grant) => grant.projectId === ticket.projectId)?.actions ?? []
+    ).filter((action) => !trashed || action === "ticket.read" || action === "data.erase"),
+    sender: trashed ? null : await senderIdentity(ticket.projectId),
     // The worker sends public replies to the requester only.
-    recipients: [{ name: ticket.requesterName, address: ticket.requesterEmail }],
+    recipients: trashed ? [] : [{ name: ticket.requesterName, address: ticket.requesterEmail }],
   };
 }
 const snapshot = z.object({

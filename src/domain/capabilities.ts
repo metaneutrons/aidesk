@@ -573,6 +573,14 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "trash.get": {
+    operation: "getTrashedTicket",
+    action: "ticket.read",
+    ui: null,
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "trash.empty": {
     operation: "emptyTrash",
     action: "data.erase",

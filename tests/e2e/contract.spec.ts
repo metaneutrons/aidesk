@@ -210,7 +210,11 @@ test("answers every documented route in the published shape, with real data", as
   // Round-trip a live fixture and verify an outdated purge cannot erase the restored ticket.
   const trashTicket = { ...native, params: { ticketId: ticket } };
   await call("tickets.trash", trashTicket);
+  const protectedTicket = await call("trash.get", trashTicket);
+  expect(protectedTicket.sender).toBeNull();
+  expect(protectedTicket.recipients).toEqual([]);
   await call("trash.restore", trashTicket);
+  await call("trash.get", { ...trashTicket, status: [404] });
   await call("trash.erase", {
     ...trashTicket,
     data: { expectedTrashedAt: new Date().toISOString() },

@@ -54,6 +54,7 @@ export const nativeOperations = new Set([
   "tickets.composer_context",
   "tickets.outbound_assist",
   "trash.list",
+  "trash.get",
   "tickets.trash",
   "trash.restore",
   "trash.erase",
