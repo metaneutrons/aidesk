@@ -31,7 +31,7 @@ export const operatorPushDevices = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     installationId: uuid("installation_id").notNull(),
-    platform: text("platform").$type<"webpush" | "apns">().notNull(),
+    platform: text("platform").$type<"webpush" | "apns" | "android">().notNull(),
     label: text("label").notNull(),
     credentials: encryptedText("credentials").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),

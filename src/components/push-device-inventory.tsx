@@ -51,8 +51,13 @@ export function PushDeviceInventory({
         {devices.map((device) => (
           <li key={device.id}>
             <strong>
-              {device.label} · {device.platform === "apns" ? "Apple" : t("pushBrowser")} ·{" "}
-              {device.id.slice(-8)}
+              {device.label} ·{" "}
+              {device.platform === "apns"
+                ? "Apple"
+                : device.platform === "android"
+                  ? "Android"
+                  : t("pushBrowser")}{" "}
+              · {device.id.slice(-8)}
             </strong>
             <small>
               {t("operatorDeviceCreated", {

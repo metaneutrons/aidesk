@@ -20,7 +20,13 @@ import {
   getSignIn,
   listSessions,
 } from "../../sign-in";
-import { getPreferences, listNotifications, markRead, setPreferences } from "../../notifications";
+import {
+  getNotification,
+  getPreferences,
+  listNotifications,
+  markRead,
+  setPreferences,
+} from "../../notifications";
 import { inviteOperator } from "../../invitations";
 import { invitationInput, invitationOut } from "../../../domain/invitations";
 import { createGroup, deleteGroup, listGroups, setGroupMember, updateGroup } from "../../groups";
@@ -31,6 +37,7 @@ import { viewCreate, viewListOut, viewStart, viewUpdate } from "../../../domain/
 import { sessionEnded, sessionList, signInOut } from "../../../domain/sign-in";
 import {
   notificationPage,
+  notificationDetailOut,
   notificationQuery,
   preferenceInput,
   preferenceOut,
@@ -349,6 +356,19 @@ export const OperatorsRoutes: Route[] = [
     query: notificationQuery,
     response: notificationPage,
     run: ({ principal, query }) => listNotifications(principal, Object.fromEntries(query)),
+  },
+  {
+    id: "notifications.get",
+    mcp: { not: "Concerns the signed-in person" },
+    method: "GET",
+    path: "/me/notifications/{notificationId}",
+    tag: "Operators",
+    summary:
+      "Read one notification of the signed-in operator by its opaque ID, subject to current project access",
+    access: "human",
+    response: notificationDetailOut,
+    headers: { "Cache-Control": "private, no-store" },
+    run: ({ principal, params }) => getNotification(principal, params.notificationId ?? ""),
   },
   {
     id: "notifications.read",

@@ -37,6 +37,9 @@ const schema = z
       (value) => (value === "" ? undefined : value),
       z.enum(["production", "sandbox"]).default("production"),
     ),
+    // Android FCM delivery shares the configured push relay, and is opt-in because a relay app
+    // must have an FCM sender configured before Android installations can receive alerts.
+    ANDROID_PUSH_ENABLED: z.enum(["true", "false"]).default("false"),
     // The Rspamd filter service of the installation, usually the controller of the Compose service `rspamd`
     // (http://rspamd:11334). Inbound connections that choose it send their mail there to be judged, and moving to
     // junk or restoring teaches it. RSPAMD_PASSWORD is the controller password, needed for learning.

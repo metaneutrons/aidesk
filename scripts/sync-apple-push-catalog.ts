@@ -8,6 +8,9 @@ const sha256 = createHash("sha256").update(source).digest("hex");
 const keys = Object.keys(catalog.messages)
   .map((key) => `    ${JSON.stringify(key)},`)
   .join("\n");
+const androidKeys = Object.entries(catalog.androidKeys)
+  .map(([event, resource]) => `    ${JSON.stringify(event)}: ${JSON.stringify(resource)},`)
+  .join("\n");
 const output = `// Generated from config/apple-push-catalog.json by scripts/sync-apple-push-catalog.ts.
 export const applePushContract = {
   title: ${JSON.stringify(catalog.title)},
@@ -16,6 +19,9 @@ export const applePushContract = {
   keys: [
 ${keys}
   ],
+  androidKeys: {
+${androidKeys}
+  },
 } as const;
 
 export type ApplePushEventKey = (typeof applePushContract.keys)[number];

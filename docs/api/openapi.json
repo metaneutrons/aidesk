@@ -1659,6 +1659,10 @@
                         },
                         "apns": {
                           "type": "boolean"
+                        },
+                        "androidPush": {
+                          "type": "boolean",
+                          "description": "Paired Android devices can register FCM tokens for generic relay notifications"
                         }
                       },
                       "required": [
@@ -1674,7 +1678,8 @@
                         "rewrite",
                         "inboundSuggestions",
                         "webPush",
-                        "apns"
+                        "apns",
+                        "androidPush"
                       ],
                       "additionalProperties": false
                     },
@@ -16277,7 +16282,8 @@
                         "type": "string",
                         "enum": [
                           "webpush",
-                          "apns"
+                          "apns",
+                          "android"
                         ]
                       },
                       "label": {
@@ -16358,7 +16364,7 @@
         "tags": [
           "Operator workspace"
         ],
-        "summary": "Register or refresh this browser or paired Apple device's push endpoint",
+        "summary": "Register or refresh this browser or paired Apple or Android device's push endpoint",
         "x-required-access": "human",
         "parameters": [
           {
@@ -16453,6 +16459,31 @@
                       "deviceToken"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "platform": {
+                        "type": "string",
+                        "const": "android"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "fcmToken": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9:_-]{20,1000}$",
+                        "description": "Firebase Cloud Messaging registration token, 20 to 1000 allowed characters"
+                      }
+                    },
+                    "required": [
+                      "platform",
+                      "label",
+                      "fcmToken"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               }
@@ -16476,7 +16507,8 @@
                       "type": "string",
                       "enum": [
                         "webpush",
-                        "apns"
+                        "apns",
+                        "android"
                       ]
                     },
                     "label": {
@@ -16653,7 +16685,8 @@
                         "type": "string",
                         "enum": [
                           "webpush",
-                          "apns"
+                          "apns",
+                          "android"
                         ]
                       },
                       "label": {
@@ -19754,6 +19787,149 @@
                     "notifications",
                     "unread",
                     "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        }
+      }
+    },
+    "/me/notifications/{notificationId}": {
+      "get": {
+        "operationId": "notifications.get",
+        "tags": [
+          "Operators"
+        ],
+        "summary": "Read one notification of the signed-in operator by its opaque ID, subject to current project access",
+        "x-required-access": "human",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "new_ticket",
+                        "assignment",
+                        "mention",
+                        "overdue",
+                        "draft"
+                      ]
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "projectName": {
+                      "type": "string"
+                    },
+                    "ticketId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "readAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pushPreview": {
+                      "type": "object",
+                      "properties": {
+                        "ticketNumber": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "requesterEmail": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "ticketNumber",
+                        "subject",
+                        "requesterEmail"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "projectId",
+                    "projectName",
+                    "ticketId",
+                    "createdAt",
+                    "readAt",
+                    "pushPreview"
                   ],
                   "additionalProperties": false
                 }

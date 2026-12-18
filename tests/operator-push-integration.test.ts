@@ -1,7 +1,7 @@
 import { applePushContract } from "../src/domain/apple-push-contract";
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { Principal } from "../src/domain/permissions";
 import { db, sqlClient } from "../src/server/db";
@@ -167,6 +167,166 @@ it("reads the current project preference before sending ticket details to Apple"
       .update(projects)
       .set({ settings: { notifyNewTicket: "members" } })
       .where(eq(projects.id, projectId));
+  }
+});
+
+it("registers paired Android FCM tokens, queues generic relay alerts, and revokes stale tokens", async () => {
+  vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "true");
+  vi.stubEnv("APP_URL", "https://desk.example.test");
+  vi.stubEnv("ANDROID_PUSH_ENABLED", "true");
+  vi.stubEnv("PUSH_RELAY_URL", "https://push.example.test");
+  vi.stubEnv("PUSH_RELAY_KEY", "pr_test-key");
+  resetEnv();
+  const firstToken = `fcm:${randomBytes(32).toString("base64url")}`;
+  const refreshedToken = `fcm:${randomBytes(32).toString("base64url")}`;
+  let registrationId: string | null = null;
+  let noticeId: string | null = null;
+  let ticketId: string | null = null;
+  const queuedIds: string[] = [];
+  try {
+    vi.stubEnv("ANDROID_PUSH_ENABLED", "false");
+    resetEnv();
+    await expect(
+      registerOperatorPushDevice(device, {
+        platform: "android",
+        label: "Pixel 10 Pro",
+        fcmToken: firstToken,
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    vi.stubEnv("ANDROID_PUSH_ENABLED", "true");
+    resetEnv();
+    await expect(
+      registerOperatorPushDevice(human, {
+        platform: "android",
+        label: "Pixel",
+        fcmToken: firstToken,
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      registerOperatorPushDevice(device, {
+        platform: "android",
+        label: "Pixel",
+        fcmToken: "too-short",
+      }),
+    ).rejects.toThrow();
+
+    const first = await registerOperatorPushDevice(device, {
+      platform: "android",
+      label: "Pixel 10 Pro",
+      fcmToken: firstToken,
+    });
+    registrationId = first.id;
+    expect(first).toMatchObject({ platform: "android", label: "Pixel 10 Pro", revokedAt: null });
+    expect(JSON.stringify(first)).not.toContain(firstToken);
+    const [sealed] = await db().execute<{ credentials: string }>(sql`
+      select credentials from ${operatorPushDevices} where id = ${first.id}
+    `);
+    expect(sealed?.credentials).toBeTruthy();
+    expect(sealed?.credentials).not.toContain(firstToken);
+    expect(await listOperatorPushDevices(device)).toEqual([first]);
+    expect(await listOperatorPushDevices(otherDevice)).toEqual([]);
+
+    const refreshed = await registerOperatorPushDevice(device, {
+      platform: "android",
+      label: "Pixel 10 Pro",
+      fcmToken: refreshedToken,
+    });
+    expect(refreshed.id).toBe(first.id);
+    expect(refreshed.revokedAt).toBeNull();
+
+    ticketId = randomUUID();
+    await db().insert(tickets).values({
+      id: ticketId,
+      projectId,
+      subject: "Private customer subject",
+      requesterEmail: "private-sender@example.test",
+      requesterName: "Customer",
+      language: "en",
+    });
+    await db()
+      .update(projects)
+      .set({ settings: { notifyNewTicket: "members", applePushContent: "ticket_with_email" } })
+      .where(eq(projects.id, projectId));
+    await expect(
+      db().transaction((tx) => notifyKind(tx, projectId, "new_ticket", { ticketId })),
+    ).resolves.toEqual([{ userId: actorId, kind: "new_ticket", ticketId }]);
+    const [notice] = await db()
+      .select()
+      .from(notifications)
+      .where(eq(notifications.projectId, projectId));
+    if (!notice) throw new Error("Missing test notification");
+    noticeId = notice.id;
+
+    const config = await operatorPushConfig();
+    const relay = config.android;
+    if (!relay) throw new Error("Missing Android relay configuration");
+    expect(relay).toMatchObject({ relayUrl: "https://push.example.test", relayApp: "aidesk" });
+    const queued = (await db().select().from(jobs).where(eq(jobs.projectId, projectId))).filter(
+      (job) =>
+        job.type === operatorPushWakeupJobType &&
+        (job.payload as { notificationId?: string }).notificationId === notice.id,
+    );
+    expect(queued).toHaveLength(1);
+    queuedIds.push(...queued.map((job) => job.id));
+    expect(queued[0]?.payload).toMatchObject({ notificationId: notice.id, deviceId: first.id });
+    expect(queued[0]?.payload).not.toHaveProperty("configRevision");
+
+    const answers = [{ status: "sent" }, { status: "invalid_token" }];
+    const requests: Record<string, unknown>[] = [];
+    const dependencies = {
+      fetch: vi.fn((_url: URL | string, init?: RequestInit) => {
+        requests.push(JSON.parse(init?.body as string) as Record<string, unknown>);
+        return Promise.resolve(Response.json(answers.shift()));
+      }) as unknown as typeof globalThis.fetch,
+      resolveHost: () =>
+        Promise.resolve({
+          verdict: "allowed" as const,
+          addresses: [{ address: "8.8.8.8", family: 4 }],
+        }),
+    };
+    const wake = () =>
+      deliverOperatorPushWakeup(
+        { notificationId: notice.id, deviceId: first.id },
+        { android: relay, revision: config.revision },
+        dependencies,
+      );
+    expect(await wake()).toEqual({ state: "sent", status: 200 });
+    expect(requests[0]).toEqual({
+      app: "aidesk",
+      platform: "android",
+      token: refreshedToken,
+      event: "aidesk.push.new_ticket",
+      catalogVersion: applePushContract.version,
+      catalogSha256: applePushContract.sha256,
+      id: notice.id,
+      server: "desk.example.test",
+    });
+    expect(JSON.stringify(requests[0])).not.toContain("Private customer subject");
+    expect(JSON.stringify(requests[0])).not.toContain("private-sender@example.test");
+    expect(await wake()).toEqual({ state: "revoked", status: 410 });
+    expect(await listOperatorPushDevices(device)).toMatchObject([
+      { revokedAt: expect.any(String) },
+    ]);
+
+    const recovered = await registerOperatorPushDevice(device, {
+      platform: "android",
+      label: "Pixel 10 Pro",
+      fcmToken: firstToken,
+    });
+    expect(recovered).toMatchObject({ id: first.id, revokedAt: null });
+    expect(await revokeOperatorPushDevice(device, first.id)).toEqual({ revoked: true });
+  } finally {
+    if (registrationId)
+      await db().delete(operatorPushDevices).where(eq(operatorPushDevices.id, registrationId));
+    if (noticeId) await db().delete(notifications).where(eq(notifications.id, noticeId));
+    if (ticketId) await db().delete(tickets).where(eq(tickets.id, ticketId));
+    if (queuedIds.length > 0) await db().delete(jobs).where(inArray(jobs.id, queuedIds));
+    await db()
+      .update(projects)
+      .set({ settings: { notifyNewTicket: "members" } })
+      .where(eq(projects.id, projectId));
+    vi.unstubAllEnvs();
+    resetEnv();
   }
 });
 

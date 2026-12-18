@@ -24,17 +24,22 @@ export interface ApnsPushConfig {
 // APNs through a push relay (https://github.com/Rombond/push-relay or a compatible service) that holds the
 // publisher's APNs key, for an installation that does not have that key itself. The relay key authorises this
 // installation for one app of the relay.
-export interface ApnsRelayConfig {
+export interface PushRelayConfig {
   relayUrl: string;
   relayKey: string;
   relayApp: string;
   // The host (and port) of this installation, so an app paired with several servers knows which one changed.
   server: string;
-  environment?: "production" | "sandbox";
   // Deployment environment relays are operator-managed and may be private.
   // UI-supplied relays are marked publicOnly and checked on every delivery.
   publicOnly?: boolean;
 }
+
+export interface ApnsRelayConfig extends PushRelayConfig {
+  environment?: "production" | "sandbox";
+}
+
+export type AndroidFcmRelayConfig = PushRelayConfig;
 
 export interface WebPushConfig {
   subject: string;
@@ -44,6 +49,7 @@ export interface WebPushConfig {
 
 export interface OperatorPushTransportConfig {
   apns?: ApnsPushConfig | ApnsRelayConfig;
+  android?: AndroidFcmRelayConfig;
   webPush?: WebPushConfig;
 }
 
@@ -443,17 +449,14 @@ export async function postPinnedHttps(
   });
 }
 
-// Forward an app-owned notification key through the relay. The
-// relay answers 200 with "sent" or "invalid_token" (the device is gone), 429 when a limit of the key is reached,
-// 502 when Apple failed, and 4xx for a request or key it refuses.
-export async function sendApnsWakeupViaRelay(
-  event: ApplePushEventKey,
-  deviceToken: string,
-  id: string,
-  config: ApnsRelayConfig,
-  dependencies: PushTransportDependencies = {},
+// Send a fixed catalog event through a relay. The relay answers 200 with "sent" or
+// "invalid_token", 429 when a limit is reached, 502 when a provider fails, and 4xx
+// for a request or key it refuses.
+async function sendPushRelayRequest(
+  body: Record<string, unknown>,
+  config: PushRelayConfig,
+  dependencies: PushTransportDependencies,
 ): Promise<PushTransportResult> {
-  if (!/^[a-f0-9]{64}$/i.test(deviceToken)) throw new PushTransportError("invalid_apns_token");
   let base: URL;
   try {
     base = new URL(config.relayUrl);
@@ -480,23 +483,13 @@ export async function sendApnsWakeupViaRelay(
     authorization: `Bearer ${config.relayKey}`,
     "content-type": "application/json",
   };
-  const body = JSON.stringify({
-    app: config.relayApp,
-    platform: "ios",
-    token: deviceToken.toLowerCase(),
-    sandbox: config.environment === "sandbox",
-    event,
-    catalogVersion: applePushContract.version,
-    catalogSha256: applePushContract.sha256,
-    id,
-    server: config.server,
-  });
+  const encodedBody = JSON.stringify(body);
   try {
     if (dependencies.fetch) {
       const response = await dependencies.fetch(url, {
         method: "POST",
         headers,
-        body,
+        body: encodedBody,
         // A redirect would take the relay key to another host.
         redirect: "manual",
         signal: AbortSignal.timeout(dependencies.timeoutMs ?? 8_000),
@@ -507,7 +500,7 @@ export async function sendApnsWakeupViaRelay(
       const response = await (dependencies.postRelay ?? postPinnedHttps)(
         url,
         headers,
-        body,
+        encodedBody,
         resolution.addresses,
         dependencies.timeoutMs ?? 8_000,
       );
@@ -523,6 +516,60 @@ export async function sendApnsWakeupViaRelay(
   if (status === 429) throw new PushTransportError("push_relay_rate_limited", 429);
   if (status >= 400 && status < 500) throw new PushTransportError("push_relay_refused", status);
   throw new PushTransportError("push_relay_error", status);
+}
+
+// Forward an app-owned notification key through APNs. Relay catalog validation
+// ensures only this app's fixed, generic alert can reach the device.
+export async function sendApnsWakeupViaRelay(
+  event: ApplePushEventKey,
+  deviceToken: string,
+  id: string,
+  config: ApnsRelayConfig,
+  dependencies: PushTransportDependencies = {},
+): Promise<PushTransportResult> {
+  if (!/^[a-f0-9]{64}$/i.test(deviceToken)) throw new PushTransportError("invalid_apns_token");
+  return sendPushRelayRequest(
+    {
+      app: config.relayApp,
+      platform: "ios",
+      token: deviceToken.toLowerCase(),
+      sandbox: config.environment === "sandbox",
+      event,
+      catalogVersion: applePushContract.version,
+      catalogSha256: applePushContract.sha256,
+      id,
+      server: config.server,
+    },
+    config,
+    dependencies,
+  );
+}
+
+// Android uses the same relay app and catalog contract. Its FCM notification
+// body is resolved by Android resource name, with no ticket content in the request.
+export async function sendFcmWakeupViaRelay(
+  event: ApplePushEventKey,
+  fcmToken: string,
+  id: string,
+  config: AndroidFcmRelayConfig,
+  dependencies: PushTransportDependencies = {},
+): Promise<PushTransportResult> {
+  if (!/^[A-Za-z0-9:_-]{20,1000}$/.test(fcmToken))
+    throw new PushTransportError("invalid_fcm_token");
+  return sendPushRelayRequest(
+    {
+      app: config.relayApp,
+      platform: "android",
+      token: fcmToken,
+      event,
+      catalogVersion: applePushContract.version,
+      catalogSha256: applePushContract.sha256,
+      id,
+      server: config.server,
+    },
+    config,
+    dependencies,
+  );
 }
 
 function parseRelayJson(body: string): unknown {

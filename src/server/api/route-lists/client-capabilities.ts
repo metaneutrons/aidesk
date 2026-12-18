@@ -59,6 +59,11 @@ export const ClientCapabilityRoutes: Route[] = [
         inboundSuggestions: z.boolean(),
         webPush: z.boolean(),
         apns: z.boolean(),
+        androidPush: z
+          .boolean()
+          .describe(
+            "Paired Android devices can register FCM tokens for generic relay notifications",
+          ),
       }),
       webPushPublicKey: z.string().nullable(),
     }),
@@ -94,6 +99,7 @@ export const ClientCapabilityRoutes: Route[] = [
           inboundSuggestions: models,
           webPush: Boolean(push.webPush),
           apns: Boolean(push.apns),
+          androidPush: Boolean(push.android),
         },
         webPushPublicKey: push.webPush?.publicKey ?? null,
       };

@@ -64,7 +64,7 @@ export const OperatorPushRoutes: Route[] = [
     method: "POST",
     path: "/me/push-devices",
     tag: "Operator workspace",
-    summary: "Register or refresh this browser or paired Apple device's push endpoint",
+    summary: "Register or refresh this browser or paired Apple or Android device's push endpoint",
     access: "human",
     mcp: { not: "Per-device push registration is managed by the human client" },
     body: operatorPushRegistration,

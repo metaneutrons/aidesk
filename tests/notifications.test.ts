@@ -17,6 +17,7 @@ import { emitEvent } from "../src/server/webhooks";
 import { listMentionable, reply } from "../src/server/operations";
 import {
   getPreferences,
+  getNotification,
   listNotifications,
   markRead,
   pruneNotifications,
@@ -361,6 +362,68 @@ describe("the list of a person", () => {
     await expect(
       listNotifications(principal(worker), { before: "not-a-cursor" }),
     ).rejects.toThrow();
+  });
+  it("resolves one notification ID directly while preserving operator and project access checks", async () => {
+    await reset();
+    const [row] = await tell(1, worker);
+    if (!row) throw new Error("Missing ticket fixture");
+    const listed = (await listNotifications(principal(worker), {})).notifications[0];
+    if (!listed) throw new Error("Missing notification fixture");
+    const generic = await getNotification(principal(worker), listed.id);
+    expect(generic).toMatchObject({ id: listed.id, ticketId: listed.ticketId });
+    expect(generic).not.toHaveProperty("ticketNumber");
+    expect(generic).not.toHaveProperty("subject");
+    expect(generic.pushPreview).toEqual({
+      ticketNumber: null,
+      subject: null,
+      requesterEmail: null,
+    });
+    await db()
+      .update(projects)
+      .set({ settings: { applePushContent: "ticket" } })
+      .where(eq(projects.id, projectId));
+    const ticketPreview = await getNotification(principal(worker), listed.id);
+    expect(ticketPreview.pushPreview).toEqual({
+      ticketNumber: row.number,
+      subject: row.subject,
+      requesterEmail: null,
+    });
+    await db()
+      .update(projects)
+      .set({ settings: { applePushContent: "ticket_with_email" } })
+      .where(eq(projects.id, projectId));
+    const emailPreview = await getNotification(principal(worker), listed.id);
+    expect(emailPreview.pushPreview).toEqual({
+      ticketNumber: row.number,
+      subject: row.subject,
+      requesterEmail: "kim@example.test",
+    });
+    await expect(getNotification(principal(second), listed.id)).rejects.toMatchObject({
+      code: "not_found",
+      status: 404,
+    });
+    await expect(
+      getNotification({ ...principal(worker), kind: "agent" }, listed.id),
+    ).rejects.toMatchObject({ code: "forbidden", status: 403 });
+
+    await db()
+      .update(memberships)
+      .set({ actions: ["project.read"] })
+      .where(and(eq(memberships.userId, worker), eq(memberships.projectId, projectId)));
+    await expect(getNotification(principal(worker), listed.id)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    await db()
+      .update(memberships)
+      .set({ actions: replying })
+      .where(and(eq(memberships.userId, worker), eq(memberships.projectId, projectId)));
+
+    await db().update(tickets).set({ trashedAt: new Date() }).where(eq(tickets.id, row.id));
+    await expect(getNotification(principal(worker), listed.id)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    await db().update(tickets).set({ trashedAt: null }).where(eq(tickets.id, row.id));
+    await db().update(projects).set({ settings: {} }).where(eq(projects.id, projectId));
   });
   it("hides notifications and their unread count while a ticket is in the trash", async () => {
     await reset();

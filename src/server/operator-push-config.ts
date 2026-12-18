@@ -56,6 +56,7 @@ export function environmentOperatorPushConfig(): OperatorPushTransportConfig {
     APNS_PRIVATE_KEY: privateKeyPem,
     APNS_TOPIC: topic,
     APNS_ENVIRONMENT: environment,
+    ANDROID_PUSH_ENABLED: androidPushEnabled,
     VAPID_SUBJECT: subject,
     VAPID_PUBLIC_KEY: publicKey,
     VAPID_PRIVATE_KEY: privateKey,
@@ -86,6 +87,16 @@ export function environmentOperatorPushConfig(): OperatorPushTransportConfig {
             },
           }
         : {}),
+    ...(androidPushEnabled === "true" && relayUrl && relayKeyValue
+      ? {
+          android: {
+            relayUrl,
+            relayKey: relayKeyValue,
+            relayApp,
+            server: new URL(appUrl).host,
+          },
+        }
+      : {}),
     ...(subject && publicKey && privateKey ? { webPush: { subject, publicKey, privateKey } } : {}),
   };
 }
@@ -98,8 +109,8 @@ export interface OperatorPushRuntimeConfig extends OperatorPushTransportConfig {
   revision: string;
 }
 
-// Persisted selections replace only the APNs transport. Browser Web Push still
-// uses the deployment's VAPID keys, including while APNs is explicitly off.
+// Persisted selections replace only the APNs transport. Browser Web Push and
+// opt-in Android FCM still use the deployment's environment settings.
 async function operatorPushConfigIn(tx: PushConfigTx): Promise<OperatorPushRuntimeConfig> {
   if (!operatorWorkspaceEnabled()) return { revision: "disabled" };
   const [selection] = await tx
@@ -112,6 +123,7 @@ async function operatorPushConfigIn(tx: PushConfigTx): Promise<OperatorPushRunti
     .where(eq(operatorPushConfigTable.id, singletonId))
     .for("share");
   const environment = environmentOperatorPushConfig();
+  const android = environment.android;
   const webPush = environment.webPush;
   let apns: OperatorPushTransportConfig["apns"];
   if (!selection || selection.mode === "environment") apns = environment.apns;
@@ -145,6 +157,7 @@ async function operatorPushConfigIn(tx: PushConfigTx): Promise<OperatorPushRunti
   }
   return {
     ...(apns ? { apns } : {}),
+    ...(android ? { android } : {}),
     ...(webPush ? { webPush } : {}),
     revision: revision(selection),
   };

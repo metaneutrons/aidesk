@@ -2,7 +2,9 @@ import { queueOperatorPushWakeups } from "./operator-push";
 import { operatorPushConfig } from "./operator-push-config";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import {
+  notificationDetailOut,
   keepDays,
   notificationKinds,
   notificationQuery,
@@ -15,6 +17,7 @@ import {
 } from "../domain/notifications";
 import type { Principal } from "../domain/permissions";
 import type { WebhookEvent } from "../domain/webhooks";
+import { applePushContentOf } from "../domain/configuration";
 import { db } from "./db";
 import {
   audit,
@@ -139,7 +142,7 @@ export async function notifyKind(
       .values(wanted.map((userId) => ({ userId, projectId: project, kind, ticketId })))
       .returning({ id: notifications.id });
     const push = await operatorPushConfig(tx);
-    if (push.apns || push.webPush)
+    if (push.apns || push.android || push.webPush)
       await queueOperatorPushWakeups(
         tx,
         written.map(({ id }) => id),
@@ -245,6 +248,63 @@ export async function listNotifications(principal: Principal, input: unknown) {
     unread: counted?.unread ?? 0,
     next: rows.length > limit && last ? encode(last.at, last.id) : null,
   };
+}
+
+// Resolve one opaque notification ID from a native push alert without paging
+// through the operator's inbox. Visibility follows the same live project and
+// trash checks as the paged list, and always remains scoped to this operator.
+export async function getNotification(principal: Principal, rawId: string) {
+  const userId = human(principal);
+  const id = z.uuid().parse(rawId);
+  const projectIds = await readableProjects(userId);
+  if (projectIds.length === 0) throw new DomainError("not_found", 404);
+  const [row] = await db()
+    .select({
+      id: notifications.id,
+      kind: notifications.kind,
+      projectId: notifications.projectId,
+      projectName: projects.name,
+      ticketId: notifications.ticketId,
+      ticketNumber: tickets.number,
+      subject: tickets.subject,
+      requesterEmail: tickets.requesterEmail,
+      createdAt: notifications.createdAt,
+      readAt: notifications.readAt,
+      projectSettings: projects.settings,
+    })
+    .from(notifications)
+    .innerJoin(projects, eq(projects.id, notifications.projectId))
+    .leftJoin(tickets, eq(tickets.id, notifications.ticketId))
+    .where(
+      and(
+        eq(notifications.id, id),
+        eq(notifications.userId, userId),
+        inArray(notifications.projectId, projectIds),
+        isNull(tickets.trashedAt),
+      ),
+    )
+    .limit(1);
+  if (!row) throw new DomainError("not_found", 404);
+  const contentMode = applePushContentOf(row.projectSettings);
+  const cleanedSubject = row.subject?.replace(/\s+/gu, " ").trim();
+  const subject = cleanedSubject ? Array.from(cleanedSubject).slice(0, 180).join("") : null;
+  const cleanedEmail = row.requesterEmail?.replace(/\s+/gu, " ").trim();
+  const requesterEmail =
+    cleanedEmail && z.email().safeParse(cleanedEmail).success
+      ? Array.from(cleanedEmail).slice(0, 254).join("")
+      : null;
+  const showTicket = contentMode !== "generic" && row.ticketNumber !== null && subject !== null;
+  return notificationDetailOut.parse({
+    ...row,
+    kind: notificationKinds.find((kind) => kind === row.kind) ?? "assignment",
+    createdAt: row.createdAt.toISOString(),
+    readAt: row.readAt?.toISOString() ?? null,
+    pushPreview: {
+      ticketNumber: showTicket ? row.ticketNumber : null,
+      subject: showTicket ? subject : null,
+      requesterEmail: showTicket && contentMode === "ticket_with_email" ? requesterEmail : null,
+    },
+  });
 }
 // Marks some notifications of the person as read, or all of them when none is named.
 export async function markRead(principal: Principal, input: unknown) {
