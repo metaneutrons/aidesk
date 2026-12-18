@@ -15,7 +15,8 @@ import {
   user,
   workspaceSettings,
 } from "../src/server/db/schema";
-import { getTicket } from "../src/server/operations";
+import { getTicket, getTrashedTicket } from "../src/server/operations";
+import { handle } from "../src/server/api/router";
 import { listTickets, searchTickets } from "../src/server/ticket-queries";
 import {
   emptyTrash,
@@ -144,11 +145,50 @@ describe("ticket trash lifecycle", () => {
     const found = await searchTickets(reader, "hidden", [projectId]);
     expect(found.map(({ id }) => id)).toContain(ticket.id);
     const beforeRevision = ticket.revision;
+    await db().insert(messages).values({
+      ticketId: ticket.id,
+      authorType: "customer",
+      authorName: "Alex",
+      markdown: "Synthetic protected message",
+    });
+    await expect(getTrashedTicket(reader, ticket.id)).rejects.toMatchObject({ code: "not_found" });
 
     expect(await moveTicketToTrash(operator, ticket.id)).toEqual({ trashed: true });
     expect(await listTickets(reader, [projectId])).toEqual([]);
     expect(await searchTickets(reader, "hidden", [projectId])).toEqual([]);
     await expect(getTicket(reader, ticket.id)).rejects.toMatchObject({ code: "not_found" });
+    const paired = { ...reader, deviceId: randomUUID() };
+    const nativeRequest = new Request(`http://localhost:3000/api/v1/trash/${ticket.id}`, {
+      headers: { "X-AIdesk-Protocol": "1" },
+    });
+    const protectedDetail = await handle(nativeRequest, paired);
+    expect(protectedDetail.status).toBe(200);
+    expect(await protectedDetail.json()).toMatchObject({
+      ticket: { id: ticket.id },
+      messages: [{ markdown: "Synthetic protected message", hasOriginal: false }],
+      actions: ["ticket.read"],
+      aiWork: null,
+      sender: null,
+      recipients: [],
+    });
+    const operatorDetail = await getTrashedTicket(
+      {
+        ...operator,
+        grants: [{ projectId, actions: ["ticket.read", "ticket.reply", "data.erase"] }],
+      },
+      ticket.id,
+    );
+    expect(operatorDetail.actions).toEqual(["ticket.read", "data.erase"]);
+    await expect(getTrashedTicket({ ...reader, grants: [] }, ticket.id)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    await expect(getTrashedTicket({ ...reader, kind: "agent" }, ticket.id)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await expect(getTrashedTicket({ ...reader, active: false }, ticket.id)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+
     expect(await listTrash(reader, [projectId])).toMatchObject([
       {
         id: ticket.id,
@@ -170,6 +210,7 @@ describe("ticket trash lifecycle", () => {
     await expect(moveTicketToTrash(reader, ticket.id)).rejects.toMatchObject({ code: "not_found" });
 
     expect(await restoreTrashedTicket(operator, ticket.id)).toEqual({ restored: true });
+    await expect(getTrashedTicket(reader, ticket.id)).rejects.toMatchObject({ code: "not_found" });
     const junkAt = new Date(Date.now() - 3_600_000);
     await db()
       .update(tickets)

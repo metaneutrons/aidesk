@@ -13,6 +13,8 @@ import {
   getProjectTrashPolicy,
   setProjectTrashPolicy,
 } from "../../trash";
+import { getTrashedTicket } from "../../operations";
+import { ticketDetail } from "../schemas";
 import { projectQuery } from "../route-helpers";
 import type { Route } from "../route-types";
 
@@ -129,5 +131,17 @@ export const TrashRoutes: Route[] = [
     body: trashPolicy,
     response: trashPolicy,
     run: ({ principal, input }) => setTrashPolicy(principal, input),
+  },
+  {
+    id: "trash.get",
+    method: "GET",
+    path: "/trash/{ticketId}",
+    tag: "Trash",
+    summary: "Read a trashed ticket and its conversation without enabling composition",
+    access: "ticket.read",
+    mcp: { not: "Recycle-bin management belongs to the operator interface" },
+    response: ticketDetail,
+    headers: { "Cache-Control": "private, no-store" },
+    run: ({ principal, params }) => getTrashedTicket(principal, params.ticketId ?? ""),
   },
 ];

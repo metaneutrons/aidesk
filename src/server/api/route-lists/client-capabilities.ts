@@ -37,6 +37,10 @@ export const ClientCapabilityRoutes: Route[] = [
           .describe("GET /folders/counts reports the number of entries of each folder"),
         messageTranslations: z.boolean(),
         trash: z.boolean().optional(),
+        trashDetail: z
+          .boolean()
+          .optional()
+          .describe("Read a trashed conversation without enabling composition"),
         trashEmpty: z
           .boolean()
           .optional()
@@ -86,6 +90,7 @@ export const ClientCapabilityRoutes: Route[] = [
           folderCounts: true,
           messageTranslations: models,
           trash: true,
+          trashDetail: true,
           trashEmpty: true,
           drafts: enabled,
           draftSend: enabled,
