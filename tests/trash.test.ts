@@ -145,14 +145,12 @@ describe("ticket trash lifecycle", () => {
     const found = await searchTickets(reader, "hidden", [projectId]);
     expect(found.map(({ id }) => id)).toContain(ticket.id);
     const beforeRevision = ticket.revision;
-    await db()
-      .insert(messages)
-      .values({
-        ticketId: ticket.id,
-        authorType: "customer",
-        authorName: "Alex",
-        markdown: "Synthetic protected message",
-      });
+    await db().insert(messages).values({
+      ticketId: ticket.id,
+      authorType: "customer",
+      authorName: "Alex",
+      markdown: "Synthetic protected message",
+    });
     await expect(getTrashedTicket(reader, ticket.id)).rejects.toMatchObject({ code: "not_found" });
 
     expect(await moveTicketToTrash(operator, ticket.id)).toEqual({ trashed: true });
