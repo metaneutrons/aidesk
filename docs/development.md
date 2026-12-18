@@ -1401,6 +1401,13 @@ request causes the same finding and it is checked again.
   that property from each branch reproduces the previous request schema exactly.
   An older client editing a newer draft with files gets a conflict to prevent
   accidental file removal.
+- `GET /me/push-devices`, `POST /me/push-devices` and
+  `GET /operators/{operatorId}/push-devices`, `platform` gains `android` and is
+  marked with `x-extensible-enum`. The Apple client decodes this field as a
+  string, and its paired-device list is scoped to its own installation. The
+  owner-only inventory uses the browser client shipped with this server version,
+  which recognizes Android. Android is additive; all three API schemas retain
+  the known-value enum while telling clients to tolerate future values.
 
 ### Guide for agents
 

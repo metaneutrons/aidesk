@@ -1,34 +1,92 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "PostAIngang",
   "messages": {
     "aidesk.push.new_ticket": {
       "de": "Ein neues Ticket ist eingegangen.",
-      "en": "You received a new ticket."
+      "en": "You received a new ticket.",
+      "fr": "Vous avez reçu un nouveau ticket.",
+      "es": "Has recibido un nuevo ticket.",
+      "nl": "Je hebt een nieuw ticket ontvangen.",
+      "pt-PT": "Recebeste um novo pedido de assistência.",
+      "pl": "Otrzymałeś nowe zgłoszenie.",
+      "sv": "Du har fått ett nytt ärende.",
+      "da": "Du har modtaget en ny supportanmodning."
     },
     "aidesk.push.customer_reply": {
       "de": "Zu einem Ticket ist eine neue Antwort eingegangen.",
-      "en": "You received a reply to a ticket."
+      "en": "You received a reply to a ticket.",
+      "fr": "Vous avez reçu une réponse à un ticket.",
+      "es": "Has recibido una respuesta a un ticket.",
+      "nl": "Je hebt een antwoord op een ticket ontvangen.",
+      "pt-PT": "Recebeu uma resposta a um pedido de assistência.",
+      "pl": "Otrzymałeś odpowiedź na zgłoszenie.",
+      "sv": "Du har fått ett svar på ett ärende.",
+      "da": "Du har modtaget et svar på en supportanmodning."
     },
     "aidesk.push.assignment": {
       "de": "Dir wurde ein Ticket zugewiesen.",
-      "en": "A ticket was assigned to you."
+      "en": "A ticket was assigned to you.",
+      "fr": "Un ticket vous a été attribué.",
+      "es": "Se te ha asignado un ticket.",
+      "nl": "Er is een ticket aan u toegewezen.",
+      "pt-PT": "Foi-lhe atribuído um pedido de assistência.",
+      "pl": "Zostało Ci przypisane zgłoszenie.",
+      "sv": "Ett ärende har tilldelats dig.",
+      "da": "Du har fået tildelt en supportanmodning."
     },
     "aidesk.push.mention": {
       "de": "Du wurdest in einer internen Notiz erwähnt.",
-      "en": "You were mentioned in an internal note."
+      "en": "You were mentioned in an internal note.",
+      "fr": "Votre nom a été mentionné dans une note interne.",
+      "es": "Se te ha mencionado en una nota interna.",
+      "nl": "Je werd genoemd in een interne notitie.",
+      "pt-PT": "Foi mencionado numa nota interna.",
+      "pl": "Zostałeś wymieniony w notatce wewnętrznej.",
+      "sv": "Du nämndes i ett internt meddelande.",
+      "da": "Du blev nævnt i en intern notat."
     },
     "aidesk.push.overdue": {
       "de": "Ein Ticket ist überfällig.",
-      "en": "A ticket is overdue."
+      "en": "A ticket is overdue.",
+      "fr": "Un ticket est en retard.",
+      "es": "Un ticket está vencido.",
+      "nl": "Een ticket is achterstallig.",
+      "pt-PT": "Um pedido de assistência está em atraso.",
+      "pl": "Zgłoszenie jest przeterminowane.",
+      "sv": "Ett ärende är försenat.",
+      "da": "En supportanmodning er forfalden."
     },
     "aidesk.push.reminder_due": {
       "de": "Eine Wiedervorlage ist fällig.",
-      "en": "A follow-up reminder is due."
+      "en": "A follow-up reminder is due.",
+      "fr": "Un rappel de suivi est prévu.",
+      "es": "Hay que enviar un recordatorio de seguimiento.",
+      "nl": "Er is een herinnering voor een vervolgactie verschuldigd.",
+      "pt-PT": "Está na altura de enviar um lembrete de acompanhamento.",
+      "pl": "Nadszedł termin wysłania przypomnienia.",
+      "sv": "Det är dags för en påminnelse om uppföljning.",
+      "da": "Der skal sendes en påmindelse om opfølgning."
     },
     "aidesk.push.draft": {
       "de": "Ein Entwurf wartet auf deine Prüfung.",
-      "en": "A draft is ready for your review."
+      "en": "A draft is ready for your review.",
+      "fr": "Un brouillon est prêt à être relu.",
+      "es": "Hay un borrador listo para que lo revises.",
+      "nl": "Er ligt een concept klaar voor uw beoordeling.",
+      "pt-PT": "Está disponível um rascunho para a sua revisão.",
+      "pl": "Szkic jest gotowy do przeglądu.",
+      "sv": "Ett utkast är klart för granskning.",
+      "da": "Et udkast er klar til din gennemgang."
     }
+  },
+  "androidKeys": {
+    "aidesk.push.new_ticket": "push_new_ticket",
+    "aidesk.push.customer_reply": "push_customer_reply",
+    "aidesk.push.assignment": "push_assignment",
+    "aidesk.push.mention": "push_mention",
+    "aidesk.push.overdue": "push_overdue",
+    "aidesk.push.reminder_due": "push_reminder_due",
+    "aidesk.push.draft": "push_draft"
   }
 }

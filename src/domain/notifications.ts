@@ -103,6 +103,16 @@ export const notificationOut = z.object({
   createdAt: z.string(),
   readAt: z.string().nullable(),
 });
+export const notificationPushPreviewOut = z.object({
+  ticketNumber: z.number().int().nullable(),
+  subject: z.string().nullable(),
+  requesterEmail: z.string().nullable(),
+});
+export const notificationDetailOut = notificationOut
+  .omit({ ticketNumber: true, subject: true })
+  .extend({
+    pushPreview: notificationPushPreviewOut,
+  });
 export const notificationPage = z.object({
   notifications: z.array(notificationOut),
   unread: z.number().int().min(0),

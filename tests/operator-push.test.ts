@@ -7,6 +7,7 @@ import { validateWebPushEndpoint } from "../src/server/operator-push";
 import {
   sendApnsWakeup,
   sendApnsWakeupViaRelay,
+  sendFcmWakeupViaRelay,
   sendWebPushWakeup,
   type PushTransportDependencies,
 } from "../src/server/operator-push-transports";
@@ -495,6 +496,61 @@ describe("the APNs transport through a push relay", () => {
     });
   });
 
+  it("routes an Android catalog event through FCM without sending ticket content", async () => {
+    const sent = answer(200, { status: "sent" });
+    const fcmToken = "fcm-token_12345678901234567890";
+    await expect(
+      sendFcmWakeupViaRelay(
+        "aidesk.push.new_ticket",
+        fcmToken,
+        "notice-2",
+        relay,
+        sent.dependencies,
+      ),
+    ).resolves.toEqual({ status: 200, permanent: false });
+    const [call] = sent.calls;
+    const body = JSON.parse(call?.init.body as string) as Record<string, unknown>;
+    expect(call?.url).toBe("https://push.example.test/v1/push");
+    expect(call?.init.redirect).toBe("manual");
+    expect(body).toEqual({
+      app: "aidesk",
+      platform: "android",
+      token: fcmToken,
+      event: "aidesk.push.new_ticket",
+      catalogVersion: applePushContract.version,
+      catalogSha256: applePushContract.sha256,
+      id: "notice-2",
+      server: "desk.example.test",
+    });
+    expect(body).not.toHaveProperty("title");
+    expect(body).not.toHaveProperty("body");
+    expect(applePushContract.androidKeys["aidesk.push.new_ticket"]).toBe("push_new_ticket");
+
+    await expect(
+      sendFcmWakeupViaRelay("aidesk.push.new_ticket", "too-short", "notice-2", relay, {
+        ...sent.dependencies,
+      }),
+    ).rejects.toMatchObject({ message: "invalid_fcm_token" });
+    await expect(
+      sendFcmWakeupViaRelay(
+        "aidesk.push.new_ticket",
+        fcmToken,
+        "notice-2",
+        relay,
+        answer(200, { status: "invalid_token" }).dependencies,
+      ),
+    ).resolves.toEqual({ status: 410, permanent: true });
+    await expect(
+      sendFcmWakeupViaRelay(
+        "aidesk.push.new_ticket",
+        fcmToken,
+        "notice-2",
+        relay,
+        answer(429, { status: "rate_limited" }).dependencies,
+      ),
+    ).rejects.toMatchObject({ message: "push_relay_rate_limited", status: 429 });
+  });
+
   it("revokes a device that the relay reports as gone and retries everything else", async () => {
     const send = (status: number, body: unknown) =>
       sendApnsWakeupViaRelay(
@@ -633,6 +689,39 @@ describe("the APNs transport through a push relay", () => {
 });
 
 describe("the choice of the APNs transport", () => {
+  it("derives Android push from the configured relay unless the master switch is off", () => {
+    vi.stubEnv("APP_URL", "https://desk.example.test");
+    vi.stubEnv("PUSH_RELAY_URL", "https://push.example.test");
+    vi.stubEnv("PUSH_RELAY_KEY", "pr_test-key");
+    try {
+      vi.stubEnv("ANDROID_PUSH_ENABLED", undefined);
+      resetEnv();
+      expect(environmentOperatorPushConfig().android).toEqual({
+        relayUrl: "https://push.example.test",
+        relayKey: "pr_test-key",
+        relayApp: "aidesk",
+        server: "desk.example.test",
+      });
+      vi.stubEnv("ANDROID_PUSH_ENABLED", "false");
+      resetEnv();
+      expect(environmentOperatorPushConfig().android).toBeUndefined();
+      vi.stubEnv("ANDROID_PUSH_ENABLED", "true");
+      resetEnv();
+      expect(environmentOperatorPushConfig().android).toEqual({
+        relayUrl: "https://push.example.test",
+        relayKey: "pr_test-key",
+        relayApp: "aidesk",
+        server: "desk.example.test",
+      });
+      vi.stubEnv("PUSH_RELAY_KEY", "");
+      resetEnv();
+      expect(environmentOperatorPushConfig().android).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+    }
+  });
+
   it("uses a configured relay before the installation's own key, with the host of APP_URL", () => {
     vi.stubEnv("APP_URL", "https://desk.example.test");
     vi.stubEnv("APNS_TEAM_ID", "TEAM123456");

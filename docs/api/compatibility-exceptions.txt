@@ -1,1 +1,4 @@
 PUT /me/drafts/{draftId} removed `subschema #1, subschema #2` from the request body `oneOf` list
+GET /me/push-devices added the new `android` enum value to the `items/platform` response property for the response status `200`
+POST /me/push-devices added the new `android` enum value to the `platform` response property for the response status `201`
+GET /operators/{operatorId}/push-devices added the new `android` enum value to the `items/platform` response property for the response status `200`

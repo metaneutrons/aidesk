@@ -294,7 +294,6 @@ test("answers every documented route in the published shape, with real data", as
     },
   });
   expect(nativeNoteResult).toMatchObject({ ticketId: ticket, duplicate: false });
-  await call("device_pairing.revoke", { params: { deviceId } });
 
   // Personal API tokens: made in the browser session, then used without cookies.
   const apiToken = await call("api_tokens.create", {
@@ -426,10 +425,18 @@ test("answers every documented route in the published shape, with real data", as
   await call("operator.profile_get");
   await call("operator.profile_set", { data: { displayName: null, signature: null } });
   // Notifications: the list, the choice of channels (put back as found) and the marking as read.
-  await call("notifications.list", { query: { limit: "5" } });
+  const noticePage = await call("notifications.list", { ...native, query: { limit: "5" } });
+  const notice = (noticePage.notifications as Json[])[0];
+  const noticeId = typeof notice?.id === "string" ? notice.id : null;
+  await call("notifications.get", {
+    ...native,
+    params: { notificationId: noticeId ?? randomUUID() },
+    status: noticeId ? [200] : [404],
+  });
   const chosen = await call("notifications.preferences_get");
   await call("notifications.preferences_set", { data: { preferences: chosen.preferences } });
   await call("notifications.read", { data: {} });
+  await call("device_pairing.revoke", { params: { deviceId } });
   // Views: save the current filters, list, change, make it the start, take that away and delete it.
   const saved = await call("views.create", {
     data: {

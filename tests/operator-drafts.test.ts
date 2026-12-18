@@ -265,20 +265,45 @@ describe("operator workspace drafts", () => {
   it("advertises a reversible capability while retaining legacy browser and device API access", async () => {
     const discovery = () =>
       dispatch(new Request("http://localhost:3000/api/v1/client-capabilities"));
-    expect(await (await discovery()).json()).toMatchObject({
-      clientProtocol: { min: 1, max: 1 },
-      features: { drafts: true, queue: true, pairing: true, inboxViews: true },
-    });
-    const native = { ...human, deviceId: randomUUID() };
-    expect((await call(native, "GET", `/projects/${projectId}/operator-settings`)).status).toBe(
-      403,
-    );
-    expect((await call(native, "GET", "/projects")).status).toBe(200);
-    vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "false");
-    resetEnv();
+    vi.stubEnv("APP_URL", "https://desk.example.test");
+    vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "true");
+    vi.stubEnv("ANDROID_PUSH_ENABLED", "false");
+    vi.stubEnv("PUSH_RELAY_URL", "");
+    vi.stubEnv("PUSH_RELAY_KEY", "");
     try {
+      resetEnv();
       expect(await (await discovery()).json()).toMatchObject({
-        features: { drafts: false, pairing: false, inboxViews: true, webPush: false, apns: false },
+        clientProtocol: { min: 1, max: 1 },
+        features: {
+          drafts: true,
+          queue: true,
+          pairing: true,
+          inboxViews: true,
+          androidPush: false,
+        },
+      });
+      vi.stubEnv("ANDROID_PUSH_ENABLED", "true");
+      vi.stubEnv("PUSH_RELAY_URL", "https://push.example.test");
+      vi.stubEnv("PUSH_RELAY_KEY", "pr_test-key");
+      resetEnv();
+      expect(await (await discovery()).json()).toMatchObject({ features: { androidPush: true } });
+
+      const native = { ...human, deviceId: randomUUID() };
+      expect((await call(native, "GET", `/projects/${projectId}/operator-settings`)).status).toBe(
+        403,
+      );
+      expect((await call(native, "GET", "/projects")).status).toBe(200);
+      vi.stubEnv("OPERATOR_WORKSPACE_ENABLED", "false");
+      resetEnv();
+      expect(await (await discovery()).json()).toMatchObject({
+        features: {
+          drafts: false,
+          pairing: false,
+          inboxViews: true,
+          webPush: false,
+          apns: false,
+          androidPush: false,
+        },
       });
       expect((await call(human, "GET", "/me/drafts")).status).toBe(404);
       expect((await call(human, "GET", "/projects")).status).toBe(200);

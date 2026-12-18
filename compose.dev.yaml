@@ -117,6 +117,7 @@ services:
       PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
       PUSH_RELAY_KEY: ${PUSH_RELAY_KEY:-}
       PUSH_RELAY_APP: ${PUSH_RELAY_APP:-aidesk}
+      ANDROID_PUSH_ENABLED: ${ANDROID_PUSH_ENABLED:-true}
       # The filter service of the profile spam-filter (COMPOSE_PROFILES=spam-filter). Without the profile a
       # connection that chooses it records filter_unreachable.
       RSPAMD_URL: ${RSPAMD_URL:-http://rspamd:11334}

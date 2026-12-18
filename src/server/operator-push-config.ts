@@ -7,8 +7,12 @@ import { db } from "./db";
 import { DomainError } from "./errors";
 import { env, operatorWorkspaceEnabled } from "./env";
 import { resolveHost } from "./host-guard";
-import { postPinnedHttps } from "./operator-push-transports";
-import type { ApnsRelayConfig, OperatorPushTransportConfig } from "./operator-push-transports";
+import { postPinnedHttps, viaRelay } from "./operator-push-transports";
+import type {
+  AndroidFcmRelayConfig,
+  ApnsRelayConfig,
+  OperatorPushTransportConfig,
+} from "./operator-push-transports";
 import type { Principal } from "../domain/permissions";
 
 const singletonId = "installation";
@@ -48,6 +52,19 @@ const hasEnvironmentDirectApns = (settings: ReturnType<typeof env>) =>
 const hasEnvironmentApns = (settings: ReturnType<typeof env>) =>
   hasEnvironmentRelay(settings) || hasEnvironmentDirectApns(settings);
 
+function androidRelayFor(
+  apns: OperatorPushTransportConfig["apns"],
+): AndroidFcmRelayConfig | undefined {
+  if (env().ANDROID_PUSH_ENABLED !== "true" || !apns || !viaRelay(apns)) return undefined;
+  return {
+    relayUrl: apns.relayUrl,
+    relayKey: apns.relayKey,
+    relayApp: apns.relayApp,
+    server: apns.server,
+    ...(apns.publicOnly ? { publicOnly: true } : {}),
+  };
+}
+
 export function environmentOperatorPushConfig(): OperatorPushTransportConfig {
   if (!operatorWorkspaceEnabled()) return {};
   const {
@@ -64,28 +81,28 @@ export function environmentOperatorPushConfig(): OperatorPushTransportConfig {
     PUSH_RELAY_APP: relayApp,
     APP_URL: appUrl,
   } = env();
-  return {
-    ...(relayUrl && relayKeyValue
+  const apns =
+    relayUrl && relayKeyValue
       ? {
-          apns: {
-            relayUrl,
-            relayKey: relayKeyValue,
-            relayApp,
-            server: new URL(appUrl).host,
-            environment,
-          },
+          relayUrl,
+          relayKey: relayKeyValue,
+          relayApp,
+          server: new URL(appUrl).host,
+          environment,
         }
       : teamId && keyId && privateKeyPem && topic
         ? {
-            apns: {
-              teamId,
-              keyId,
-              privateKeyPem: privateKeyPem.replaceAll("\\n", "\n"),
-              topic,
-              environment,
-            },
+            teamId,
+            keyId,
+            privateKeyPem: privateKeyPem.replaceAll("\\n", "\n"),
+            topic,
+            environment,
           }
-        : {}),
+        : undefined;
+  const android = androidRelayFor(apns);
+  return {
+    ...(apns ? { apns } : {}),
+    ...(android ? { android } : {}),
     ...(subject && publicKey && privateKey ? { webPush: { subject, publicKey, privateKey } } : {}),
   };
 }
@@ -98,8 +115,8 @@ export interface OperatorPushRuntimeConfig extends OperatorPushTransportConfig {
   revision: string;
 }
 
-// Persisted selections replace only the APNs transport. Browser Web Push still
-// uses the deployment's VAPID keys, including while APNs is explicitly off.
+// Persisted selections replace the native push relay. Browser Web Push remains
+// configured by the deployment environment.
 async function operatorPushConfigIn(tx: PushConfigTx): Promise<OperatorPushRuntimeConfig> {
   if (!operatorWorkspaceEnabled()) return { revision: "disabled" };
   const [selection] = await tx
@@ -143,8 +160,10 @@ async function operatorPushConfigIn(tx: PushConfigTx): Promise<OperatorPushRunti
           }
         : undefined;
   }
+  const android = androidRelayFor(apns);
   return {
     ...(apns ? { apns } : {}),
+    ...(android ? { android } : {}),
     ...(webPush ? { webPush } : {}),
     revision: revision(selection),
   };

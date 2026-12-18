@@ -1293,6 +1293,14 @@ export const capabilities = {
     mcp: null,
     difference: "docs/capabilities.md",
   },
+  "notifications.get": {
+    operation: "getNotification",
+    action: "self.notifications",
+    ui: "src/components/notifications.tsx",
+    api: "src/server/api/routes.ts",
+    mcp: null,
+    difference: "docs/capabilities.md",
+  },
   "notifications.read": {
     operation: "markRead",
     action: "self.notifications",

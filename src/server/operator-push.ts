@@ -15,6 +15,7 @@ import { grantsOf, peopleWith } from "./grants";
 import {
   sendApnsWakeup,
   sendApnsWakeupViaRelay,
+  sendFcmWakeupViaRelay,
   viaRelay,
   sendWebPushWakeup,
   type OperatorPushTransportConfig,
@@ -24,6 +25,10 @@ import {
 
 const label = z.string().trim().min(1).max(100);
 const base64Url = z.string().regex(/^[A-Za-z0-9_-]+$/);
+const fcmToken = z
+  .string()
+  .regex(/^[A-Za-z0-9:_-]{20,1000}$/)
+  .describe("Firebase Cloud Messaging registration token, 20 to 1000 allowed characters");
 export const operatorPushRegistration = z.discriminatedUnion("platform", [
   z
     .object({
@@ -43,6 +48,13 @@ export const operatorPushRegistration = z.discriminatedUnion("platform", [
       platform: z.literal("apns"),
       label,
       deviceToken: z.string().regex(/^[a-f0-9]{64}$/i),
+    })
+    .strict(),
+  z
+    .object({
+      platform: z.literal("android"),
+      label,
+      fcmToken,
     })
     .strict(),
 ]);
@@ -138,7 +150,7 @@ export async function registerOperatorPushDevice(principal: Principal, input: un
   const registration = operatorPushRegistration.parse(input);
   let installationId: string;
   let credentials: string;
-  if (registration.platform === "apns") {
+  if (registration.platform === "apns" || registration.platform === "android") {
     if (!principal.deviceId) throw new DomainError("forbidden", 403);
     installationId = z.uuid().parse(principal.deviceId);
     const [paired] = await db()
@@ -152,7 +164,12 @@ export async function registerOperatorPushDevice(principal: Principal, input: un
         ),
       );
     if (!paired) throw new DomainError("forbidden", 403);
-    credentials = JSON.stringify({ deviceToken: registration.deviceToken.toLowerCase() });
+    if (registration.platform === "apns") {
+      credentials = JSON.stringify({ deviceToken: registration.deviceToken.toLowerCase() });
+    } else {
+      if (!(await operatorPushConfig()).android) throw new DomainError("forbidden", 403);
+      credentials = JSON.stringify({ fcmToken: registration.fcmToken });
+    }
   } else {
     if (principal.deviceId) throw new DomainError("forbidden", 403);
     installationId = registration.installationId;
@@ -342,7 +359,7 @@ export async function queueOperatorPushWakeups(
   const byUser = new Map<string, typeof devices>();
   for (const device of devices) {
     if (
-      device.platform === "apns" &&
+      (device.platform === "apns" || device.platform === "android") &&
       (device.pairedUserId !== device.userId || device.pairedRevokedAt !== null)
     )
       continue;
@@ -358,7 +375,7 @@ export async function queueOperatorPushWakeups(
       payload: {
         notificationId: notice.id,
         deviceId: device.id,
-        ...(device.platform === "apns" ? { configRevision } : {}),
+        ...(device.platform === "apns" || device.platform === "android" ? { configRevision } : {}),
       },
     })),
   );
@@ -430,7 +447,7 @@ export async function deliverOperatorPushWakeup(
   )
     return { state: "stale" };
 
-  if (device.platform === "apns") {
+  if (device.platform === "apns" || device.platform === "android") {
     const [paired] = await db()
       .select({ id: pairedDevices.id })
       .from(pairedDevices)
@@ -448,17 +465,17 @@ export async function deliverOperatorPushWakeup(
   // wake-up is dropped when the owner switched providers after it was queued.
   const config = configOverride ?? (await operatorPushConfig());
   if (
-    device.platform === "apns" &&
+    (device.platform === "apns" || device.platform === "android") &&
     ((job.configRevision && job.configRevision !== config.revision) ||
       (!job.configRevision && config.revision !== "environment"))
   )
     return { state: "stale" };
 
-  const apnsEvent = applePushContract.keys.find(
+  const pushEvent = applePushContract.keys.find(
     (key) => key === `aidesk.push.${delivery.notificationKind}`,
   );
   const credentials = JSON.parse(device.credentials) as
-    { deviceToken: string } | WebPushSubscription;
+    { deviceToken: string } | { fcmToken: string } | WebPushSubscription;
   const contentMode = applePushContentOf(delivery.projectSettings);
   const ticketAlert =
     contentMode !== "generic" && delivery.ticketNumber !== null && delivery.ticketSubject !== null
@@ -470,26 +487,40 @@ export async function deliverOperatorPushWakeup(
       : undefined;
   const result =
     device.platform === "apns"
-      ? config.apns && apnsEvent
+      ? config.apns && pushEvent
         ? viaRelay(config.apns)
           ? await sendApnsWakeupViaRelay(
-              apnsEvent,
+              pushEvent,
               (credentials as { deviceToken: string }).deviceToken,
               job.notificationId,
               config.apns,
               dependencies,
             )
           : await sendApnsWakeup(
-              apnsEvent,
+              pushEvent,
               (credentials as { deviceToken: string }).deviceToken,
               config.apns,
               dependencies,
               ticketAlert,
             )
         : null
-      : config.webPush
-        ? await sendWebPushWakeup(credentials as WebPushSubscription, config.webPush, dependencies)
-        : null;
+      : device.platform === "android"
+        ? config.android && pushEvent
+          ? await sendFcmWakeupViaRelay(
+              pushEvent,
+              (credentials as { fcmToken: string }).fcmToken,
+              job.notificationId,
+              config.android,
+              dependencies,
+            )
+          : null
+        : config.webPush
+          ? await sendWebPushWakeup(
+              credentials as WebPushSubscription,
+              config.webPush,
+              dependencies,
+            )
+          : null;
   if (!result) return { state: "unconfigured" };
 
   const now = new Date();
