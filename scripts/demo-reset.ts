@@ -33,6 +33,8 @@ const reviewActions: Action[] = [
   "ticket.assign",
   "ticket.resolve",
   "ticket.junk",
+  // The native apps offer Move to Trash; the nightly reset puts erased demo content back.
+  "data.erase",
 ];
 const sql = sqlClient();
 await sql`drop schema if exists drizzle cascade`;
