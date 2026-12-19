@@ -157,6 +157,29 @@ describe("automatic mail detection", () => {
   });
 });
 describe("project settings", () => {
+  it("tells the caller what it may do in each project", async () => {
+    const listed = await listProjects(manager);
+    expect(listed.find((p) => p.id === projectId)?.actions).toEqual([
+      "project.read",
+      "project.manage",
+      "ticket.read",
+    ]);
+    // Without data.erase a list must not offer Move to Trash.
+    expect(listed.find((p) => p.id === quietProject)?.actions).not.toContain("data.erase");
+    // Grants for the same project add up, without repeating an action.
+    const grouped: Principal = {
+      ...manager,
+      grants: [
+        ...manager.grants,
+        { projectId: quietProject, actions: ["ticket.read", "data.erase"] },
+      ],
+    };
+    expect((await listProjects(grouped)).find((p) => p.id === quietProject)?.actions).toEqual([
+      "project.read",
+      "ticket.read",
+      "data.erase",
+    ]);
+  });
   it("lets project managers switch acknowledgements and audits the change", async () => {
     expect((await listProjects(manager)).find((p) => p.id === projectId)?.acknowledgements).toBe(
       false,
