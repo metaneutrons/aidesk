@@ -1,9 +1,11 @@
+import { provisionDemoMailbox } from "../src/server/demo-mail";
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { actions, type Action } from "../src/domain/permissions";
 import { db, sqlClient } from "../src/server/db";
-import { memberships, messages, projects, tickets, user } from "../src/server/db/schema";
-import { demoPairing } from "../src/server/env";
+import { account, memberships, messages, projects, tickets, user } from "../src/server/db/schema";
+import { demoPairing, demoWebEmail } from "../src/server/env";
 import { initializeStorage } from "../src/server/storage";
 
 // Puts a demonstration installation back to its invented content: the database is emptied, migrated and filled
@@ -14,6 +16,26 @@ const demo = demoPairing();
 if (!demo)
   throw new Error("demo-reset runs only on an isolated installation with DEMO_PAIRING_CODE set.");
 
+// Validate the review-only credential before touching the current dataset.
+const reviewHash = demoWebEmail()
+  ? readFileSync("/run/secrets/demo_password_hash", "utf8").trim()
+  : undefined;
+if (reviewHash !== undefined && !/^[a-f0-9]{32}:[a-f0-9]{128}$/i.test(reviewHash)) {
+  throw new Error("Invalid demo password hash");
+}
+const reviewActions: Action[] = [
+  "project.read",
+  "ticket.read",
+  "ticket.read_files",
+  "ticket.reply",
+  "ticket.outbound",
+  "ticket.note",
+  "ticket.assign",
+  "ticket.resolve",
+  "ticket.junk",
+  // The native apps offer Move to Trash; the nightly reset puts erased demo content back.
+  "data.erase",
+];
 const sql = sqlClient();
 await sql`drop schema if exists drizzle cascade`;
 await sql`drop schema if exists public cascade`;
@@ -32,10 +54,12 @@ type State =
   | { kind: "resolved" }
   | { kind: "junk" }
   | { kind: "trash" };
+// Keep the demo accounts unique while using the configured review mailbox.
+const alias = (name: "sam" | "lena") => demo.email.replace("@", `+${name}@`);
 const operators = {
   alex: { name: "Alex Morgan", color: "#2563eb", email: demo.email, owner: true },
-  sam: { name: "Sam Rivera", color: "#0f766e", email: "sam.rivera@example.invalid", owner: false },
-  lena: { name: "Lena Weber", color: "#a855f7", email: "lena.weber@example.invalid", owner: false },
+  sam: { name: "Sam Rivera", color: "#0f766e", email: alias("sam"), owner: false },
+  lena: { name: "Lena Weber", color: "#a855f7", email: alias("lena"), owner: false },
 };
 type Operator = keyof typeof operators;
 
@@ -361,9 +385,18 @@ await db().transaction(async (tx) => {
       assignmentColor: operators[key].color,
       email: operators[key].email,
       emailVerified: true,
-      owner: operators[key].owner,
+      owner: !reviewHash && operators[key].owner,
     })),
   );
+  if (reviewHash) {
+    await tx.insert(account).values({
+      id: randomUUID(),
+      accountId: operatorIds.alex,
+      userId: operatorIds.alex,
+      providerId: "credential",
+      password: reviewHash,
+    });
+  }
   for (const definition of projectsToCreate) {
     const [project] = await tx
       .insert(projects)
@@ -376,11 +409,13 @@ await db().transaction(async (tx) => {
       })
       .returning();
     if (!project) throw new Error("Project creation failed");
+    await provisionDemoMailbox(tx, project.id);
     await tx.insert(memberships).values(
       operatorKeys.map((key) => ({
         userId: operatorIds[key],
         projectId: project.id,
-        actions: key === "alex" ? [...actions] : demoResponderActions,
+        actions:
+          key === "alex" ? (reviewHash ? reviewActions : [...actions]) : demoResponderActions,
       })),
     );
     for (const item of definition.tickets) {

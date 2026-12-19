@@ -1,3 +1,4 @@
+import { demoPairing, isolated } from "../server/env";
 import nodemailer from "nodemailer";
 import type { connections, projects } from "../server/db/schema";
 import type { EmailContent } from "../server/email";
@@ -48,6 +49,24 @@ export async function deliver(input: Delivery): Promise<{
   const beginHandoff = async () => {
     if (!(await input.beginHandoff())) throw new Error("project_archived_before_handoff");
   };
+  // This branch has no path to a provider, even if a demo database is restored elsewhere.
+  if (connection.kind === "demo") {
+    const demo = demoPairing();
+    if (
+      !demo ||
+      project.settings.demonstration !== true ||
+      project.settings.outboundConnectionId !== connection.id ||
+      connection.projectId !== project.id ||
+      connection.config.from !== demo.email
+    )
+      throw new Error("outbound_not_ready");
+    await beginHandoff();
+    return {
+      outgoingId: `<${input.localId}@demo.invalid>`,
+      sender: { from: demo.email, replyTo: demo.email },
+    };
+  }
+  if (isolated()) throw new Error("outbound_not_ready");
   if (connection.kind === "mailjet") {
     const { config, secret } = parseMailjetOutbound(connection.config, connection.secretCiphertext);
     await beginHandoff();

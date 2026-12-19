@@ -1,3 +1,4 @@
+import { demoWebEmail } from "../../server/env";
 import { messagesFor } from "../../i18n/catalogs";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
@@ -22,6 +23,7 @@ export async function renderLogin({
         returnTo={returnTo}
         providers={providers}
         ssoFailed={ssoFailed}
+        demoLogin={Boolean(demoWebEmail())}
         development={process.env.DEV_BOOTSTRAP === "true" && process.env.NODE_ENV === "development"}
       />
     </NextIntlClientProvider>

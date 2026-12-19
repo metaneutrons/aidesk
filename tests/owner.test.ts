@@ -20,7 +20,7 @@ import {
   startOwnerRecovery,
   totp,
 } from "../src/server/owner";
-import { env } from "../src/server/env";
+import { env, resetEnv } from "../src/server/env";
 import { authSecrets } from "../src/server/secrets";
 import { auth } from "../src/server/auth";
 const token = "test-owner-claim-token-not-a-real-credential";
@@ -94,6 +94,30 @@ describe("owner credentials", () => {
     await db()
       .delete(user)
       .where(inArray(user.id, [plain, owner, enrolled, disabled]));
+  });
+  it("limits the isolated web demo to the configured active non-owner", async () => {
+    const id = randomUUID();
+    const email = `${id}@example.test`;
+    await db().insert(user).values({ id, name: "Review", email, emailVerified: true });
+    try {
+      vi.stubEnv("ISOLATED", "true");
+      vi.stubEnv("DEMO_PAIRING_CODE", "b".repeat(22));
+      vi.stubEnv("DEMO_OPERATOR_EMAIL", email);
+      vi.stubEnv("OWNER_CLAIM_TOKEN", undefined);
+      resetEnv();
+      expect(await passwordSignInAllowed(email)).toBe(false);
+      vi.stubEnv("DEMO_WEB_LOGIN", "true");
+      resetEnv();
+      expect(await passwordSignInAllowed(email.toUpperCase())).toBe(true);
+      await db().update(user).set({ owner: true }).where(eq(user.id, id));
+      expect(await passwordSignInAllowed(email)).toBe(false);
+      await db().update(user).set({ owner: false, active: false }).where(eq(user.id, id));
+      expect(await passwordSignInAllowed(email)).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnv();
+      await db().delete(user).where(eq(user.id, id));
+    }
   });
   it("exempts only the generated development owner", () => {
     vi.stubEnv("DEV_BOOTSTRAP", "true");
