@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.36.0](https://github.com/metaneutrons/postaingang/compare/v0.35.0...v0.36.0) (2026-12-19)
+
+
+### Features
+
+* list the caller's actions with each project ([#443](https://github.com/metaneutrons/postaingang/issues/443)) ([6e091a2](https://github.com/metaneutrons/postaingang/commit/6e091a2c2462e5050d9b1c223fccc54d1f9218ea))
+* support isolated App Store review demos ([#442](https://github.com/metaneutrons/postaingang/issues/442)) ([74f62e8](https://github.com/metaneutrons/postaingang/commit/74f62e86643c8c6d3cd066d9ebf258161eeca9f4))
+
+
+### Bug Fixes
+
+* **deps:** update vite and minimatch for two advisories ([#445](https://github.com/metaneutrons/postaingang/issues/445)) ([d6fa57d](https://github.com/metaneutrons/postaingang/commit/d6fa57d61c045478f6fd986efb193a341e24cee0))
+
 ## [0.35.0](https://github.com/metaneutrons/postaingang/compare/v0.34.0...v0.35.0) (2026-12-18)
 
 
