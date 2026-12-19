@@ -149,7 +149,13 @@ describe("channel registry", () => {
     const sends = [...sending.matchAll(/connection\.kind [=!]== "([a-z]+)"/g)].map(
       (match) => match[1],
     );
-    expect([...new Set(sends)].sort()).toEqual([...channels.email.outbound].sort());
+    // The transport of isolated review demos completes a send without delivering it; it is
+    // never offered, so the registry does not list it.
+    const internal = ["demo"];
+    expect([...new Set(sends)].filter((kind) => !internal.includes(kind)).sort()).toEqual(
+      [...channels.email.outbound].sort(),
+    );
+    expect(sends).toContain("demo");
     const polled = /inArray\(connections\.kind, \[([^\]]*)\]\)/.exec(source)?.[1] ?? "";
     expect([...polled.matchAll(/"([a-z]+)"/g)].map((match) => match[1]).sort()).toEqual(
       [...channels.email.inbound].sort(),
