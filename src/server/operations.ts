@@ -194,6 +194,13 @@ export async function listProjects(
         ...(assignmentOptions ? { assignmentOptions } : {}),
         ...(includeDraftThreshold ? { draftThresholdHours } : {}),
         tagColors: colours.get(row.id) ?? {},
+        actions: [
+          ...new Set(
+            principal.grants
+              .filter((grant) => grant.projectId === row.id)
+              .flatMap((grant) => grant.actions),
+          ),
+        ],
         clock: businessSettingsOf(settings),
         limits: priorityLimitsOf(settings),
         categories: categoriesOf(settings),
