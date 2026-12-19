@@ -152,7 +152,7 @@ describe("channel registry", () => {
     // The transport of isolated review demos completes a send without delivering it; it is
     // never offered, so the registry does not list it.
     const internal = ["demo"];
-    expect([...new Set(sends)].filter((kind) => !internal.includes(kind)).sort()).toEqual(
+    expect([...new Set(sends)].filter((kind) => !internal.includes(kind ?? "")).sort()).toEqual(
       [...channels.email.outbound].sort(),
     );
     expect(sends).toContain("demo");
