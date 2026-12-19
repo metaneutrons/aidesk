@@ -26,8 +26,9 @@ overrides:
   nodemailer: 10.6.1
   # qs.stringify with arrayFormat 'comma' (GHSA-6pq8-jhm2-2vcw), through express of the MCP SDK; patched from 6.16.1.
   qs: 6.17.1
-  # Pattern amplification in `firstPhasePreProcess` (GHSA-g3hv-75wg-m249); only ESLint and typescript-eslint use it, patched from 11.0.1.
-  minimatch: 11.0.9
+  # Pattern amplification in `firstPhasePreProcess` (GHSA-g3hv-75wg-m249) and proto keys in the shared matcher cache
+  # (GHSA-3924-r96c-gp9w, patched from 11.0.10); only ESLint and typescript-eslint use it.
+  minimatch: 11.0.19
   # Patched Hono packages used by the MCP SDK and XML parser used by SSO.
   "@modelcontextprotocol/sdk>@hono/node-server": 2.1.11
   hono: 4.13.23
@@ -37,3 +38,5 @@ overrides:
 # native packages stay out.
 ignoredOptionalDependencies:
   - "@napi-rs/canvas"
+minimumReleaseAgeExclude:
+  - minimatch@11.0.19
