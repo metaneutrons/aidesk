@@ -69,6 +69,8 @@ export const projectSummary = z
     // The colours that the project gave to tags, by tag.
     tagColors: z.record(z.string(), z.string()),
     archivedAt: isoDate.nullable(),
+    // What the caller may do in the project, so a list can offer only the actions that will succeed.
+    actions: z.array(z.enum(actions)),
     // Present only for owners; the export and its reason are checked again under the project lock on deletion.
     deletionEligibility: deletionEligibility.optional(),
   })
